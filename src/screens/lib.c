@@ -241,7 +241,8 @@ static void paint(void) { rail_paint(0); head_want();
   tween_to(&L.ringA, L.zone == 1 ? 1 : 0, 0.16f, EASE_IN_OUT);
   int row = L.zone == 1 ? L.idx / COLS : 0; tween_to(&L.gridY, -row * LROWH, 0.32f, EASE_OUT); }
 static void enter(const void *p) {
-  (void)p; int keep = L.built && L.ver == lib_version(); if (!L.built) L.zone = 1; /* the first visit opens on the grid */ L.built = 1;
+  (void)p; int qf = atoi(store_get("libQuickFilter", "0")); lib_quick_f = (qf >= 0 && qf < 4) ? qf : 0; /* (v1.2.3 QoL: remember quick filter) */
+  int keep = L.built && L.ver == lib_version(); if (!L.built) L.zone = 1; /* the first visit opens on the grid */ L.built = 1;
   if (!keep) { L.ver = lib_version(); load(); coll_cards(); L.collVer = coll_version(); render(); }
   L.pc.dur = L.ps.dur = L.pf.dur = GLIDE_DUR; L.cur.on = L.cur.on && L.shownId[0]; L.prev.on = 0; L.headIn.on = L.factsIn.on = 0; rail_paint(1);
   if (!L.n) { L.zone = 0; L.ri = L.tab; }
@@ -274,9 +275,10 @@ static void pick_random_unwatched(void) { /* (#6: "Pick Something for Me" random
 }
 static int key(int k) {
   if (k == K_YELLOW) { pick_random_unwatched(); return 1; } /* (#6: Yellow = Pick Something for Me) */
-  if (k == K_GREEN) { /* (#9: Green = cycle Library rating/runtime quick filter) */
+  if (k == K_GREEN) { /* (#9 / v1.2.3: Green = cycle & persist Library rating/runtime quick filter) */
     static const char *const QL[4] = { "Filter: All", "Filter: IMDb 7.0+", "Filter: IMDb 8.0+", "Filter: Under 100 min" };
-    lib_quick_f = (lib_quick_f + 1) % 4; L.idx = 0; render(); paint(); toast(T(QL[lib_quick_f]), 2000, NULL); return 1; }
+    lib_quick_f = (lib_quick_f + 1) % 4; char qfb[4]; snprintf(qfb, sizeof qfb, "%d", lib_quick_f); store_set("libQuickFilter", qfb);
+    L.idx = 0; render(); paint(); toast(T(QL[lib_quick_f]), 2000, NULL); return 1; }
   if (k == K_BLUE && L.zone == 1) { const LibIt *o = at(L.idx); if (o && !o->ckey[0]) { lib_pin_toggle(o->it.id); render(); paint(); } return 1; } /* (#6: Blue = toggle Plan to watch pin) */
   if (L.zone == 0) {
     int r0 = L.ri;

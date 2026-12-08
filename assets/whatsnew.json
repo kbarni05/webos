@@ -1,35 +1,30 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.3",
   "items": [
     {
-      "icon": "wn_people",
-      "title": "Profiles",
-      "text": "Who's watching? Each person has their own library, Continue Watching and Trakt."
+      "icon": "set_lang",
+      "title": "Complete translations",
+      "text": "Every new setting, subtitle option and player shortcut is now translated in all 27 languages."
     },
     {
-      "icon": "pf_edit",
-      "title": "Home Studio",
-      "text": "Three layouts, your colours, trailers and the rows you want, seen on Home as you choose."
+      "icon": "ps_subs",
+      "title": "Dual subtitles & finer sync",
+      "text": "Show a second subtitle language, filter the tray, pick outline/shadow, and choose your subtitle delay step."
     },
     {
-      "icon": "ps_picture",
-      "title": "Player Studio",
-      "text": "Subtitles, seek bar, picture size and skips, tried out on a film."
+      "icon": "set_play",
+      "title": "Sleep timer, audio delay & colour keys",
+      "text": "Live sleep countdown under the clock, lip-sync delay in every Audio tray, mark-watched threshold and custom colour-key shortcuts."
     },
     {
-      "icon": "wn_av",
-      "title": "Play from Home",
-      "text": "OK on a poster plays the best stream at once; hold OK for its page."
+      "icon": "lib_all",
+      "title": "Library watchlist & quick filters",
+      "text": "Pin titles to Plan to watch, press Yellow for Pick for me, and filter by IMDb rating or runtime."
     },
     {
       "icon": "g_phone",
-      "title": "Play a link",
-      "text": "Paste a video link in Search or on your phone, and it plays on the TV."
-    },
-    {
-      "icon": "g_bug",
-      "title": "Share logs",
-      "text": "Sent in one click from Settings › About, with a note if you like."
+      "title": "Backup & Restore from your phone",
+      "text": "Export or restore your settings JSON over Wi-Fi from Settings › About."
     },
     "And much more."
   ],

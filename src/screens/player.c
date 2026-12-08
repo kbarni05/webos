@@ -413,7 +413,8 @@ static Item lib_item(void) { Item it; memset(&it, 0, sizeof it); snprintf(it.id,
 static int at_credits(void) {
   double d = dur(), t = video_time(); if (!(d > 0) || live_title()) return 0;
   if (P.outro.has && P.outro.s > d * 0.5 && t >= P.outro.s) return 1;
-  double tail = episodic() ? fmin(120, d * 0.1) : fmin(300, d * 0.06); return d - t <= tail || t / d > 0.95;
+  int wp = atoi(store_get("watchedPct", "90")); if (wp < 75) wp = 75; else if (wp > 98) wp = 98; /* (v1.2.3 QoL: configurable mark-watched threshold) */
+  double tail = episodic() ? fmin(120, d * 0.1) : fmin(300, d * 0.06); return d - t <= tail || (t / d) * 100.0 >= wp;
 }
 /* Continue Watching keeps a series at the latest episode watched: a newer one (or the same) takes the place as soon as
    it plays; an earlier one only once it is really watched (5 minutes, or 40 % of a short one), and then the episodes
@@ -1842,6 +1843,13 @@ static int sub_tray_lang_ok(const char *lang) {
   }
   return 0;
 }
+static void tray_add_aud_delay(void) { /* (#3 / v1.2.3: Audio lip-sync delay controls in both normal & DTS-converted Audio trays) */
+  int ms = (int)lround(P.audDelay * 1000.0); char lb[64];
+  snprintf(lb, sizeof lb, "%s: %+d ms", T("Audio delay"), ms);
+  TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4);
+  if (x) { x->i = 2001; snprintf(x->lb, 200, "%s", lb); snprintf(x->sub, 120, "%s", T("OK: +50 ms (cycles -500..+500)")); }
+  if (ms != 0) { TItem *r = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (r) { r->i = 2000; snprintf(r->lb, 200, "%s", T("Reset audio delay")); } }
+}
 static void tray_data(void) {
   struct { int kind; } t = { P.tray.kind }; P.tray.ntabs = 0; P.tray.n = 0; cols_clear(); P.tray.title[0] = 0;
   if (t.kind == 4) { /* subtitles: four columns; with subtitles addons installed (or subtitles the stream carried), a second tab lists theirs by language */
@@ -1922,19 +1930,14 @@ static void tray_data(void) {
       else snprintf(x->sub, 120, "%s", ma[i].channels >= 6 ? T("Dolby Digital 5.1 (converted)") : T("Dolby Digital 2.0 (converted)"));
       x->i = 1000 + i; x->on = i == on; }
     if (!P.tray.n) { TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); snprintf(x->lb, 200, "%s", T("Dolby Digital 5.1 (converted)")); x->i = 1000 + on; x->on = 1; }
+    tray_add_aud_delay();
   } else if (t.kind == 3) { snprintf(P.tray.title, 300, "%s", T("Audio")); VidTrack ts[16]; int n = aud_list(ts, 16); int sel = P.curAud >= 0 ? P.curAud : video_audio_current();
     /* the language is the name; the format (AC3 5.1, EAC3 Atmos...) the line under it */
     for (int i = 0; i < n; i++) { TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); const char *ln = lang_name(ts[i].lang);
       if (*ln) snprintf(x->lb, 200, "%s", ln); else if (ts[i].lang[0]) snprintf(x->lb, 200, "%s", ts[i].lang); else { char k[8]; snprintf(k, sizeof k, "%d", i + 1); snprintf(x->lb, 200, "%s %s", T("Audio"), k); }
       if (ts[i].name[0] && strcmp(ts[i].name, x->lb)) snprintf(x->sub, 120, "%s", ts[i].name); x->i = ts[i].idx; x->on = ts[i].idx == sel; }
     if (!n) { TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 0); snprintf(x->lb, 200, "%s", T("None")); }
-    { /* (#3: Audio lip-sync delay controls in Audio tray) */
-      int ms = (int)lround(P.audDelay * 1000.0); char lb[64];
-      snprintf(lb, sizeof lb, "%s: %+d ms", T("Audio delay"), ms);
-      TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4);
-      if (x) { x->i = 2001; snprintf(x->lb, 200, "%s", lb); snprintf(x->sub, 120, "%s", T("OK: +50 ms (cycles -500..+500)")); }
-      if (ms != 0) { TItem *r = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (r) { r->i = 2000; snprintf(r->lb, 200, "%s", T("Reset audio delay")); } }
-    }
+    tray_add_aud_delay();
   } else if (t.kind == 6) { snprintf(P.tray.title, 300, "%s", T("Channels")); /* the line-up: a card each, the one playing marked */
     for (int i = 0; i < live_lineup_n() && P.tray.n < MAXROW; i++) { const LiveCh *c = live_lineup_item(i); TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 2);
       snprintf(x->lb, 200, "%s", c->name); snprintf(x->th, 512, "%s", c->poster); x->i = i; x->on = !strcmp(c->id, P.id); }
@@ -2099,12 +2102,12 @@ static void live_card_draw(void);
 /* ---- the delay card: the subtitles' timing set while watching. A small card at the top with - and + (a quarter of a
    second each), the delay between them, play / pause and Done; the picture and the lines stay in view, so a change is
    seen at once. Back or Done closes it (mode 4) ---- */
-#define DLY_STEP 0.25
+static double dly_step(void) { double s = atof(store_get("subDelayStep", "0.25")); return (s >= 0.05 && s <= 2.0) ? s : 0.25; } /* (v1.2.3 QoL: configurable subtitle delay step) */
 static void dly_open(void) { close_tray(); P.osd = 0; P.mode = 4; P.dlyF = 0; mo_set(&P.dlyR, 0); mo_to(&P.dlyA, 1, .28f, C_OUT, 0); }
 static void dly_close(void) { P.mode = 0; mo_to(&P.dlyA, 0, .2f, C_EASE, 0); }
-static void dly_change(double d) { double v = P.subDelay + d; v = floor(v / DLY_STEP + 0.5) * DLY_STEP; if (v > 120) v = 120; if (v < -120) v = -120; P.subDelay = fabs(v) < 1e-6 ? 0 : v; P.dlyAt = now_(); fprintf(stderr, "[subs] delay %+.2f s\n", P.subDelay); }
-static void dly_act(int i) { P.dlyF = i; mo_to(&P.dlyR, (float)i, .18f, C_OUT, 0);
-  if (i == 0) dly_change(-DLY_STEP); else if (i == 1) dly_change(DLY_STEP); else if (i == 2) toggle(); else dly_close(); }
+static void dly_change(double d) { double st = dly_step(), v = P.subDelay + d; v = floor(v / st + 0.5) * st; if (v > 120) v = 120; if (v < -120) v = -120; P.subDelay = fabs(v) < 1e-6 ? 0 : v; P.dlyAt = now_(); fprintf(stderr, "[subs] delay %+.2f s\n", P.subDelay); }
+static void dly_act(int i) { P.dlyF = i; mo_to(&P.dlyR, (float)i, .18f, C_OUT, 0); double st = dly_step();
+  if (i == 0) dly_change(-st); else if (i == 1) dly_change(st); else if (i == 2) toggle(); else dly_close(); }
 static void dly_key(int k) {
   if (k == K_LEFT) { if (P.dlyF > 0) { P.dlyF--; mo_to(&P.dlyR, (float)P.dlyF, .18f, C_OUT, 0); } else nudge_start(&P.nudge, k); }
   else if (k == K_RIGHT) { if (P.dlyF < 3) { P.dlyF++; mo_to(&P.dlyR, (float)P.dlyF, .18f, C_OUT, 0); } else nudge_start(&P.nudge, k); }
@@ -2196,6 +2199,7 @@ static void color_action(const char *actName) {
   else if (!strcmp(actName, "skip85")) quick_skip();
   else if (!strcmp(actName, "dual")) dual_sub_toggle();
   else if (!strcmp(actName, "auddly")) { int ms = (int)lround(P.audDelay * 1000.0) + 50; if (ms > 500) ms = -500; P.audDelay = ms / 1000.0; char b[16], msg[48]; snprintf(b, sizeof b, "%d", ms); store_set("audDelayMs", b); snprintf(msg, sizeof msg, "%s: %+d ms", T("Audio delay"), ms); toast(msg, 1800, NULL); }
+  else if (!strcmp(actName, "restart")) { from_start(); toast(T("Restarted from beginning"), 1600, NULL); } /* (v1.2.3 QoL) */
 }
 static void try_next(void);
 void player_key(int k, int down) {
@@ -3456,6 +3460,11 @@ static void draw_osd(void) {
       static char s[64]; static long sMin = -1; static unsigned sLg; /* made again when its minute or the language changes */
       if ((long)(t / 60) != sMin || sLg != i18n_gen()) { sMin = (long)(t / 60); sLg = i18n_gen(); struct tm tm; localtime_r(&t, &tm); char e[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, e, sizeof e); snprintf(s, sizeof s, "%s", T1("Ends at {t}", "t", e)); text_upper(s, sizeof s); }
       txt_sh(s, W - 64, 46 + text_line_height(38) / 2 + 38 + 14, 20, 600, WHITE_A(178), 1.6f, 0, ALIGN_RIGHT, 128); } /* a quiet line just under the clock's glass, in line with the time */
+    if (P.sleepAt > 0 || P.sleepEndEp) { /* (v1.2.3 QoL: live sleep timer countdown under clock) */
+      char sb[64];
+      if (P.sleepEndEp) snprintf(sb, sizeof sb, "%s", T("Sleep timer: End of episode"));
+      else { int left = (int)ceil((P.sleepAt - now_()) / 60.0); if (left < 1) left = 1; char ms[12]; snprintf(ms, sizeof ms, "%d", left); snprintf(sb, sizeof sb, "%s", T1("Sleep in {n} min", "n", ms)); }
+      txt_sh(sb, W - 64, 46 + text_line_height(38) / 2 + 38 + 44, 19, 600, WHITE_A(195), 1.0f, 0, ALIGN_RIGHT, 128); }
     gfx_offset_pop(); gfx_opacity_pop(); }
   /* bottom left: the title's art, S:E and its name, the info chips, year · genre · via addon (laid out from the bar up) */
   if (P.ttlA.v > 0.001f) { gfx_opacity_push(P.ttlA.v); gfx_offset_push(P.ttlX.v, P.ttlY.v);
