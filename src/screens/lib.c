@@ -268,7 +268,7 @@ static void pick_random_unwatched(void) { /* (#6: "Pick Something for Me" random
   int cand[512], nc = 0;
   for (int i = 0; i < L.nreal && nc < 512; i++) if (!L.all[i].done && !L.all[i].ckey[0]) cand[nc++] = i;
   if (!nc) { toast(T("No unwatched titles in your Library"), 2200, NULL); return; }
-  int pick = cand[(unsigned)(time(NULL) ^ (unsigned)(SDL_GetTicks() * 2654435761u)) % (unsigned)nc];
+  int pick = cand[(unsigned)(time(NULL) ^ (unsigned)((unsigned)(app_now() * 1000.0) * 2654435761u)) % (unsigned)nc];
   char msg[160]; snprintf(msg, sizeof msg, "%s: %s", T("Picked for you"), L.all[pick].it.name);
   toast(msg, 2400, NULL); app_open_item(&L.all[pick].it);
 }
