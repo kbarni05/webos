@@ -1931,8 +1931,9 @@ static void tray_data(void) {
     { /* (#3: Audio lip-sync delay controls in Audio tray) */
       int ms = (int)lround(P.audDelay * 1000.0); char lb[64];
       snprintf(lb, sizeof lb, "%s: %+d ms", T("Audio delay"), ms);
-      TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); x->i = 2001; snprintf(x->lb, 200, "%s", lb); snprintf(x->sub, 120, "%s", T("OK: +50 ms (cycles -500..+500)"));
-      if (ms != 0) { TItem *r = add_item(P.tray.row, &P.tray.n, MAXROW, 4); r->i = 2000; snprintf(r->lb, 200, "%s", T("Reset audio delay")); }
+      TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 4);
+      if (x) { x->i = 2001; snprintf(x->lb, 200, "%s", lb); snprintf(x->sub, 120, "%s", T("OK: +50 ms (cycles -500..+500)")); }
+      if (ms != 0) { TItem *r = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (r) { r->i = 2000; snprintf(r->lb, 200, "%s", T("Reset audio delay")); } }
     }
   } else if (t.kind == 6) { snprintf(P.tray.title, 300, "%s", T("Channels")); /* the line-up: a card each, the one playing marked */
     for (int i = 0; i < live_lineup_n() && P.tray.n < MAXROW; i++) { const LiveCh *c = live_lineup_item(i); TItem *x = add_item(P.tray.row, &P.tray.n, MAXROW, 2);
@@ -3255,10 +3256,7 @@ static void draw_subs_(void) {
   float x0 = al == ALIGN_CENTER ? bx - tw / 2 : al == ALIGN_RIGHT ? bx - tw : bx;
   gfx_opacity_push(a * 0.9f);
   if (st->bo > 0) gfx_rrect(x0 - 16, y - 2, tw + 32, lh + 4, 8, BLACK_A((int)(st->bo * 255)));
-  text_flags_on(0); /* (the outline: words only, a flag once over the fill: #114) */
-  for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(t, bx + ox[d], y + oy[d] + (lh - text_line_height(px)) / 2, px, subw(), st->ol, 0, 0, al); }
-  text_flags_on(1);
-  text_draw(t, bx, y + (lh - text_line_height(px)) / 2, px, subw(), st->col, 0, 0, al);
+  sub_draw_outlined(t, bx, y + (lh - text_line_height(px)) / 2, px, st->col, st->ol, al);
   gfx_opacity_pop();
 }
 /* seek previews on the TV (core/seekprev): a scrub with the remote shows the picture at its time over the seek pill,
