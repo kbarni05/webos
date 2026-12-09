@@ -144,5 +144,12 @@
   "3 episodes": "3 epizódy",
   "5 episodes": "5 epizód",
   "Still watching? Press OK for next episode": "Stále sledujete? Stlačte OK pre ďalšiu epizódu",
-  "Watch stats": "Štatistiky sledovania"
+  "Watch stats": "Štatistiky sledovania",
+  "Metadata & poster priority": "Priorita metadát a plagátov",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Zvoľte, či plagáty a metadáta pochádzajú z nainštalovaného doplnku alebo zo vstavaného TMDB",
+  "Installed addon (AIOMetadata)": "Nainštalovaný doplnok (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Lokálny TMDB (bez doplnku)",
+  "Paste TMDB API key": "Vložiť TMDB API kľúč",
+  "TMDB API key saved": "TMDB API kľúč uložený",
+  "Copy a valid TMDB API key to clipboard first": "Najprv skopírujte platný TMDB API kľúč do schránky"
 }

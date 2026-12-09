@@ -144,5 +144,12 @@
   "3 episodes": "3 epizode",
   "5 episodes": "5 epizoda",
   "Still watching? Press OK for next episode": "Još gledate? Pritisnite OK za sljedeću epizodu",
-  "Watch stats": "Statistika gledanja"
+  "Watch stats": "Statistika gledanja",
+  "Metadata & poster priority": "Prioritet metapodataka i postera",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Odaberite dolaze li posteri i metapodaci iz instaliranog dodatka ili ugrađenog TMDB-a",
+  "Installed addon (AIOMetadata)": "Instalirani dodatak (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Lokalni TMDB (bez dodatka)",
+  "Paste TMDB API key": "Zalijepi TMDB API ključ",
+  "TMDB API key saved": "TMDB API ključ spremljen",
+  "Copy a valid TMDB API key to clipboard first": "Prvo kopirajte valjani TMDB API ključ u međuspremnik"
 }

@@ -144,5 +144,12 @@
   "3 episodes": "3 серии",
   "5 episodes": "5 серий",
   "Still watching? Press OK for next episode": "Вы ещё смотрите? Нажмите OK для следующей серии",
-  "Watch stats": "Статистика просмотра"
+  "Watch stats": "Статистика просмотра",
+  "Metadata & poster priority": "Приоритет метаданных и постеров",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Выберите источник постеров и метаданных: установленное дополнение или встроенный TMDB",
+  "Installed addon (AIOMetadata)": "Установленное дополнение (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Локальный TMDB (без дополнений)",
+  "Paste TMDB API key": "Вставить ключ TMDB API",
+  "TMDB API key saved": "Ключ TMDB API сохранён",
+  "Copy a valid TMDB API key to clipboard first": "Сначала скопируйте действительный ключ TMDB API в буфер обмена"
 }

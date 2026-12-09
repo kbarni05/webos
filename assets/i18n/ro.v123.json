@@ -144,5 +144,12 @@
   "3 episodes": "3 episoade",
   "5 episodes": "5 episoade",
   "Still watching? Press OK for next episode": "Încă te uiți? Apasă OK pentru episodul următor",
-  "Watch stats": "Statistici de vizionare"
+  "Watch stats": "Statistici de vizionare",
+  "Metadata & poster priority": "Prioritate metadate și postere",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Alege dacă posterele și metadatele provin din addon-ul instalat sau din TMDB integrat",
+  "Installed addon (AIOMetadata)": "Addon instalat (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB local (fără addon)",
+  "Paste TMDB API key": "Lipește cheia API TMDB",
+  "TMDB API key saved": "Cheia API TMDB a fost salvată",
+  "Copy a valid TMDB API key to clipboard first": "Copiază mai întâi o cheie API TMDB validă în clipboard"
 }

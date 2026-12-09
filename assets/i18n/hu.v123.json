@@ -144,5 +144,12 @@
   "3 episodes": "3 epizód",
   "5 episodes": "5 epizód",
   "Still watching? Press OK for next episode": "Még nézed? Nyomd meg az OK gombot a következő részhez",
-  "Watch stats": "Nézési statisztika"
+  "Watch stats": "Nézési statisztika",
+  "Metadata & poster priority": "Poszter és metaadat prioritás",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Válaszd ki, hogy a poszterek és metaadatok a telepített kiegészítőtől vagy a beépített TMDB-től érkezzenek",
+  "Installed addon (AIOMetadata)": "Telepített kiegészítő (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Helyi TMDB (nem kell külön kiegészítő)",
+  "Paste TMDB API key": "TMDB API kulcs beillesztése",
+  "TMDB API key saved": "TMDB API kulcs elmentve",
+  "Copy a valid TMDB API key to clipboard first": "Előbb másolj egy érvényes TMDB API kulcsot a vágólapra"
 }

@@ -291,9 +291,21 @@ int tmdb_has_key(void) { drain(); return key[0] != 0; }
 int tmdb_call_any(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { if (!key[0] || !apiBase[0]) return 0; call_url(path, key, url, ucap, hdr, hcap); return 1; }
 int tmdb_call(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { drain(); if (!key[0] || !apiBase[0]) return 0; call_url(path, key, url, ucap, hdr, hcap); return 1; }
 void tmdb_key_clear(void) { remove(keyPath); snprintf(key, sizeof key, "%s", builtin); resetReq = 1; }
+int tmdb_set_key_local(const char *raw) { /* save a TMDB API key locally (e.g. pasted from clipboard on phone) */
+  if (!inited) tmdb_init();
+  char k[420]; strip_ws(raw ? raw : "", k, sizeof k); if (!key_ok(k)) return 0;
+  if (!write_file(keyPath, k, strlen(k))) return 0;
+  snprintf(key, sizeof key, "%s", k); resetReq = 1; return 1;
+}
 int tmdb_builtin(void) { if (!inited) tmdb_init(); return builtin[0] != 0; }
 unsigned tmdb_generation(void) { drain(); return gen; }
-int tmdb_wanted(const char *id) { drain(); return key[0] && strcmp(i18n_lang(), "en") && is_imdb(id); }
+int tmdb_wanted(const char *id) {
+  drain(); if (!key[0] || !is_imdb(id)) return 0;
+  const char *ms = store_get("metaSource", "auto");
+  if (!strcmp(ms, "addon")) return 0; /* prioritize installed addon (e.g. AIOMetadata): never override with local TMDB */
+  if (!strcmp(ms, "tmdb")) return 1;  /* prioritize local TMDB (no addon needed): active for all languages incl. English */
+  return strcmp(i18n_lang(), "en") != 0;
+}
 static Ent *ask(const char *type, const char *id, int light) {
   if (!tmdb_wanted(id)) return NULL;
   Ent *e = find(id, 1); if (!e) return NULL;
@@ -327,6 +339,8 @@ int tmdb_episode(const TmdbLoc *L, int season, int episode, const char **name, c
 static void set_str(cJSON *o, const char *k, const char *v) { cJSON *x = cJSON_GetObjectItemCaseSensitive(o, k); if (cJSON_IsString(x)) cJSON_SetValuestring(x, v); else { cJSON_DeleteItemFromObjectCaseSensitive(o, k); cJSON_AddStringToObject(o, k, v); } }
 void tmdb_apply_meta(cJSON *m, const TmdbLoc *L) {
   if (!m || !L) return;
+  const char *ms = store_get("metaSource", "auto");
+  if (!strcmp(ms, "addon")) return; /* prioritize installed addon: keep addon metadata & posters untouched */
   const char *ul = i18n_lang(); if (!strcmp(js_str(m, "_loc", ""), ul)) return;
   if (!L->light) set_str(m, "_loc", ul); /* a row's lookup (no episodes): the page's still applies later */
   if (*L->name && strcmp(L->name, js_str(m, "name", ""))) set_str(m, "locName", L->name);
@@ -335,8 +349,8 @@ void tmdb_apply_meta(cJSON *m, const TmdbLoc *L) {
     if (!cJSON_GetObjectItemCaseSensitive(m, "_genresEn")) { cJSON *en = cJSON_DetachItemFromObjectCaseSensitive(m, "genres"); cJSON_AddItemToObject(m, "_genresEn", en ? en : cJSON_CreateArray()); } /* lookups (Similar) keep the English ones */
     else cJSON_DeleteItemFromObjectCaseSensitive(m, "genres");
     cJSON_AddItemToObject(m, "genres", g); }
-  if (*L->logo) set_str(m, "locLogo", L->logo);
-  if (*L->poster) set_str(m, "locPoster", L->poster);
+  if (*L->logo) { set_str(m, "locLogo", L->logo); if (!strcmp(ms, "tmdb")) set_str(m, "logo", L->logo); }
+  if (*L->poster) { set_str(m, "locPoster", L->poster); if (!strcmp(ms, "tmdb")) set_str(m, "poster", L->poster); }
   cJSON *v; cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(m, "videos")) {
     const char *nm, *ov; if (!tmdb_episode(L, (int)js_numstr(v, "season", -1), (int)js_numstr(v, "episode", -1), &nm, &ov)) continue;
     int hasTitle = cJSON_GetObjectItemCaseSensitive(v, "title") != NULL, hasDesc = cJSON_GetObjectItemCaseSensitive(v, "description") != NULL;

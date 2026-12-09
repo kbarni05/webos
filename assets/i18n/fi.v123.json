@@ -144,5 +144,12 @@
   "3 episodes": "3 jaksoa",
   "5 episodes": "5 jaksoa",
   "Still watching? Press OK for next episode": "Katsotko vielä? Paina OK seuraavaan jaksoon",
-  "Watch stats": "Katselutilastot"
+  "Watch stats": "Katselutilastot",
+  "Metadata & poster priority": "Metatietojen ja julisteiden tärkeysjärjestys",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Valitse haetaanko julisteet ja metatiedot asennetusta lisäosasta vai sisäänrakennetusta TMDB:stä",
+  "Installed addon (AIOMetadata)": "Asennettu lisäosa (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Paikallinen TMDB (ei lisäosaa tarvita)",
+  "Paste TMDB API key": "Liitä TMDB API-avain",
+  "TMDB API key saved": "TMDB API-avain tallennettu",
+  "Copy a valid TMDB API key to clipboard first": "Kopioi ensin kelvollinen TMDB API-avain leikepöydälle"
 }

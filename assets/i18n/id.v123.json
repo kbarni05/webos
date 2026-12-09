@@ -144,5 +144,12 @@
   "3 episodes": "3 episode",
   "5 episodes": "5 episode",
   "Still watching? Press OK for next episode": "Masih menonton? Tekan OK untuk episode berikutnya",
-  "Watch stats": "Statistik tontonan"
+  "Watch stats": "Statistik tontonan",
+  "Metadata & poster priority": "Prioritas metadata & poster",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Pilih apakah poster dan metadata berasal dari addon terpasang atau TMDB bawaan",
+  "Installed addon (AIOMetadata)": "Addon terpasang (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB lokal (tanpa addon)",
+  "Paste TMDB API key": "Tempel kunci API TMDB",
+  "TMDB API key saved": "Kunci API TMDB tersimpan",
+  "Copy a valid TMDB API key to clipboard first": "Salin kunci API TMDB yang valid ke papan klip terlebih dahulu"
 }

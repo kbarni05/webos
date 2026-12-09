@@ -144,5 +144,12 @@
   "3 episodes": "3 afleveringen",
   "5 episodes": "5 afleveringen",
   "Still watching? Press OK for next episode": "Kijk je nog? Druk op OK voor de volgende aflevering",
-  "Watch stats": "Kijkstatistieken"
+  "Watch stats": "Kijkstatistieken",
+  "Metadata & poster priority": "Prioriteit voor metadata en posters",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Kies of posters en metadata van je geïnstalleerde addon of ingebouwde TMDB komen",
+  "Installed addon (AIOMetadata)": "Geïnstalleerde addon (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Lokale TMDB (geen addon nodig)",
+  "Paste TMDB API key": "TMDB API-sleutel plakken",
+  "TMDB API key saved": "TMDB API-sleutel opgeslagen",
+  "Copy a valid TMDB API key to clipboard first": "Kopieer eerst een geldige TMDB API-sleutel naar het klembord"
 }

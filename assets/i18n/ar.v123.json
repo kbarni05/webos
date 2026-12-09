@@ -145,5 +145,12 @@
   "3 episodes": "3 حلقات",
   "5 episodes": "5 حلقات",
   "Still watching? Press OK for next episode": "هل ما زلت تشاهد؟ اضغط OK للحلقة التالية",
-  "Watch stats": "إحصائيات المشاهدة"
+  "Watch stats": "إحصائيات المشاهدة",
+  "Metadata & poster priority": "أولوية البيانات الوصفية والملصقات",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "اختر ما إذا كانت الملصقات والبيانات تأتي من الإضافة المثبّتة أو من TMDB المدمج",
+  "Installed addon (AIOMetadata)": "إضافة مثبّتة (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB محلي (دون حاجة لإضافة)",
+  "Paste TMDB API key": "لصق مفتاح TMDB API",
+  "TMDB API key saved": "تم حفظ مفتاح TMDB API",
+  "Copy a valid TMDB API key to clipboard first": "انسخ مفتاح TMDB API صالحاً إلى الحافظة أولاً"
 }

@@ -266,7 +266,7 @@ static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
   playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock) */
+  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource) */
   playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
@@ -330,6 +330,8 @@ static void build(void) {
     set_s(&playBase[29], "bingeLimit", "Binge-watch limit", "Pause auto-play after this many consecutive episodes", BLO, 4, "0"); }
   { static const Opt DMO[] = { { "0", "Off" }, { "15", "15%" }, { "30", "30%" }, { "45", "45%" } }; /* (v1.2.3: Night Mode / OLED Dimmer) */
     set_s(&playBase[30], "oledDim", "Night dimmer", "Dim the picture and subtitles for late-night OLED viewing", DMO, 4, "0"); }
+  { static const Opt MSO[] = { { "auto", "Auto" }, { "addon", "Installed addon (AIOMetadata)" }, { "tmdb", "Local TMDB (no addon needed)" } }; /* (v1.2.5: poster & metadata source priority) */
+    set_s(&playBase[31], "metaSource", "Metadata & poster priority", "Choose whether posters and metadata come from your installed addon or built-in TMDB", MSO, 3, "auto"); }
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();

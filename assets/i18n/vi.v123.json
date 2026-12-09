@@ -144,5 +144,12 @@
   "3 episodes": "3 tập",
   "5 episodes": "5 tập",
   "Still watching? Press OK for next episode": "Bạn vẫn đang xem chứ? Nhấn OK để xem tập tiếp theo",
-  "Watch stats": "Thống kê xem"
+  "Watch stats": "Thống kê xem",
+  "Metadata & poster priority": "Ưu tiên siêu dữ liệu & áp phích",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Chọn áp phích và siêu dữ liệu lấy từ tiện ích đã cài hay TMDB tích hợp",
+  "Installed addon (AIOMetadata)": "Tiện ích đã cài (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB cục bộ (không cần tiện ích)",
+  "Paste TMDB API key": "Dán khóa API TMDB",
+  "TMDB API key saved": "Đã lưu khóa API TMDB",
+  "Copy a valid TMDB API key to clipboard first": "Hãy sao chép khóa API TMDB hợp lệ vào bộ nhớ tạm trước"
 }

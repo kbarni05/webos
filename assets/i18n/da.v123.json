@@ -144,5 +144,12 @@
   "3 episodes": "3 afsnit",
   "5 episodes": "5 afsnit",
   "Still watching? Press OK for next episode": "Ser du stadig? Tryk OK for næste afsnit",
-  "Watch stats": "Seerstatistik"
+  "Watch stats": "Seerstatistik",
+  "Metadata & poster priority": "Prioritet for metadata og plakater",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Vælg om plakater og metadata kommer fra dit installerede tilføjelsesprogram eller indbygget TMDB",
+  "Installed addon (AIOMetadata)": "Installeret tilføjelse (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Lokal TMDB (ingen tilføjelse nødvendig)",
+  "Paste TMDB API key": "Indsæt TMDB API-nøgle",
+  "TMDB API key saved": "TMDB API-nøgle gemt",
+  "Copy a valid TMDB API key to clipboard first": "Kopiér først en gyldig TMDB API-nøgle til udklipsholderen"
 }

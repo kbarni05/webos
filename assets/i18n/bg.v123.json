@@ -144,5 +144,12 @@
   "3 episodes": "3 епизода",
   "5 episodes": "5 епизода",
   "Still watching? Press OK for next episode": "Още ли гледате? Натиснете OK за следващ епизод",
-  "Watch stats": "Статистика на гледане"
+  "Watch stats": "Статистика на гледане",
+  "Metadata & poster priority": "Приоритет на метаданни и постери",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Изберете дали постерите и метаданните да идват от инсталирана добавка или от вградения TMDB",
+  "Installed addon (AIOMetadata)": "Инсталирана добавка (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Локален TMDB (без нужда от добавка)",
+  "Paste TMDB API key": "Постави TMDB API ключ",
+  "TMDB API key saved": "TMDB API ключът е запазен",
+  "Copy a valid TMDB API key to clipboard first": "Първо копирайте валиден TMDB API ключ в клипборда"
 }

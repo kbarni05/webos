@@ -144,5 +144,12 @@
   "3 episodes": "3 avsnitt",
   "5 episodes": "5 avsnitt",
   "Still watching? Press OK for next episode": "Tittar du fortfarande? Tryck OK för nästa avsnitt",
-  "Watch stats": "Tittarstatistik"
+  "Watch stats": "Tittarstatistik",
+  "Metadata & poster priority": "Prioritet för metadata och affischer",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Välj om affischer och metadata kommer från ditt installerade tillägg eller inbyggd TMDB",
+  "Installed addon (AIOMetadata)": "Installerat tillägg (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Lokal TMDB (inget tillägg krävs)",
+  "Paste TMDB API key": "Klistra in TMDB API-nyckel",
+  "TMDB API key saved": "TMDB API-nyckel sparad",
+  "Copy a valid TMDB API key to clipboard first": "Kopiera en giltig TMDB API-nyckel till urklipp först"
 }

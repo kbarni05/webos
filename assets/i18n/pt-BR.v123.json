@@ -144,5 +144,12 @@
   "3 episodes": "3 episódios",
   "5 episodes": "5 episódios",
   "Still watching? Press OK for next episode": "Ainda assistindo? Pressione OK para o próximo episódio",
-  "Watch stats": "Estatísticas de visualização"
+  "Watch stats": "Estatísticas de visualização",
+  "Metadata & poster priority": "Prioridade de metadados e pôsteres",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Escolha se os pôsteres e metadados vêm do addon instalado ou do TMDB integrado",
+  "Installed addon (AIOMetadata)": "Addon instalado (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB local (sem precisar de addon)",
+  "Paste TMDB API key": "Colar chave API do TMDB",
+  "TMDB API key saved": "Chave API do TMDB salva",
+  "Copy a valid TMDB API key to clipboard first": "Copie primeiro uma chave API do TMDB válida para a área de transferência"
 }

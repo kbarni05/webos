@@ -144,5 +144,12 @@
   "3 episodes": "3 επεισόδια",
   "5 episodes": "5 επεισόδια",
   "Still watching? Press OK for next episode": "Βλέπετε ακόμα; Πατήστε OK για το επόμενο επεισόδιο",
-  "Watch stats": "Στατιστικά θέασης"
+  "Watch stats": "Στατιστικά θέασης",
+  "Metadata & poster priority": "Προτεραιότητα μεταδεδομένων & αφισών",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "Επιλέξτε αν οι αφίσες και τα μεταδεδομένα προέρχονται από εγκατεστημένο πρόσθετο ή ενσωματωμένο TMDB",
+  "Installed addon (AIOMetadata)": "Εγκατεστημένο πρόσθετο (AIOMetadata)",
+  "Local TMDB (no addon needed)": "Τοπικό TMDB (χωρίς πρόσθετο)",
+  "Paste TMDB API key": "Επικόλληση κλειδιού TMDB API",
+  "TMDB API key saved": "Το κλειδί TMDB API αποθηκεύτηκε",
+  "Copy a valid TMDB API key to clipboard first": "Αντιγράψτε πρώτα ένα έγκυρο κλειδί TMDB API στο πρόχειρο"
 }

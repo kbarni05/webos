@@ -144,5 +144,12 @@
   "3 episodes": "۳ قسمت",
   "5 episodes": "۵ قسمت",
   "Still watching? Press OK for next episode": "هنوز تماشا می‌کنید؟ برای قسمت بعدی OK بزنید",
-  "Watch stats": "آمار تماشا"
+  "Watch stats": "آمار تماشا",
+  "Metadata & poster priority": "اولویت فراداده و پوسترها",
+  "Choose whether posters and metadata come from your installed addon or built-in TMDB": "انتخاب کنید پوسترها و فراداده‌ها از افزونه نصب‌شده یا TMDB داخلی دریافت شوند",
+  "Installed addon (AIOMetadata)": "افزونه نصب‌شده (AIOMetadata)",
+  "Local TMDB (no addon needed)": "TMDB محلی (بدون نیاز به افزونه)",
+  "Paste TMDB API key": "چسباندن کلید TMDB API",
+  "TMDB API key saved": "کلید TMDB API ذخیره شد",
+  "Copy a valid TMDB API key to clipboard first": "ابتدا یک کلید معتبر TMDB API در کلیپ‌بورد کپی کنید"
 }
