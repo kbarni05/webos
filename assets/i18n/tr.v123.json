@@ -127,5 +127,22 @@
   "Hide adult content": "Yetişkin içeriğini gizle",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Arama ve Keşfet'te yetişkin olarak işaretlenen eklenti ve katalogları filtrele",
   "Second timezone clock": "İkinci saat dilimi saati",
-  "Show a second clock next to local time for live sports and broadcasts": "Canlı spor ve yayınlar için yerel saatin yanında ikinci bir saat göster"
+  "Show a second clock next to local time for live sports and broadcasts": "Canlı spor ve yayınlar için yerel saatin yanında ikinci bir saat göster",
+  "Scene bookmark": "Sahne yer imi",
+  "Toggle night dimmer": "Gece karartıcıyı değiştir",
+  "Jumped to bookmark": "Yer imine gidildi",
+  "Bookmark saved": "Yer imi kaydedildi",
+  "Night dimmer": "Gece karartıcı",
+  "Night dimmer off": "Gece karartıcı kapalı",
+  "Dim the picture and subtitles for late-night OLED viewing": "Gece OLED izleme için görüntüyü ve altyazıları karart",
+  "Next episode countdown": "Sonraki bölüm geri sayımı",
+  "How long to wait before auto-playing the next episode": "Sonraki bölüm otomatik başlamadan önce bekleme süresi",
+  "Manual only": "Yalnızca manuel",
+  "Binge-watch limit": "Arka arkaya izleme sınırı",
+  "Pause auto-play after this many consecutive episodes": "Bu kadar ardışık bölümden sonra otomatik oynatmayı duraklat",
+  "2 episodes": "2 bölüm",
+  "3 episodes": "3 bölüm",
+  "5 episodes": "5 bölüm",
+  "Still watching? Press OK for next episode": "Hâlâ izliyor musunuz? Sonraki bölüm için OK'a basın",
+  "Watch stats": "İzleme istatistikleri"
 }

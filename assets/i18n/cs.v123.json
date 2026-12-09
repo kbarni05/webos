@@ -127,5 +127,22 @@
   "Hide adult content": "Skrýt obsah pro dospělé",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Odfiltrovat doplňky a katalogy pro dospělé ve Vyhledávání a Objevování",
   "Second timezone clock": "Druhé hodiny (časové pásmo)",
-  "Show a second clock next to local time for live sports and broadcasts": "Zobrazit druhé hodiny vedle místního času pro živý sport a vysílání"
+  "Show a second clock next to local time for live sports and broadcasts": "Zobrazit druhé hodiny vedle místního času pro živý sport a vysílání",
+  "Scene bookmark": "Záložka scény",
+  "Toggle night dimmer": "Přepnout noční ztlumení",
+  "Jumped to bookmark": "Skok na záložku",
+  "Bookmark saved": "Záložka uložena",
+  "Night dimmer": "Noční ztlumení",
+  "Night dimmer off": "Noční ztlumení vypnuto",
+  "Dim the picture and subtitles for late-night OLED viewing": "Ztlumit obraz a titulky pro noční sledování na OLED",
+  "Next episode countdown": "Odpočet další epizody",
+  "How long to wait before auto-playing the next episode": "Jak dlouho čekat před automatickým spuštěním další epizody",
+  "Manual only": "Pouze ručně",
+  "Binge-watch limit": "Limit maratonu epizod",
+  "Pause auto-play after this many consecutive episodes": "Pozastavit automatické přehrávání po tomto počtu epizod za sebou",
+  "2 episodes": "2 epizody",
+  "3 episodes": "3 epizody",
+  "5 episodes": "5 epizod",
+  "Still watching? Press OK for next episode": "Stále sledujete? Stiskněte OK pro další epizodu",
+  "Watch stats": "Statistiky sledování"
 }

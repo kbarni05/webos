@@ -128,5 +128,22 @@
   "Hide adult content": "إخفاء محتوى البالغين",
   "Filter out addons and catalogs marked as adult in Search and Discover": "تصفية الإضافات والفهارس المصنّفة للبالغين في البحث والاستكشاف",
   "Second timezone clock": "ساعة منطقة زمنية ثانية",
-  "Show a second clock next to local time for live sports and broadcasts": "عرض ساعة ثانية بجانب التوقيت المحلي للرياضة والبث المباشر"
+  "Show a second clock next to local time for live sports and broadcasts": "عرض ساعة ثانية بجانب التوقيت المحلي للرياضة والبث المباشر",
+  "Scene bookmark": "إشارة مرجعية للمشهد",
+  "Toggle night dimmer": "تبديل المعتم الليلي",
+  "Jumped to bookmark": "تم الانتقال إلى الإشارة المرجعية",
+  "Bookmark saved": "تم حفظ الإشارة المرجعية",
+  "Night dimmer": "المعتم الليلي",
+  "Night dimmer off": "المعتم الليلي متوقف",
+  "Dim the picture and subtitles for late-night OLED viewing": "تعتيم الصورة والترجمة للمشاهدة الليلية على شاشات OLED",
+  "Next episode countdown": "العد التنازلي للحلقة التالية",
+  "How long to wait before auto-playing the next episode": "مدة الانتظار قبل تشغيل الحلقة التالية تلقائياً",
+  "Manual only": "يدوي فقط",
+  "Binge-watch limit": "حد المشاهدة المتواصلة",
+  "Pause auto-play after this many consecutive episodes": "إيقاف التشغيل التلقائي بعد هذا العدد من الحلقات المتتالية",
+  "2 episodes": "حلقتان",
+  "3 episodes": "3 حلقات",
+  "5 episodes": "5 حلقات",
+  "Still watching? Press OK for next episode": "هل ما زلت تشاهد؟ اضغط OK للحلقة التالية",
+  "Watch stats": "إحصائيات المشاهدة"
 }

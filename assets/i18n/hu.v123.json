@@ -127,5 +127,22 @@
   "Hide adult content": "Felnőtt tartalom elrejtése",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Felnőttként jelölt kiegészítők és katalógusok kiszűrése a Keresésben és Felfedezésben",
   "Second timezone clock": "Második időzóna óra",
-  "Show a second clock next to local time for live sports and broadcasts": "Második óra megjelenítése a helyi idő mellett élő sporthoz és adásokhoz"
+  "Show a second clock next to local time for live sports and broadcasts": "Második óra megjelenítése a helyi idő mellett élő sporthoz és adásokhoz",
+  "Scene bookmark": "Jelenet könyvjelző",
+  "Toggle night dimmer": "Éjszakai sötétítő váltása",
+  "Jumped to bookmark": "Ugrás a könyvjelzőhöz",
+  "Bookmark saved": "Könyvjelző mentve",
+  "Night dimmer": "Éjszakai sötétítő",
+  "Night dimmer off": "Éjszakai sötétítő kikapcsolva",
+  "Dim the picture and subtitles for late-night OLED viewing": "Kép és feliratok tompítása késő esti OLED-nézéshez",
+  "Next episode countdown": "Következő epizód visszaszámláló",
+  "How long to wait before auto-playing the next episode": "Mennyit várjon a következő epizód automatikus indítása előtt",
+  "Manual only": "Csak kézi",
+  "Binge-watch limit": "Sorozatmaraton-korlát",
+  "Pause auto-play after this many consecutive episodes": "Automatikus lejátszás megállítása ennyi egymást követő epizód után",
+  "2 episodes": "2 epizód",
+  "3 episodes": "3 epizód",
+  "5 episodes": "5 epizód",
+  "Still watching? Press OK for next episode": "Még nézed? Nyomd meg az OK gombot a következő részhez",
+  "Watch stats": "Nézési statisztika"
 }

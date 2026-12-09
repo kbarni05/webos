@@ -127,5 +127,22 @@
   "Hide adult content": "Скриване на съдържание за възрастни",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Филтриране на добавки и каталози за възрастни в Търсене и Откриване",
   "Second timezone clock": "Втори часовник (часова зона)",
-  "Show a second clock next to local time for live sports and broadcasts": "Показване на втори часовник до местното време за спорт и живо излъчване"
+  "Show a second clock next to local time for live sports and broadcasts": "Показване на втори часовник до местното време за спорт и живо излъчване",
+  "Scene bookmark": "Отметка на сцена",
+  "Toggle night dimmer": "Нощно затъмняване",
+  "Jumped to bookmark": "Преход към отметката",
+  "Bookmark saved": "Отметката е запазена",
+  "Night dimmer": "Нощно затъмняване",
+  "Night dimmer off": "Нощното затъмняване е изкл.",
+  "Dim the picture and subtitles for late-night OLED viewing": "Затъмняване на картината и субтитрите за нощно гледане на OLED",
+  "Next episode countdown": "Отброяване за следващ епизод",
+  "How long to wait before auto-playing the next episode": "Колко да се изчака преди автоматично пускане на следващия епизод",
+  "Manual only": "Само ръчно",
+  "Binge-watch limit": "Лимит за поредни епизоди",
+  "Pause auto-play after this many consecutive episodes": "Спиране на автопускането след толкова поредни епизода",
+  "2 episodes": "2 епизода",
+  "3 episodes": "3 епизода",
+  "5 episodes": "5 епизода",
+  "Still watching? Press OK for next episode": "Още ли гледате? Натиснете OK за следващ епизод",
+  "Watch stats": "Статистика на гледане"
 }

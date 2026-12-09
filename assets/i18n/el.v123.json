@@ -127,5 +127,22 @@
   "Hide adult content": "Απόκρυψη περιεχομένου ενηλίκων",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Φιλτράρισμα πρόσθετων και καταλόγων ενηλίκων στην Αναζήτηση και την Ανακάλυψη",
   "Second timezone clock": "Δεύτερο ρολόι ζώνης ώρας",
-  "Show a second clock next to local time for live sports and broadcasts": "Εμφάνιση δεύτερου ρολογιού δίπλα στην τοπική ώρα για ζωντανά αθλητικά και μεταδόσεις"
+  "Show a second clock next to local time for live sports and broadcasts": "Εμφάνιση δεύτερου ρολογιού δίπλα στην τοπική ώρα για ζωντανά αθλητικά και μεταδόσεις",
+  "Scene bookmark": "Σελιδοδείκτης σκηνής",
+  "Toggle night dimmer": "Εναλλαγή νυχτερινής μείωσης φωτεινότητας",
+  "Jumped to bookmark": "Μετάβαση στον σελιδοδείκτη",
+  "Bookmark saved": "Ο σελιδοδείκτης αποθηκεύτηκε",
+  "Night dimmer": "Νυχτερινή μείωση φωτεινότητας",
+  "Night dimmer off": "Νυχτερινή μείωση ανενεργή",
+  "Dim the picture and subtitles for late-night OLED viewing": "Μείωση φωτεινότητας εικόνας και υποτίτλων για βραδινή θέαση OLED",
+  "Next episode countdown": "Αντίστροφη μέτρηση επόμενου επεισοδίου",
+  "How long to wait before auto-playing the next episode": "Χρόνος αναμονής πριν την αυτόματη αναπαραγωγή του επόμενου επεισοδίου",
+  "Manual only": "Μόνο χειροκίνητα",
+  "Binge-watch limit": "Όριο συνεχόμενης θέασης",
+  "Pause auto-play after this many consecutive episodes": "Παύση αυτόματης αναπαραγωγής μετά από τόσα συνεχόμενα επεισόδια",
+  "2 episodes": "2 επεισόδια",
+  "3 episodes": "3 επεισόδια",
+  "5 episodes": "5 επεισόδια",
+  "Still watching? Press OK for next episode": "Βλέπετε ακόμα; Πατήστε OK για το επόμενο επεισόδιο",
+  "Watch stats": "Στατιστικά θέασης"
 }

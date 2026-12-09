@@ -127,5 +127,22 @@
   "Hide adult content": "Sakrij sadržaj za odrasle",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filtriraj dodatke i kataloge za odrasle u Pretraživanju i Otkrivanju",
   "Second timezone clock": "Drugi sat (vremenska zona)",
-  "Show a second clock next to local time for live sports and broadcasts": "Prikaži drugi sat uz lokalno vrijeme za sport i prijenose uživo"
+  "Show a second clock next to local time for live sports and broadcasts": "Prikaži drugi sat uz lokalno vrijeme za sport i prijenose uživo",
+  "Scene bookmark": "Oznaka scene",
+  "Toggle night dimmer": "Uključi/isključi noćno zatamnjenje",
+  "Jumped to bookmark": "Skok na oznaku",
+  "Bookmark saved": "Oznaka spremljena",
+  "Night dimmer": "Noćno zatamnjenje",
+  "Night dimmer off": "Noćno zatamnjenje isključeno",
+  "Dim the picture and subtitles for late-night OLED viewing": "Zatamni sliku i titlove za noćno gledanje na OLED-u",
+  "Next episode countdown": "Odbrojavanje za sljedeću epizodu",
+  "How long to wait before auto-playing the next episode": "Koliko čekati prije automatske reprodukcije sljedeće epizode",
+  "Manual only": "Samo ručno",
+  "Binge-watch limit": "Ograničenje uzastopnih epizoda",
+  "Pause auto-play after this many consecutive episodes": "Zaustavi automatsku reprodukciju nakon toliko uzastopnih epizoda",
+  "2 episodes": "2 epizode",
+  "3 episodes": "3 epizode",
+  "5 episodes": "5 epizoda",
+  "Still watching? Press OK for next episode": "Još gledate? Pritisnite OK za sljedeću epizodu",
+  "Watch stats": "Statistika gledanja"
 }

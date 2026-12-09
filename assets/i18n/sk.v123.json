@@ -127,5 +127,22 @@
   "Hide adult content": "Skryť obsah pre dospelých",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Odfiltrovať doplnky a katalógy pre dospelých vo Vyhľadávaní a Objavovaní",
   "Second timezone clock": "Druhé hodiny (časové pásmo)",
-  "Show a second clock next to local time for live sports and broadcasts": "Zobraziť druhé hodiny vedľa miestneho času pre živý šport a vysielanie"
+  "Show a second clock next to local time for live sports and broadcasts": "Zobraziť druhé hodiny vedľa miestneho času pre živý šport a vysielanie",
+  "Scene bookmark": "Záložka scény",
+  "Toggle night dimmer": "Prepnúť nočné stmavenie",
+  "Jumped to bookmark": "Skok na záložku",
+  "Bookmark saved": "Záložka uložená",
+  "Night dimmer": "Nočné stmavenie",
+  "Night dimmer off": "Nočné stmavenie vypnuté",
+  "Dim the picture and subtitles for late-night OLED viewing": "Stmaviť obraz a titulky pre nočné sledovanie na OLED",
+  "Next episode countdown": "Odpočet ďalšej epizódy",
+  "How long to wait before auto-playing the next episode": "Ako dlho čakať pred automatickým spustením ďalšej epizódy",
+  "Manual only": "Len manuálne",
+  "Binge-watch limit": "Limit maratónu epizód",
+  "Pause auto-play after this many consecutive episodes": "Pozastaviť automatické prehrávanie po tomto počte epizód za sebou",
+  "2 episodes": "2 epizódy",
+  "3 episodes": "3 epizódy",
+  "5 episodes": "5 epizód",
+  "Still watching? Press OK for next episode": "Stále sledujete? Stlačte OK pre ďalšiu epizódu",
+  "Watch stats": "Štatistiky sledovania"
 }

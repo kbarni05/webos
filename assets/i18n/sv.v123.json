@@ -127,5 +127,22 @@
   "Hide adult content": "Dölj vuxeninnehåll",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrera bort tillägg och kataloger markerade för vuxna i Sök och Utforska",
   "Second timezone clock": "Extra tidszonsklocka",
-  "Show a second clock next to local time for live sports and broadcasts": "Visa en andra klocka bredvid lokal tid för livesport och sändningar"
+  "Show a second clock next to local time for live sports and broadcasts": "Visa en andra klocka bredvid lokal tid för livesport och sändningar",
+  "Scene bookmark": "Scenbokmärke",
+  "Toggle night dimmer": "Växla nattdimmer",
+  "Jumped to bookmark": "Hoppade till bokmärke",
+  "Bookmark saved": "Bokmärke sparat",
+  "Night dimmer": "Nattdimmer",
+  "Night dimmer off": "Nattdimmer av",
+  "Dim the picture and subtitles for late-night OLED viewing": "Dämpa bild och undertexter för sen kvällstittning på OLED",
+  "Next episode countdown": "Nedräkning till nästa avsnitt",
+  "How long to wait before auto-playing the next episode": "Hur länge det väntas innan nästa avsnitt spelas upp automatiskt",
+  "Manual only": "Endast manuellt",
+  "Binge-watch limit": "Maratongräns",
+  "Pause auto-play after this many consecutive episodes": "Pausa automatisk uppspelning efter så här många avsnitt i rad",
+  "2 episodes": "2 avsnitt",
+  "3 episodes": "3 avsnitt",
+  "5 episodes": "5 avsnitt",
+  "Still watching? Press OK for next episode": "Tittar du fortfarande? Tryck OK för nästa avsnitt",
+  "Watch stats": "Tittarstatistik"
 }

@@ -127,5 +127,22 @@
   "Hide adult content": "Piilota aikuisviihde",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Suodata aikuisille merkityt lisäosat ja luettelot Hausta ja Tutki-näkymästä",
   "Second timezone clock": "Toisen aikavyöhykkeen kello",
-  "Show a second clock next to local time for live sports and broadcasts": "Näytä toinen kello paikallisen ajan vieressä live-urheilua ja lähetyksiä varten"
+  "Show a second clock next to local time for live sports and broadcasts": "Näytä toinen kello paikallisen ajan vieressä live-urheilua ja lähetyksiä varten",
+  "Scene bookmark": "Kohtauksen kirjanmerkki",
+  "Toggle night dimmer": "Vaihda yöhimmennin",
+  "Jumped to bookmark": "Siirryttiin kirjanmerkkiin",
+  "Bookmark saved": "Kirjanmerkki tallennettu",
+  "Night dimmer": "Yöhimmennin",
+  "Night dimmer off": "Yöhimmennin pois päältä",
+  "Dim the picture and subtitles for late-night OLED viewing": "Himmennä kuvaa ja tekstityksiä myöhäisillan OLED-katseluun",
+  "Next episode countdown": "Seuraavan jakson lähtölaskenta",
+  "How long to wait before auto-playing the next episode": "Kuinka kauan odotetaan ennen seuraavan jakson automaattista toistoa",
+  "Manual only": "Vain manuaalinen",
+  "Binge-watch limit": "Maratonraja",
+  "Pause auto-play after this many consecutive episodes": "Keskeytä automaattinen toisto näin monen peräkkäisen jakson jälkeen",
+  "2 episodes": "2 jaksoa",
+  "3 episodes": "3 jaksoa",
+  "5 episodes": "5 jaksoa",
+  "Still watching? Press OK for next episode": "Katsotko vielä? Paina OK seuraavaan jaksoon",
+  "Watch stats": "Katselutilastot"
 }

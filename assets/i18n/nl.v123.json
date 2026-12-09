@@ -127,5 +127,22 @@
   "Hide adult content": "Inhoud voor volwassenen verbergen",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filter addons en catalogi voor volwassenen uit Zoeken en Ontdekken",
   "Second timezone clock": "Tweede tijdzoneklok",
-  "Show a second clock next to local time for live sports and broadcasts": "Toon een tweede klok naast de lokale tijd voor livesport en uitzendingen"
+  "Show a second clock next to local time for live sports and broadcasts": "Toon een tweede klok naast de lokale tijd voor livesport en uitzendingen",
+  "Scene bookmark": "Scènebladwijzer",
+  "Toggle night dimmer": "Nachtdimmer schakelen",
+  "Jumped to bookmark": "Naar bladwijzer gesprongen",
+  "Bookmark saved": "Bladwijzer opgeslagen",
+  "Night dimmer": "Nachtdimmer",
+  "Night dimmer off": "Nachtdimmer uit",
+  "Dim the picture and subtitles for late-night OLED viewing": "Dim beeld en ondertiteling voor laat op de avond kijken op OLED",
+  "Next episode countdown": "Aftellen volgende aflevering",
+  "How long to wait before auto-playing the next episode": "Hoe lang wachten voordat de volgende aflevering automatisch start",
+  "Manual only": "Alleen handmatig",
+  "Binge-watch limit": "Bingewatch-limiet",
+  "Pause auto-play after this many consecutive episodes": "Pauzeer automatisch afspelen na zoveel opeenvolgende afleveringen",
+  "2 episodes": "2 afleveringen",
+  "3 episodes": "3 afleveringen",
+  "5 episodes": "5 afleveringen",
+  "Still watching? Press OK for next episode": "Kijk je nog? Druk op OK voor de volgende aflevering",
+  "Watch stats": "Kijkstatistieken"
 }

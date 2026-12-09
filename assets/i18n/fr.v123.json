@@ -127,5 +127,22 @@
   "Hide adult content": "Masquer le contenu adulte",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrer les extensions et catalogues marqués comme adultes dans Recherche et Découvrir",
   "Second timezone clock": "Seconde horloge (fuseau horaire)",
-  "Show a second clock next to local time for live sports and broadcasts": "Afficher une seconde horloge à côté de l'heure locale pour le sport et le direct"
+  "Show a second clock next to local time for live sports and broadcasts": "Afficher une seconde horloge à côté de l'heure locale pour le sport et le direct",
+  "Scene bookmark": "Signet de scène",
+  "Toggle night dimmer": "Basculer l'atténuateur nocturne",
+  "Jumped to bookmark": "Allé au signet",
+  "Bookmark saved": "Signet enregistré",
+  "Night dimmer": "Atténuateur nocturne",
+  "Night dimmer off": "Atténuateur nocturne désactivé",
+  "Dim the picture and subtitles for late-night OLED viewing": "Assombrir l'image et les sous-titres pour le visionnage nocturne sur OLED",
+  "Next episode countdown": "Compte à rebours de l'épisode suivant",
+  "How long to wait before auto-playing the next episode": "Délai avant le lancement automatique de l'épisode suivant",
+  "Manual only": "Manuel uniquement",
+  "Binge-watch limit": "Limite de visionnage enchaîné",
+  "Pause auto-play after this many consecutive episodes": "Mettre en pause la lecture auto après ce nombre d'épisodes d'affilée",
+  "2 episodes": "2 épisodes",
+  "3 episodes": "3 épisodes",
+  "5 episodes": "5 épisodes",
+  "Still watching? Press OK for next episode": "Toujours là ? Appuyez sur OK pour l'épisode suivant",
+  "Watch stats": "Statistiques de visionnage"
 }

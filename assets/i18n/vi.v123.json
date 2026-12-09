@@ -127,5 +127,22 @@
   "Hide adult content": "Ẩn nội dung người lớn",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Lọc bỏ tiện ích và danh mục gắn nhãn người lớn trong Tìm kiếm và Khám phá",
   "Second timezone clock": "Đồng hồ múi giờ thứ hai",
-  "Show a second clock next to local time for live sports and broadcasts": "Hiển thị đồng hồ thứ hai bên cạnh giờ địa phương cho thể thao và phát trực tiếp"
+  "Show a second clock next to local time for live sports and broadcasts": "Hiển thị đồng hồ thứ hai bên cạnh giờ địa phương cho thể thao và phát trực tiếp",
+  "Scene bookmark": "Đánh dấu cảnh",
+  "Toggle night dimmer": "Bật/tắt làm mờ ban đêm",
+  "Jumped to bookmark": "Đã nhảy tới dấu trang",
+  "Bookmark saved": "Đã lưu dấu trang",
+  "Night dimmer": "Làm mờ ban đêm",
+  "Night dimmer off": "Đã tắt làm mờ ban đêm",
+  "Dim the picture and subtitles for late-night OLED viewing": "Làm dịu hình ảnh và phụ đề khi xem OLED ban đêm",
+  "Next episode countdown": "Đếm ngược tập tiếp theo",
+  "How long to wait before auto-playing the next episode": "Thời gian chờ trước khi tự động phát tập tiếp theo",
+  "Manual only": "Chỉ thủ công",
+  "Binge-watch limit": "Giới hạn cày phim",
+  "Pause auto-play after this many consecutive episodes": "Tạm dừng tự động phát sau số tập liên tiếp này",
+  "2 episodes": "2 tập",
+  "3 episodes": "3 tập",
+  "5 episodes": "5 tập",
+  "Still watching? Press OK for next episode": "Bạn vẫn đang xem chứ? Nhấn OK để xem tập tiếp theo",
+  "Watch stats": "Thống kê xem"
 }

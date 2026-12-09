@@ -127,5 +127,22 @@
   "Hide adult content": "پنهان کردن محتوای بزرگسالان",
   "Filter out addons and catalogs marked as adult in Search and Discover": "فیلتر کردن افزونه‌ها و فهرست‌های بزرگسالان در جستجو و کاوش",
   "Second timezone clock": "ساعت منطقه زمانی دوم",
-  "Show a second clock next to local time for live sports and broadcasts": "نمایش ساعت دوم کنار زمان محلی برای ورزش و پخش زنده"
+  "Show a second clock next to local time for live sports and broadcasts": "نمایش ساعت دوم کنار زمان محلی برای ورزش و پخش زنده",
+  "Scene bookmark": "نشانک صحنه",
+  "Toggle night dimmer": "تغییر کم‌نورکننده شب",
+  "Jumped to bookmark": "پرش به نشانک",
+  "Bookmark saved": "نشانک ذخیره شد",
+  "Night dimmer": "کم‌نورکننده شب",
+  "Night dimmer off": "کم‌نورکننده شب خاموش",
+  "Dim the picture and subtitles for late-night OLED viewing": "کاهش نور تصویر و زیرنویس برای تماشای شبانه در OLED",
+  "Next episode countdown": "شمارش معکوس قسمت بعدی",
+  "How long to wait before auto-playing the next episode": "مدت انتظار پیش از پخش خودکار قسمت بعدی",
+  "Manual only": "فقط دستی",
+  "Binge-watch limit": "محدودیت تماشای پیوسته",
+  "Pause auto-play after this many consecutive episodes": "توقف پخش خودکار پس از این تعداد قسمت پیاپی",
+  "2 episodes": "۲ قسمت",
+  "3 episodes": "۳ قسمت",
+  "5 episodes": "۵ قسمت",
+  "Still watching? Press OK for next episode": "هنوز تماشا می‌کنید؟ برای قسمت بعدی OK بزنید",
+  "Watch stats": "آمار تماشا"
 }

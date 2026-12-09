@@ -1540,6 +1540,44 @@ static void prompt_go(int i) {
   else if (!strcmp(id, "coll")) { mark_watched(); save_progress(1); closeColl = 1; close_player(0, 0); } /* the next film: its page, its streams open */
   else go_next();
 }
+static int bingeCount; /* (v1.2.3: consecutive auto-played episodes for Binge Marathon Limit) */
+static double next_countdown_sec(void) { /* (v1.2.3: configurable Next Episode countdown; 0 = manual only) */
+  int v = atoi(store_get("nextCountdown", "10"));
+  return (v == 0 || v == 3 || v == 5 || v == 10 || v == 15) ? (double)v : 10.0;
+}
+static int binge_limit_hit(void) {
+  int lim = atoi(store_get("bingeLimit", "0"));
+  return lim > 0 && bingeCount >= lim;
+}
+static void scene_bookmark_act(void) { /* (v1.2.3: save or jump to per-title scene bookmark) */
+  if (live_bcast() || dur() <= 0 || !P.id[0]) return;
+  unsigned h = 2166136261u;
+  for (const char *p = P.vid[0] ? P.vid : P.id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+  char k[32]; snprintf(k, sizeof k, "bm_%08x", h);
+  static double lastJumpAt;
+  double cur = video_time(), saved = atof(store_get(k, "-1"));
+  if (saved >= 0 && saved < dur() && fabs(cur - saved) > 5.0 && now_() - lastJumpAt > 3.0) {
+    lastJumpAt = now_(); video_seek(saved);
+    char ft[24], msg[96]; fmt_time(saved, ft, sizeof ft);
+    snprintf(msg, sizeof msg, "%s: %s", T("Jumped to bookmark"), ft);
+    toast(msg, 2000, NULL);
+  } else {
+    char v[24], ft[24], msg[96]; snprintf(v, sizeof v, "%.1f", cur); store_set(k, v);
+    fmt_time(cur, ft, sizeof ft);
+    snprintf(msg, sizeof msg, "%s: %s", T("Bookmark saved"), ft);
+    toast(msg, 2000, NULL);
+  }
+}
+static void oled_dim_cycle(void) { /* (v1.2.3: cycle Night Mode / OLED dimmer) */
+  static const char *const V[4] = { "0", "15", "30", "45" };
+  const char *cur = store_get("oledDim", "0"); int i = 0;
+  for (int k = 0; k < 4; k++) if (!strcmp(cur, V[k])) { i = k; break; }
+  i = (i + 1) % 4; store_set("oledDim", V[i]);
+  char msg[64];
+  if (i == 0) snprintf(msg, sizeof msg, "%s", T("Night dimmer off"));
+  else snprintf(msg, sizeof msg, "%s: %s%%", T("Night dimmer"), V[i]);
+  toast(msg, 1800, NULL);
+}
 static void check_prompt(void) {
   double d = dur(); if (d <= 0 || P.seekT >= 0) return; double t = video_time(); int want = 0, big = 0;
   int skipOn = strcmp(skip_mode(), "off") != 0; /* Off: no intro / recap button at all (the next episode's card stays) */
@@ -1553,7 +1591,10 @@ static void check_prompt(void) {
     if (!paused() && !strcmp(skip_mode(), "auto")) { double e = want == 1 ? P.intro.e : P.recap.e, dd = e - t - 1; P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = dd < 2.5 ? 2.5 : dd > 6 ? 6 : dd; } }
   else if (want == 3) { P.prompt.nmk = 0; P.prompt.b[0].id = "credits"; { int o = P.prompt.nmk; snprintf(P.prompt.b[o].lb, 48, "%s", T("Watch credits")); P.prompt.b[o].main = 0; P.prompt.b[o + 1].id = P.next.has ? "next" : P.coll.has ? "coll" : "sim"; snprintf(P.prompt.b[o + 1].lb, 48, "%s", P.next.has ? T("Next episode") : P.coll.has ? T("Next film") : T("Something similar")); P.prompt.b[o + 1].main = 1; P.prompt.nbtn = o + 2; }
     /* credits + autoplay on: "Next episode" fills up and plays by itself unless you pick something */
-    if (P.next.has && strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false")) { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = 10; } }
+    double ncd = next_countdown_sec();
+    if (P.next.has && ncd > 0 && strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false")) {
+      if (binge_limit_hit()) { toast(T("Still watching? Press OK for next episode"), 3500, NULL); }
+      else { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = ncd; } } }
   P.prompt.idx = P.prompt.nbtn ? P.prompt.nbtn - 1 : 0;
   if (want && big && P.mode == 0) P.mode = 3; /* the credits card takes the focus */
   if (!want && P.mode == 3) P.mode = 0;
@@ -2205,6 +2246,8 @@ static void color_action(const char *actName) {
   else if (!strcmp(actName, "auddly")) { int ms = (int)lround(P.audDelay * 1000.0) + 50; if (ms > 500) ms = -500; P.audDelay = ms / 1000.0; char b[16], msg[48]; snprintf(b, sizeof b, "%d", ms); store_set("audDelayMs", b); snprintf(msg, sizeof msg, "%s: %+d ms", T("Audio delay"), ms); toast(msg, 1800, NULL); }
   else if (!strcmp(actName, "restart")) { from_start(); toast(T("Restarted from beginning"), 1600, NULL); } /* (v1.2.3 QoL) */
   else if (!strcmp(actName, "speed")) next_speed(); /* (v1.2.3 QoL: cycle playback speed) */
+  else if (!strcmp(actName, "bookmark")) scene_bookmark_act(); /* (v1.2.3: scene bookmark) */
+  else if (!strcmp(actName, "dim")) oled_dim_cycle(); /* (v1.2.3: night mode / OLED dimmer) */
 }
 static void try_next(void);
 void player_key(int k, int down) {
@@ -2549,7 +2592,7 @@ void player_title_hint(const Item *it) {
   if (!P.name[0]) snprintf(P.name, sizeof P.name, "%s", it->name); if (!P.poster[0]) snprintf(P.poster, sizeof P.poster, "%s", it->poster);
   if (!P.bg[0]) snprintf(P.bg, sizeof P.bg, "%s", it->background[0] ? it->background : it->poster); if (!P.logo[0]) snprintf(P.logo, sizeof P.logo, "%s", it->logo);
 }
-void player_play(const Stream *s, const char *type, const char *id, const char *vid, int fromStart) { open_title(type, id); play_stream(s, vid, fromStart ? -1 : 0); }
+void player_play(const Stream *s, const char *type, const char *id, const char *vid, int fromStart) { bingeCount = 0; open_title(type, id); play_stream(s, vid, fromStart ? -1 : 0); }
 /* ---- cast (core/castlink.c): a phone plays a stream here and drives it ---- */
 void player_next_subs(const char *const *urls, const char *const *langs, int n) {
   memset(castSubs, 0, sizeof castSubs); if (n > 16) n = 16;
@@ -3022,7 +3065,7 @@ void player_tick(float dt) {
     if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
     check_prompt();
     if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);
-    else if (P.prompt.autoN && P.prompt.k == 3 && now_() - P.prompt.t0 >= 10) { P.prompt.autoN = 0; next_auto(); }
+    else if (P.prompt.autoN && P.prompt.k == 3 && now_() - P.prompt.t0 >= (P.prompt.adur > 0 ? P.prompt.adur : 10.0)) { P.prompt.autoN = 0; bingeCount++; next_auto(); }
     if (!P.live) return; /* a new episode is being found */
     const char *r = res_of_video(video_width(), video_height()); if (*r && !P.isTrailer) P.res = r;
     info_update();
@@ -3541,7 +3584,7 @@ static void draw_osd(void) {
   if (P.prA.v > 0.001f && pr->k) { float a = P.prA.v; gfx_opacity_push(a); gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 3), P.prY.v); float pb = P.prB.v, rm = 72 + 40 * fminf(1, fmaxf(0, (440 - pb) / 336)); /* off the edges: further in alone, in line with the buttons when they show */ PG.prompt = a > 0.5f && P.prompt.k; PG.card = 0; PG.npr = 0; PG.nmk = 0;
     if (pr->k == 3 && (P.next.has || P.coll.has)) { int nxC = !P.next.has; const char *nxOv = nxC ? "" : P.next.ov, *nxSe = nxC ? P.coll.part : P.next.se, *nxTi = nxC ? P.coll.name : P.next.title, *nxTh = nxC ? P.coll.bg : P.next.thumb, *nxLab = nxC ? T("Next in the collection") : T("Next episode"), *nxKey = nxC ? T("Next film") : T("Next episode"); /* (a film in a collection: the next one) */ int cmp = !strcmp(store_get("nextCard", "large"), "compact"); /* Settings > Playback: a smaller card, without the episode's summary */
       const char *th = nxTh[0] ? nxTh : P.bg; NextCardSpec nc = { nxLab, nxKey, nxSe, nxTi, nxOv, th, cmp ? 1.f : 0.f, -1, 0 };
-      if (pr->autoN) { nc.autoK = fill_ease((now_() - pr->t0) / 10); nc.autoLeft = (int)(10 - (now_() - pr->t0) + 0.999); } /* (counting down to it: the bar under its picture, the seconds beside its name) */
+      if (pr->autoN) { double ad = pr->adur > 0 ? pr->adur : 10.0; nc.autoK = fill_ease((now_() - pr->t0) / ad); nc.autoLeft = (int)(ad - (now_() - pr->t0) + 0.999); } /* (counting down to it: the bar under its picture, the seconds beside its name) */
       float cx, cy, cw, ch; ui_next_card(W - rm, H - pb, 1, &nc, &cx, &cy, &cw, &ch); /* ui/prompts.c: the same drawing Settings shows small */
       PG.card = 1; PG.prX[0] = cx; PG.prY[0] = cy; PG.prW[0] = cw; PG.prH[0] = ch;
  }
@@ -3549,8 +3592,9 @@ static void draw_osd(void) {
     else { float x = W - rm; int focus = (P.mode == 3 || (P.mode == 0 && !pr->big)) && !MK.focus; for (int i = pr->nbtn - 1; i >= 0; i--) {
         const char *ic = !strcmp(pr->b[i].id, "next") ? "p_next" : !strcmp(pr->b[i].id, "skip") ? "p_skip" : NULL; if (pr->k == 3 && strcmp(pr->b[i].id, "credits")) ic = "p_next"; /* (the credits' main button: its icon, measured with it) */ float w = ui_pill_width(1, pr->b[i].lb, ic), h = ui_pill_height(1); x -= w; float y = H - pb - h; int f = focus && i == pr->idx;
         int cnt = (pr->k == 1 || pr->k == 2) && pr->autoN; /* skip intro / recap counting down: the accent fills it from the left behind the words, then it skips */
-        if (pr->k == 3) credits_pill(x, y, w, pr->b[i].lb, !strcmp(pr->b[i].id, "credits") ? NULL : "p_next", f, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / 10) : -1, i); /* (the phone's: the one focused solid white, the other glass) */
-        else ui_pill(x, y, w, 1, pr->b[i].lb, ic, f && !cnt, cnt ? fill_ease((now_() - pr->t0) / pr->adur) : -1, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / 10) : -1); /* ui/prompts.c: glass, lit in the accent when focused; counting down, the accent growing from its left end */
+        double ad3 = pr->adur > 0 ? pr->adur : 10.0;
+        if (pr->k == 3) credits_pill(x, y, w, pr->b[i].lb, !strcmp(pr->b[i].id, "credits") ? NULL : "p_next", f, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / ad3) : -1, i); /* (the phone's: the one focused solid white, the other glass) */
+        else ui_pill(x, y, w, 1, pr->b[i].lb, ic, f && !cnt, cnt ? fill_ease((now_() - pr->t0) / pr->adur) : -1, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / ad3) : -1); /* ui/prompts.c: glass, lit in the accent when focused; counting down, the accent growing from its left end */
         if (i < 5) { PG.prX[i] = x; PG.prY[i] = y; PG.prW[i] = w; PG.prH[i] = h; if (PG.npr < i + 1) PG.npr = i + 1; }
         x -= 16; } }
     if (pr->k == 3) { float top = PG.card ? PG.prY[0] : H - pb - ui_pill_height(1); marks_capsule(W - rm, top - 16); } /* the marks over the buttons (or the next-up card), right edges in line */
@@ -4005,6 +4049,7 @@ void player_draw(void) {
   else if (P.quiet && P.mode != 6) live_card_draw(); /* switching channels, nothing running yet: the corner pill alone */
   else if (P.artA.v < 0.999f) hand_draw();
   draw_art();
+  { int dim = atoi(store_get("oledDim", "0")); if (dim > 0 && P.live && P.artA.v < 0.999f) { if (dim > 60) dim = 60; gfx_rect(0, 0, SB_W, SB_H, BLACK_A((dim * 255) / 100)); } } /* (v1.2.3: Night Mode / OLED dimmer overlay) */
   gfx_opacity_pop();
 }
 static void chapters_hook(const char *url, int p2p) { (void)url; (void)p2p; P.chapWant = 1; }

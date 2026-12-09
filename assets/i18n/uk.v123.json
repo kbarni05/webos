@@ -127,5 +127,22 @@
   "Hide adult content": "Приховати контент для дорослих",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Фільтрувати додатки та каталоги для дорослих у Пошуку й Огляді",
   "Second timezone clock": "Другий годинник (часовий пояс)",
-  "Show a second clock next to local time for live sports and broadcasts": "Показувати другий годинник поруч із місцевим часом для спорту та прямих ефірів"
+  "Show a second clock next to local time for live sports and broadcasts": "Показувати другий годинник поруч із місцевим часом для спорту та прямих ефірів",
+  "Scene bookmark": "Закладка сцени",
+  "Toggle night dimmer": "Нічне затемнення",
+  "Jumped to bookmark": "Перехід до закладки",
+  "Bookmark saved": "Закладку збережено",
+  "Night dimmer": "Нічне затемнення",
+  "Night dimmer off": "Нічне затемнення вимк.",
+  "Dim the picture and subtitles for late-night OLED viewing": "Затемнювати зображення та субтитри для нічного перегляду на OLED",
+  "Next episode countdown": "Відлік до наступної серії",
+  "How long to wait before auto-playing the next episode": "Скільки чекати перед автозапуском наступної серії",
+  "Manual only": "Лише вручну",
+  "Binge-watch limit": "Ліміт марафону",
+  "Pause auto-play after this many consecutive episodes": "Зупиняти автовідтворення після такої кількості серій поспіль",
+  "2 episodes": "2 серії",
+  "3 episodes": "3 серії",
+  "5 episodes": "5 серій",
+  "Still watching? Press OK for next episode": "Ви ще дивитеся? Натисніть OK для наступної серії",
+  "Watch stats": "Статистика перегляду"
 }

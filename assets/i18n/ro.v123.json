@@ -127,5 +127,22 @@
   "Hide adult content": "Ascunde conținutul pentru adulți",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrează addon-urile și cataloagele pentru adulți în Căutare și Descoperire",
   "Second timezone clock": "Al doilea ceas (fus orar)",
-  "Show a second clock next to local time for live sports and broadcasts": "Afișează un al doilea ceas lângă ora locală pentru sport și transmisiuni live"
+  "Show a second clock next to local time for live sports and broadcasts": "Afișează un al doilea ceas lângă ora locală pentru sport și transmisiuni live",
+  "Scene bookmark": "Marcaj de scenă",
+  "Toggle night dimmer": "Comută estomparea nocturnă",
+  "Jumped to bookmark": "Sărit la marcaj",
+  "Bookmark saved": "Marcaj salvat",
+  "Night dimmer": "Estompare nocturnă",
+  "Night dimmer off": "Estompare nocturnă oprită",
+  "Dim the picture and subtitles for late-night OLED viewing": "Întunecă imaginea și subtitrările pentru vizionare nocturnă pe OLED",
+  "Next episode countdown": "Numărătoare episod următor",
+  "How long to wait before auto-playing the next episode": "Cât să aștepte înainte de redarea automată a episodului următor",
+  "Manual only": "Doar manual",
+  "Binge-watch limit": "Limită maraton",
+  "Pause auto-play after this many consecutive episodes": "Oprește redarea automată după atâtea episoade consecutive",
+  "2 episodes": "2 episoade",
+  "3 episodes": "3 episoade",
+  "5 episodes": "5 episoade",
+  "Still watching? Press OK for next episode": "Încă te uiți? Apasă OK pentru episodul următor",
+  "Watch stats": "Statistici de vizionare"
 }

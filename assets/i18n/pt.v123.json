@@ -127,5 +127,22 @@
   "Hide adult content": "Ocultar conteúdo para adultos",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrar extras e catálogos para adultos em Pesquisar e Descobrir",
   "Second timezone clock": "Segundo relógio (fuso horário)",
-  "Show a second clock next to local time for live sports and broadcasts": "Mostrar um segundo relógio junto à hora local para desporto e emissões em direto"
+  "Show a second clock next to local time for live sports and broadcasts": "Mostrar um segundo relógio junto à hora local para desporto e emissões em direto",
+  "Scene bookmark": "Marcador de cena",
+  "Toggle night dimmer": "Alternar atenuador noturno",
+  "Jumped to bookmark": "Saltou para o marcador",
+  "Bookmark saved": "Marcador guardado",
+  "Night dimmer": "Atenuador noturno",
+  "Night dimmer off": "Atenuador noturno desativado",
+  "Dim the picture and subtitles for late-night OLED viewing": "Escurecer imagem e legendas para visualização noturna em OLED",
+  "Next episode countdown": "Contagem para o próximo episódio",
+  "How long to wait before auto-playing the next episode": "Quanto tempo esperar antes de reproduzir automaticamente o próximo episódio",
+  "Manual only": "Apenas manual",
+  "Binge-watch limit": "Limite de maratona",
+  "Pause auto-play after this many consecutive episodes": "Pausar reprodução automática após este número de episódios seguidos",
+  "2 episodes": "2 episódios",
+  "3 episodes": "3 episódios",
+  "5 episodes": "5 episódios",
+  "Still watching? Press OK for next episode": "Ainda a ver? Prima OK para o próximo episódio",
+  "Watch stats": "Estatísticas de visualização"
 }

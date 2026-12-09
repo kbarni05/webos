@@ -104,7 +104,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 12
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[28], playS[25], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[11];
+static Setting lookAcc, lookB[4], playBase[32], playS[28], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[11];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -233,6 +233,20 @@ static int about_opts(void) {
   { Setting *s = &supS[n++]; set_act(s, "__check", T("Check for updates"), ""); s->raw = 1; } /* (its answer comes as a toast) */
   set_act(&supS[n++], "__logs", "Report a bug / Share logs", "");
   set_act(&supS[n++], "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); /* (#12) */
+  { /* (v1.2.3: Watch stats summary computed locally from Library) */
+    int mov = 0, ser = 0; double hrs = 0;
+    cJSON *lib = store_node("lib"); const cJSON *it;
+    if (cJSON_IsObject(lib)) cJSON_ArrayForEach(it, lib) {
+      if (js_bool(it, "removed", 0)) continue;
+      const char *ty = js_str(it, "type", "");
+      if (!strcmp(ty, "movie")) mov++; else if (!strcmp(ty, "series")) ser++;
+      const cJSON *st = js_obj(it, "state");
+      double ow = js_num(st, "overallTimeWatched", 0); if (ow <= 0) ow = js_num(st, "timeWatched", 0);
+      if (ow > 0) hrs += ow / 3600000.0;
+    }
+    char ds[160]; snprintf(ds, sizeof ds, "%d %s  \xc2\xb7  %d %s  \xc2\xb7  %.0f h", mov, T("Movies"), ser, T("Series"), hrs);
+    Setting *ws = &supS[n++]; set_act(ws, "__stats", T("Watch stats"), ds); ws->raw = 1;
+  }
   { extern int crashrep_available(void); if (crashrep_available()) { extern int crashrep_summaries_built(void); int sm = crashrep_summaries_built(); set_s(&supS[n++], "crashReports", sm ? "Send crash and device reports" : "Send crash reports", "", OO, 2, sm ? "true" : "false"); } /* (one switch for both: the owner, 2026-12-01) */ } /* (only a crash: sealed, kept 30 days; core/crashrep.c. Help improve playback: a short summary after a film, no title or address: crashrep_film_end. Both on by default, the owner 2026-12-01) */
   set_act(&supS[n++], "__discord", "Join our Discord", ""); /* Discord's mark beside it; OK: a card with its code (before the support row: that one takes the room left) */
   set_s(&supS[n++], "nerdStats", "Stats for nerds", "", OO, 2, "false"); /* under it: the list scrolls to it */
@@ -252,7 +266,7 @@ static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
   playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; /* (#1 sleepTimer, #4 seekLongStep, v1.2.3 watchedPct, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock) */
+  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock) */
   playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
@@ -300,16 +314,22 @@ static void build(void) {
     set_s(&playBase[19], "addonTimeout", "Addon timeout", "How long to wait for slow stream addons", ATO, 6, "60"); }
   { static const Opt UPO[] = { { "14", "14 days" }, { "30", "30 days" }, { "60", "60 days" }, { "90", "90 days" } }; /* (#7) */
     set_s(&playBase[20], "upcomingDays", "Upcoming episodes calendar", "How many days ahead to show in Upcoming episodes", UPO, 4, "30"); }
-  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3) */
-    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 11, "replay");
-    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 11, "subs");
-    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 11, "skip85");
-    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 11, "sleep"); }
+  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3) */
+    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 13, "replay");
+    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 13, "subs");
+    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 13, "skip85");
+    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 13, "sleep"); }
   { static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } }; /* (v1.2.3 QoL) */
     set_s(&playBase[25], "watchedPct", "Mark watched at", "Count a movie or episode as watched once you reach this point", WPO, 4, "90"); }
   set_s(&playBase[26], "hideAdult", "Hide adult content", "Filter out addons and catalogs marked as adult in Search and Discover", OO, 2, "true"); /* (#137) */
   { static const Opt TZO[] = { { "off", "Off" }, { "UTC", "UTC" }, { "UTC-8", "UTC-8" }, { "UTC-5", "UTC-5" }, { "UTC-3", "UTC-3" }, { "UTC+1", "UTC+1" }, { "UTC+2", "UTC+2" }, { "UTC+3", "UTC+3" }, { "UTC+5:30", "UTC+5:30" }, { "UTC+8", "UTC+8" }, { "UTC+9", "UTC+9" }, { "UTC+10", "UTC+10" } }; /* (#146) */
     set_s(&playBase[27], "secondClock", "Second timezone clock", "Show a second clock next to local time for live sports and broadcasts", TZO, 12, "off"); }
+  { static const Opt NCO[] = { { "3", "3 s" }, { "5", "5 s" }, { "10", "10 s" }, { "15", "15 s" }, { "0", "Manual only" } }; /* (v1.2.3: Next Episode countdown) */
+    set_s(&playBase[28], "nextCountdown", "Next episode countdown", "How long to wait before auto-playing the next episode", NCO, 5, "10"); }
+  { static const Opt BLO[] = { { "0", "Off" }, { "2", "2 episodes" }, { "3", "3 episodes" }, { "5", "5 episodes" } }; /* (v1.2.3: Binge Marathon Limit) */
+    set_s(&playBase[29], "bingeLimit", "Binge-watch limit", "Pause auto-play after this many consecutive episodes", BLO, 4, "0"); }
+  { static const Opt DMO[] = { { "0", "Off" }, { "15", "15%" }, { "30", "30%" }, { "45", "45%" } }; /* (v1.2.3: Night Mode / OLED Dimmer) */
+    set_s(&playBase[30], "oledDim", "Night dimmer", "Dim the picture and subtitles for late-night OLED viewing", DMO, 4, "0"); }
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -647,7 +667,7 @@ static int key(int k) {
         cJSON *tr = store_tree(1); char *snap = tr ? cJSON_PrintUnformatted(tr) : NULL; httpd_set_backup_snapshot(snap ? snap : "{}"); free(snap);
         static char bkUrl[256]; if (!httpd_url("/backup", bkUrl, sizeof bkUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
         QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Backup & Restore"); o.sub = T("Scan with your phone to export or restore settings"); o.url = bkUrl; qrcard_show(&o);
-      } else if (!strcmp(op->k, "__guide")) welcome_show_guide();
+      } else if (!strcmp(op->k, "__stats")) { toast(op->ds, 3200, NULL); } else if (!strcmp(op->k, "__guide")) welcome_show_guide();
       else if (!strcmp(op->k, "__support")) { if (welcome_github_url()[0]) { supWant = !supWant; tween_to(&supK, (float)supWant, 0.5f, EASE_IN_OUT); orbs_pulse(supWant ? ORB_RIGHT : ORB_LEFT, 0.6f); } } /* the other code, turned over */ else if (!strcmp(op->k, "__upd")) update_install(); else if (!strcmp(op->k, "__check")) { if (update_state() != UPD_CHECKING) toast(T("Checking for updates…"), 1500, NULL); update_check(1); } else if (!strcmp(op->k, "__discord")) discord_card(); else if (!strcmp(op->k, "__logout")) logout(); return 1; } /* (only Log out signs out: a row with no action of its own does nothing) */
     if (is_switch(op)) { set_val(op, !strcmp(cur_val(op), "true") ? "false" : "true", 0); return 1; } /* a switch: OK flips it */
     open_pick(); return 1; }

@@ -127,5 +127,22 @@
   "Hide adult content": "Sembunyikan konten dewasa",
   "Filter out addons and catalogs marked as adult in Search and Discover": "Saring addon dan katalog bertanda dewasa di Cari dan Jelajahi",
   "Second timezone clock": "Jam zona waktu kedua",
-  "Show a second clock next to local time for live sports and broadcasts": "Tampilkan jam kedua di samping waktu lokal untuk olahraga dan siaran langsung"
+  "Show a second clock next to local time for live sports and broadcasts": "Tampilkan jam kedua di samping waktu lokal untuk olahraga dan siaran langsung",
+  "Scene bookmark": "Penanda adegan",
+  "Toggle night dimmer": "Ubah peredup malam",
+  "Jumped to bookmark": "Melompat ke penanda",
+  "Bookmark saved": "Penanda disimpan",
+  "Night dimmer": "Peredup malam",
+  "Night dimmer off": "Peredup malam mati",
+  "Dim the picture and subtitles for late-night OLED viewing": "Redupkan gambar dan subtitle untuk menonton malam hari di OLED",
+  "Next episode countdown": "Hitung mundur episode berikutnya",
+  "How long to wait before auto-playing the next episode": "Lama menunggu sebelum memutar otomatis episode berikutnya",
+  "Manual only": "Manual saja",
+  "Binge-watch limit": "Batas maraton tontonan",
+  "Pause auto-play after this many consecutive episodes": "Jeda putar otomatis setelah beberapa episode berturut-turut",
+  "2 episodes": "2 episode",
+  "3 episodes": "3 episode",
+  "5 episodes": "5 episode",
+  "Still watching? Press OK for next episode": "Masih menonton? Tekan OK untuk episode berikutnya",
+  "Watch stats": "Statistik tontonan"
 }
