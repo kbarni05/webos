@@ -25,7 +25,7 @@
         "rootRequired": false,
         "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.3/tv.stremioorigin.app_1.2.3_arm.ipk",
         "ipkHash": {
-          "sha256": "4f9d39ab1d6b321fa844513721c7fbcf0625061fcea05db66f1c11eaa7b5c1ea"
+          "sha256": "ee476b9d4bd3bc6bd4c40e39ce7f01e42ecb186b6d3da0ebd7b6381d50cf3da6"
         }
       }
     }
