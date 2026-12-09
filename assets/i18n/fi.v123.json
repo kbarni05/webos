@@ -122,5 +122,10 @@
   "Toggle subtitles": "Vaihda tekstitykset",
   "Trailer timed out": "Traileri aikakatkaistiin",
   "Upcoming episodes calendar": "Tulevien jaksojen kalenteri",
-  "Yellow key in player": "Keltainen näppäin soittimessa"
+  "Yellow key in player": "Keltainen näppäin soittimessa",
+  "Cycle playback speed": "Vaihda toistonopeutta",
+  "Hide adult content": "Piilota aikuisviihde",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Suodata aikuisille merkityt lisäosat ja luettelot Hausta ja Tutki-näkymästä",
+  "Second timezone clock": "Toisen aikavyöhykkeen kello",
+  "Show a second clock next to local time for live sports and broadcasts": "Näytä toinen kello paikallisen ajan vieressä live-urheilua ja lähetyksiä varten"
 }

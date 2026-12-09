@@ -122,5 +122,10 @@
   "Toggle subtitles": "Comută subtitrările",
   "Trailer timed out": "Trailerul a expirat",
   "Upcoming episodes calendar": "Calendar episoade viitoare",
-  "Yellow key in player": "Tasta galbenă în player"
+  "Yellow key in player": "Tasta galbenă în player",
+  "Cycle playback speed": "Schimbă viteza de redare",
+  "Hide adult content": "Ascunde conținutul pentru adulți",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrează addon-urile și cataloagele pentru adulți în Căutare și Descoperire",
+  "Second timezone clock": "Al doilea ceas (fus orar)",
+  "Show a second clock next to local time for live sports and broadcasts": "Afișează un al doilea ceas lângă ora locală pentru sport și transmisiuni live"
 }

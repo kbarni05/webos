@@ -122,5 +122,10 @@
   "Toggle subtitles": "Untertitel umschalten",
   "Trailer timed out": "Zeitüberschreitung beim Trailer",
   "Upcoming episodes calendar": "Kalender für kommende Folgen",
-  "Yellow key in player": "Gelbe Taste im Player"
+  "Yellow key in player": "Gelbe Taste im Player",
+  "Cycle playback speed": "Wiedergabegeschwindigkeit wechseln",
+  "Hide adult content": "Inhalte für Erwachsene ausblenden",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Als jugendgefährdend markierte Addons und Kataloge in Suche und Entdecken ausblenden",
+  "Second timezone clock": "Zweite Zeitzonen-Uhr",
+  "Show a second clock next to local time for live sports and broadcasts": "Zeigt eine zweite Uhr neben der Ortszeit für Live-Sport und Sendungen an"
 }

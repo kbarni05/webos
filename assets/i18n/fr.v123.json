@@ -122,5 +122,10 @@
   "Toggle subtitles": "Activer/désactiver les sous-titres",
   "Trailer timed out": "Délai de la bande-annonce dépassé",
   "Upcoming episodes calendar": "Calendrier des épisodes à venir",
-  "Yellow key in player": "Touche jaune dans le lecteur"
+  "Yellow key in player": "Touche jaune dans le lecteur",
+  "Cycle playback speed": "Changer la vitesse de lecture",
+  "Hide adult content": "Masquer le contenu adulte",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrer les extensions et catalogues marqués comme adultes dans Recherche et Découvrir",
+  "Second timezone clock": "Seconde horloge (fuseau horaire)",
+  "Show a second clock next to local time for live sports and broadcasts": "Afficher une seconde horloge à côté de l'heure locale pour le sport et le direct"
 }

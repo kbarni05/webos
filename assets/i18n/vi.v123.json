@@ -122,5 +122,10 @@
   "Toggle subtitles": "Bật/tắt phụ đề",
   "Trailer timed out": "Hết thời gian tải trailer",
   "Upcoming episodes calendar": "Lịch tập sắp ra",
-  "Yellow key in player": "Phím vàng khi phát"
+  "Yellow key in player": "Phím vàng khi phát",
+  "Cycle playback speed": "Đổi tốc độ phát",
+  "Hide adult content": "Ẩn nội dung người lớn",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Lọc bỏ tiện ích và danh mục gắn nhãn người lớn trong Tìm kiếm và Khám phá",
+  "Second timezone clock": "Đồng hồ múi giờ thứ hai",
+  "Show a second clock next to local time for live sports and broadcasts": "Hiển thị đồng hồ thứ hai bên cạnh giờ địa phương cho thể thao và phát trực tiếp"
 }

@@ -122,5 +122,10 @@
   "Toggle subtitles": "Превключи субтитрите",
   "Trailer timed out": "Времето за зареждане на трейлъра изтече",
   "Upcoming episodes calendar": "Календар на предстоящи епизоди",
-  "Yellow key in player": "Жълт бутон в плеъра"
+  "Yellow key in player": "Жълт бутон в плеъра",
+  "Cycle playback speed": "Смяна на скоростта на възпроизвеждане",
+  "Hide adult content": "Скриване на съдържание за възрастни",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Филтриране на добавки и каталози за възрастни в Търсене и Откриване",
+  "Second timezone clock": "Втори часовник (часова зона)",
+  "Show a second clock next to local time for live sports and broadcasts": "Показване на втори часовник до местното време за спорт и живо излъчване"
 }

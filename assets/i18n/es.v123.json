@@ -122,5 +122,10 @@
   "Toggle subtitles": "Alternar subtítulos",
   "Trailer timed out": "Tiempo agotado para el tráiler",
   "Upcoming episodes calendar": "Calendario de próximos episodios",
-  "Yellow key in player": "Botón amarillo en el reproductor"
+  "Yellow key in player": "Botón amarillo en el reproductor",
+  "Cycle playback speed": "Cambiar velocidad de reproducción",
+  "Hide adult content": "Ocultar contenido para adultos",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Ocultar complementos y catálogos para adultos en Buscar y Descubrir",
+  "Second timezone clock": "Segundo reloj de zona horaria",
+  "Show a second clock next to local time for live sports and broadcasts": "Muestra un segundo reloj junto a la hora local para deportes y emisiones en directo"
 }

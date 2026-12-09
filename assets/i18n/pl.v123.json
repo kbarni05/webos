@@ -122,5 +122,10 @@
   "Toggle subtitles": "Przełącz napisy",
   "Trailer timed out": "Przekroczono czas ładowania zwiastuna",
   "Upcoming episodes calendar": "Kalendarz nadchodzących odcinków",
-  "Yellow key in player": "Żółty przycisk w odtwarzaczu"
+  "Yellow key in player": "Żółty przycisk w odtwarzaczu",
+  "Cycle playback speed": "Zmień prędkość odtwarzania",
+  "Hide adult content": "Ukryj treści dla dorosłych",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Odfiltruj dodatki i katalogi dla dorosłych w Szukaj i Odkrywaj",
+  "Second timezone clock": "Drugi zegar (strefa czasowa)",
+  "Show a second clock next to local time for live sports and broadcasts": "Pokaż drugi zegar obok czasu lokalnego dla sportu i transmisji na żywo"
 }

@@ -122,5 +122,10 @@
   "Toggle subtitles": "Feliratok váltása",
   "Trailer timed out": "Az előzetes időtúllépés miatt leállt",
   "Upcoming episodes calendar": "Közelgő epizódok naptára",
-  "Yellow key in player": "Sárga gomb a lejátszóban"
+  "Yellow key in player": "Sárga gomb a lejátszóban",
+  "Cycle playback speed": "Lejátszási sebesség váltása",
+  "Hide adult content": "Felnőtt tartalom elrejtése",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Felnőttként jelölt kiegészítők és katalógusok kiszűrése a Keresésben és Felfedezésben",
+  "Second timezone clock": "Második időzóna óra",
+  "Show a second clock next to local time for live sports and broadcasts": "Második óra megjelenítése a helyi idő mellett élő sporthoz és adásokhoz"
 }

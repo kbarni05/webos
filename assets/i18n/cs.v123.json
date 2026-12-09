@@ -122,5 +122,10 @@
   "Toggle subtitles": "Přepnout titulky",
   "Trailer timed out": "Časový limit upoutávky vypršel",
   "Upcoming episodes calendar": "Kalendář nadcházejících epizod",
-  "Yellow key in player": "Žluté tlačítko v přehrávači"
+  "Yellow key in player": "Žluté tlačítko v přehrávači",
+  "Cycle playback speed": "Přepnout rychlost přehrávání",
+  "Hide adult content": "Skrýt obsah pro dospělé",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Odfiltrovat doplňky a katalogy pro dospělé ve Vyhledávání a Objevování",
+  "Second timezone clock": "Druhé hodiny (časové pásmo)",
+  "Show a second clock next to local time for live sports and broadcasts": "Zobrazit druhé hodiny vedle místního času pro živý sport a vysílání"
 }

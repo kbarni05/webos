@@ -123,5 +123,10 @@
   "Toggle subtitles": "تبديل الترجمة",
   "Trailer timed out": "انتهت مهلة الإعلان التشويقي",
   "Upcoming episodes calendar": "تقويم الحلقات القادمة",
-  "Yellow key in player": "الزر الأصفر في المشغّل"
+  "Yellow key in player": "الزر الأصفر في المشغّل",
+  "Cycle playback speed": "تبديل سرعة التشغيل",
+  "Hide adult content": "إخفاء محتوى البالغين",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "تصفية الإضافات والفهارس المصنّفة للبالغين في البحث والاستكشاف",
+  "Second timezone clock": "ساعة منطقة زمنية ثانية",
+  "Show a second clock next to local time for live sports and broadcasts": "عرض ساعة ثانية بجانب التوقيت المحلي للرياضة والبث المباشر"
 }

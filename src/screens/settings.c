@@ -104,7 +104,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 12
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[26], playS[23], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[11];
+static Setting lookAcc, lookB[4], playBase[28], playS[25], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[11];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -252,7 +252,7 @@ static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
   playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; /* (#1 sleepTimer, #4 seekLongStep, v1.2.3 watchedPct, #13 addonTimeout, #7 upcomingDays) */
+  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; /* (#1 sleepTimer, #4 seekLongStep, v1.2.3 watchedPct, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock) */
   playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
@@ -300,13 +300,16 @@ static void build(void) {
     set_s(&playBase[19], "addonTimeout", "Addon timeout", "How long to wait for slow stream addons", ATO, 6, "60"); }
   { static const Opt UPO[] = { { "14", "14 days" }, { "30", "30 days" }, { "60", "60 days" }, { "90", "90 days" } }; /* (#7) */
     set_s(&playBase[20], "upcomingDays", "Upcoming episodes calendar", "How many days ahead to show in Upcoming episodes", UPO, 4, "30"); }
-  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3) */
-    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 10, "replay");
-    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 10, "subs");
-    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 10, "skip85");
-    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 10, "sleep"); }
+  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3) */
+    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 11, "replay");
+    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 11, "subs");
+    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 11, "skip85");
+    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 11, "sleep"); }
   { static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } }; /* (v1.2.3 QoL) */
     set_s(&playBase[25], "watchedPct", "Mark watched at", "Count a movie or episode as watched once you reach this point", WPO, 4, "90"); }
+  set_s(&playBase[26], "hideAdult", "Hide adult content", "Filter out addons and catalogs marked as adult in Search and Discover", OO, 2, "true"); /* (#137) */
+  { static const Opt TZO[] = { { "off", "Off" }, { "UTC", "UTC" }, { "UTC-8", "UTC-8" }, { "UTC-5", "UTC-5" }, { "UTC-3", "UTC-3" }, { "UTC+1", "UTC+1" }, { "UTC+2", "UTC+2" }, { "UTC+3", "UTC+3" }, { "UTC+5:30", "UTC+5:30" }, { "UTC+8", "UTC+8" }, { "UTC+9", "UTC+9" }, { "UTC+10", "UTC+10" } }; /* (#146) */
+    set_s(&playBase[27], "secondClock", "Second timezone clock", "Show a second clock next to local time for live sports and broadcasts", TZO, 12, "off"); }
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();

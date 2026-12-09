@@ -122,5 +122,10 @@
   "Toggle subtitles": "Växla undertexter",
   "Trailer timed out": "Trailern tog för lång tid",
   "Upcoming episodes calendar": "Kalender för kommande avsnitt",
-  "Yellow key in player": "Gul knapp i spelaren"
+  "Yellow key in player": "Gul knapp i spelaren",
+  "Cycle playback speed": "Växla uppspelningshastighet",
+  "Hide adult content": "Dölj vuxeninnehåll",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrera bort tillägg och kataloger markerade för vuxna i Sök och Utforska",
+  "Second timezone clock": "Extra tidszonsklocka",
+  "Show a second clock next to local time for live sports and broadcasts": "Visa en andra klocka bredvid lokal tid för livesport och sändningar"
 }

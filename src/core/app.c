@@ -405,6 +405,24 @@ void app_clock_draw(float right, float y, float alpha) {
   if (wf) { float fd = CLOCK_FACE, fy = fpy + fph / 2, fx = app_rtl() ? fpx + fpw - CLOCK_IN - fd / 2 : fpx + CLOCK_IN + fd / 2; whos_bar_face(fx, fy, fd, 0); /* (where the glass drawn puts it: the bar's or the player's) */
     if (nameW > 1) { float a = clampf((nameW / (nmW > 1 ? nmW : 1) - 0.4f) / 0.6f, 0, 1); gfx_opacity_push(a); text_draw(nm, app_rtl() ? fx - fd / 2 - 10 : fx + fd / 2 + 10, fy - text_line_height(28) / 2.0f, 28, 700, WHITE_A(255), 0, 0, app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); } /* (the name, as the glass opens) */
     if (bar && alpha > 0.5f && revpanel_page_k() < 0.3f) hit_add_nav(fpx, fy - fph / 2, fpw, fph, face_focus, face_act, NAV_FACE, 0); } /* (the whole glass is the button) */
+  /* (#146: optional secondary timezone clock beside the main clock pill) */
+  { const char *tz = store_get("secondClock", "off");
+    if (tz && *tz && strcmp(tz, "off")) {
+      int offMin = 0; const char *lbl = "UTC";
+      if (!strcmp(tz, "UTC")) { offMin = 0; lbl = "UTC"; }
+      else if (tz[0] == 'U' && tz[1] == 'T' && tz[2] == 'C' && (tz[3] == '+' || tz[3] == '-')) {
+        int sgn = tz[3] == '-' ? -1 : 1, hh = 0, mm = 0; sscanf(tz + 4, "%d:%d", &hh, &mm);
+        offMin = sgn * (hh * 60 + mm); lbl = tz;
+      }
+      time_t nowt = time(NULL) + (time_t)offMin * 60; struct tm ut; gmtime_r(&nowt, &ut);
+      char hm[16], full[40]; app_fmt_hm(ut.tm_hour, ut.tm_min, hm, sizeof hm);
+      snprintf(full, sizeof full, "%s  %s", lbl, hm);
+      float sw = text_width(full, 22, 600, -0.3f) + 28, sh = 42.0f;
+      float sx = app_rtl() ? fpx + fpw + 12 : fpx - sw - 12, sy = fpy + (fph - sh) / 2;
+      gfx_rrect(sx, sy, sw, sh, sh / 2, RGBA(14, 14, 22, 145));
+      gfx_ring(sx, sy, sw, sh, sh / 2, 1.0f, WHITE_A(36));
+      text_draw(full, sx + sw / 2, sy + (sh - text_line_height(22)) / 2, 22, 600, WHITE_A(210), -0.3f, 0, ALIGN_CENTER);
+    } }
   if (nd) gfx_offset_pop();
   if (alpha < 1) gfx_opacity_pop();
 }

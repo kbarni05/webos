@@ -122,5 +122,10 @@
   "Toggle subtitles": "Alternar legendas",
   "Trailer timed out": "O trailer atingiu o tempo limite",
   "Upcoming episodes calendar": "Calendário de próximos episódios",
-  "Yellow key in player": "Tecla amarela no player"
+  "Yellow key in player": "Tecla amarela no player",
+  "Cycle playback speed": "Alternar velocidade de reprodução",
+  "Hide adult content": "Ocultar conteúdo adulto",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtrar addons e catálogos marcados como adultos na Busca e em Descobrir",
+  "Second timezone clock": "Segundo relógio (fuso horário)",
+  "Show a second clock next to local time for live sports and broadcasts": "Exibir um segundo relógio ao lado da hora local para esportes e transmissões ao vivo"
 }

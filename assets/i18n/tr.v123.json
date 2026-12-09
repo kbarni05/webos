@@ -122,5 +122,10 @@
   "Toggle subtitles": "Altyazıları aç/kapat",
   "Trailer timed out": "Fragman zaman aşımına uğradı",
   "Upcoming episodes calendar": "Yaklaşan bölümler takvimi",
-  "Yellow key in player": "Oynatıcıda sarı tuş"
+  "Yellow key in player": "Oynatıcıda sarı tuş",
+  "Cycle playback speed": "Oynatma hızını değiştir",
+  "Hide adult content": "Yetişkin içeriğini gizle",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Arama ve Keşfet'te yetişkin olarak işaretlenen eklenti ve katalogları filtrele",
+  "Second timezone clock": "İkinci saat dilimi saati",
+  "Show a second clock next to local time for live sports and broadcasts": "Canlı spor ve yayınlar için yerel saatin yanında ikinci bir saat göster"
 }

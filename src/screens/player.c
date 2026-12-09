@@ -421,8 +421,10 @@ static int at_credits(void) {
    after it are unwatched (watching again from there); a special (season 0) never moves it */
 #define BACK_S 300.0
 static void ep_decide(void) {
-  if (P.epState) return; if (!P.videos && P.vid[0] && strcmp(P.vid, P.id) && P.played < 20) return; /* (the episode list still coming: up to 20 s of playback, then as before) */
-  P.epState = 1; if (!episodic() || !P.videos) return;
+  if (P.epState) return;
+  if (!episodic()) { P.epState = 1; return; } /* (#166: movies always save progress immediately, even if vid != id) */
+  if (!P.videos && P.vid[0] && strcmp(P.vid, P.id) && P.played < 20) return; /* (the episode list still coming: up to 20 s of playback, then as before) */
+  P.epState = 1; if (!P.videos) return;
   int sn, sp; int rn = lib_ep_rank(P.videos, P.vid, &sn); if (sn == 0) { P.epState = 3; return; }
   cJSON *l = lib_get(P.id); const char *cur = js_str(js_obj(l, "state"), "video_id", ""); if (!*cur || !strcmp(cur, P.vid)) return;
   int rp = lib_ep_rank(P.videos, cur, &sp); if (rn >= 0 && rp >= 0 && sp != 0 && rn < rp) { P.epState = 2; fprintf(stderr, "[lib] an earlier episode: the series stays at its place until this one is watched a while\n"); }
@@ -449,7 +451,9 @@ static int wrong_file(void) {
   if (!(d > 0 && to > 5 && dn < d * 0.5 && (dn < 600 || to > dn - 30))) { P.wrong = -1; return 0; }
   P.wrong = 1; fprintf(stderr, "[player] not the file this place was kept in (%.0f s long, that one %.0f s, the place at %.0f s): nothing kept or marked\n", dn, d, to); return 1;
 }
-static void save_progress(int push) { double d = dur(); if (!P.id[0] || no_lib() || P.isTrailer || d <= 0 || live_title() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; /* (a live broadcast: no place in Continue Watching, nothing to resume) */ /* (SB_PLAY_NOSAVE: development plays leave the library alone) */
+static void save_progress(int push) { double d = dur(), vt = video_time(); if (!P.id[0] || no_lib() || P.isTrailer || d <= 0 || live_title() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; /* (a live broadcast: no place in Continue Watching, nothing to resume) */ /* (SB_PLAY_NOSAVE: development plays leave the library alone) */
+  if (!P.live && vt < 5) return; /* (#166: backing out while loading/buffering must never overwrite a saved position with 0) */
+  if (!P.didResume && vt < 5 && P.played < 5) return; /* (#166: don't clobber existing CW position before resume completes) */
   ep_decide(); if (P.epState != 1) return; /* an earlier episode not watched long enough yet, or a special: the series keeps its place */
   int ep = episodic() && P.next.has && P.next.vid[0];
   if (P.marked && !ep) return; /* watched to the credits, nothing after it: out of Continue Watching (marking it set its place to the start) */
@@ -457,8 +461,8 @@ static void save_progress(int push) { double d = dur(); if (!P.id[0] || no_lib()
   /* an episode watched to its credits with the next one out: the series waits at the start of the next one, as the
      official apps keep it (video_id the next, offset 1), so it stays in Continue Watching on the next episode */
   if (ep && (P.marked || P.ended || at_credits())) lib_set_progress(P.id, &it, P.next.vid, 1, 0, push);
-  else lib_set_progress(P.id, &it, P.vid, video_time() * 1000, d * 1000, push);
-  if (push) fprintf(stderr, "[lib] place kept: %s at %.0f of %.0f s\n", P.vid, video_time(), d);
+  else if (vt > 0) lib_set_progress(P.id, &it, P.vid, vt * 1000, d * 1000, push);
+  if (push && vt > 0) fprintf(stderr, "[lib] place kept: %s at %.0f of %.0f s\n", P.vid, vt, d);
   P.lastSave = now_(); }
 static void mark_watched(void) {
   if (P.isTrailer || P.marked || live_title() || no_lib() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; P.marked = 1; Item it = lib_item(); cJSON *l = lib_get(P.id); if (!l) l = lib_new_item(&it);
@@ -2200,6 +2204,7 @@ static void color_action(const char *actName) {
   else if (!strcmp(actName, "dual")) dual_sub_toggle();
   else if (!strcmp(actName, "auddly")) { int ms = (int)lround(P.audDelay * 1000.0) + 50; if (ms > 500) ms = -500; P.audDelay = ms / 1000.0; char b[16], msg[48]; snprintf(b, sizeof b, "%d", ms); store_set("audDelayMs", b); snprintf(msg, sizeof msg, "%s: %+d ms", T("Audio delay"), ms); toast(msg, 1800, NULL); }
   else if (!strcmp(actName, "restart")) { from_start(); toast(T("Restarted from beginning"), 1600, NULL); } /* (v1.2.3 QoL) */
+  else if (!strcmp(actName, "speed")) next_speed(); /* (v1.2.3 QoL: cycle playback speed) */
 }
 static void try_next(void);
 void player_key(int k, int down) {

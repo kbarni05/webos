@@ -122,5 +122,10 @@
   "Toggle subtitles": "Attiva/disattiva sottotitoli",
   "Trailer timed out": "Timeout del trailer",
   "Upcoming episodes calendar": "Calendario prossimi episodi",
-  "Yellow key in player": "Tasto giallo nel player"
+  "Yellow key in player": "Tasto giallo nel player",
+  "Cycle playback speed": "Cambia velocità di riproduzione",
+  "Hide adult content": "Nascondi contenuti per adulti",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtra addon e cataloghi per adulti in Cerca e Scopri",
+  "Second timezone clock": "Secondo orologio (fuso orario)",
+  "Show a second clock next to local time for live sports and broadcasts": "Mostra un secondo orologio accanto all'ora locale per sport e dirette"
 }

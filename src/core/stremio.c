@@ -243,6 +243,13 @@ int sb_disc_defs(CatalogDef *out, int max) {
 }
 /* Discover's filters: a type ("" films and series, "movie", "series") and a genre ("" any). With a genre: every
    installed catalog of that type that offers it and can be asked with it alone, asked with it (Cinemeta's when none) */
+static int adult_skip(const cJSON *ad, const cJSON *cat) { /* (#137: hide adult-flagged addons/catalogs when hideAdult is enabled) */
+  if (!strcmp(store_get("hideAdult", "true"), "false")) return 0;
+  const cJSON *m = ad ? js_obj(ad, "manifest") : NULL;
+  if (m && js_bool(js_obj(m, "behaviorHints"), "adult", 0)) return 1;
+  if (cat && js_bool(js_obj(cat, "behaviorHints"), "adult", 0)) return 1;
+  return 0;
+}
 static int type_ok(const char *t, const char *want) { return *want ? !strcmp(t, want) : (!strcmp(t, "movie") || !strcmp(t, "series")); }
 static int has_opt(const cJSON *opts, const char *v) { const cJSON *o; cJSON_ArrayForEach(o, opts) if (cJSON_IsString(o) && !strcmp(o->valuestring, v)) return 1; return 0; }
 int sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre) {
@@ -250,8 +257,8 @@ int sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre
   int n = 0;
   if (!*genre) { static CatalogDef all[128]; int m = sb_disc_defs(all, 128); for (int i = 0; i < m && n < max; i++) if (type_ok(all[i].type, type)) out[n++] = all[i]; return n; }
   static const char *const G[] = { "genre" }; cJSON *a = sb_addons(); const cJSON *ad; int ai = 0;
-  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) { ai++; continue; } const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat; char base[SB_ADDON_BASE], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq); int ci = 0;
-    if (cats) cJSON_ArrayForEach(cat, cats) { const char *ct = js_str(cat, "type", ""), *cid = js_str(cat, "id", ""); const cJSON *opts = NULL;
+  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad) || adult_skip(ad, NULL)) { ai++; continue; } const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat; char base[SB_ADDON_BASE], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq); int ci = 0;
+    if (cats) cJSON_ArrayForEach(cat, cats) { if (adult_skip(NULL, cat)) { ci++; continue; } const char *ct = js_str(cat, "type", ""), *cid = js_str(cat, "id", ""); const cJSON *opts = NULL;
       if (n < max && *cid && type_ok(ct, type) && addon_cat_extra(cat, "genre", NULL, &opts, NULL) && opts && has_opt(opts, genre) && addon_cat_accepts(cat, G, 1)) {
         char ex[200] = "", title[96], key[48], path[SB_ADDON_REQ], te[96], ie[300]; const char *nm = js_str(cat, "name", ""); addon_extra_add(ex, sizeof ex, "genre", genre);
         snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ct)); snprintf(key, sizeof key, "f%d_%d", ai, ci);
@@ -266,8 +273,8 @@ int sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre
 /* the genres the installed catalogs of that type offer (each once, in the order met); a short list when none says */
 int sb_disc_genres(char (*out)[48], int max, const char *type) {
   int n = 0; static const char *const G[] = { "genre" }; cJSON *a = sb_addons(); const cJSON *ad;
-  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat;
-    if (cats) cJSON_ArrayForEach(cat, cats) { const cJSON *opts = NULL, *o; if (!type_ok(js_str(cat, "type", ""), type) || !addon_cat_extra(cat, "genre", NULL, &opts, NULL) || !opts || !addon_cat_accepts(cat, G, 1)) continue;
+  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad) || adult_skip(ad, NULL)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat;
+    if (cats) cJSON_ArrayForEach(cat, cats) { if (adult_skip(NULL, cat)) continue; const cJSON *opts = NULL, *o; if (!type_ok(js_str(cat, "type", ""), type) || !addon_cat_extra(cat, "genre", NULL, &opts, NULL) || !opts || !addon_cat_accepts(cat, G, 1)) continue;
       cJSON_ArrayForEach(o, opts) { if (!cJSON_IsString(o) || !o->valuestring[0] || n >= max) continue; int dup = 0; for (int i = 0; i < n && !dup; i++) dup = !strcasecmp(out[i], o->valuestring); if (!dup) snprintf(out[n++], 48, "%s", o->valuestring); } } }
   if (!n) { static const char *const D[] = { "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western" };
     for (int i = 0; i < (int)(sizeof D / sizeof *D) && n < max; i++) snprintf(out[n++], 48, "%s", D[i]); }
@@ -431,8 +438,8 @@ void sb_catalog_page(const CatalogDef *d, int skip, void (*cb)(ItemList *, int, 
 /* every catalog that takes a search (and needs nothing else), in addon order */
 int sb_search_defs(const char *q, CatalogDef *out, int max) {
   int n = 0; cJSON *a = sb_addons(); const cJSON *ad; static const char *const SN[1] = { "search" }; /* (no list at all, signed out: the fallback below) */
-  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat; char base[SB_ADDON_BASE], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq);
-    if (cats) cJSON_ArrayForEach(cat, cats) { const char *ctype = js_str(cat, "type", NULL), *cid = js_str(cat, "id", NULL);
+  if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad) || adult_skip(ad, NULL)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat; char base[SB_ADDON_BASE], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq);
+    if (cats) cJSON_ArrayForEach(cat, cats) { if (adult_skip(NULL, cat)) continue; const char *ctype = js_str(cat, "type", NULL), *cid = js_str(cat, "id", NULL);
       if (!ctype || !cid || !addon_cat_accepts(cat, SN, 1) || n >= max) continue;
       char path[SB_ADDON_REQ], te[96], ie[300], ex[300] = ""; addon_urlenc(ctype, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
       addon_extra_add(ex, sizeof ex, "search", q); def_set(&out[n], js_str(cat, "name", ""), ctype, path, ex, 0, ""); def_q(&out[n], aq); n++; } }
@@ -716,6 +723,7 @@ void lib_set_progress(const char *id, const Item *it, const char *vid, double to
   int push = force || strcmp(progId, id) || SDL_GetTicks() - progPushT >= 60000;
   if (push) { copy_str(progId, sizeof progId, id); progPushT = SDL_GetTicks(); }
   lib_store(l, push);
+  if (push && to > 0) store_flush(); /* (#166: ensure Continue Watching progress is flushed to disk on pause/exit) */
 }
 
 /* the watched bitfield (stremio-core's format): "<anchor video id>:<anchor index+1>:<base64(zlib(bits))>" */

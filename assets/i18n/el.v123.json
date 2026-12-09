@@ -122,5 +122,10 @@
   "Toggle subtitles": "Εναλλαγή υποτίτλων",
   "Trailer timed out": "Λήξη χρόνου τρέιλερ",
   "Upcoming episodes calendar": "Ημερολόγιο επερχόμενων επεισοδίων",
-  "Yellow key in player": "Κίτρινο πλήκτρο στην αναπαραγωγή"
+  "Yellow key in player": "Κίτρινο πλήκτρο στην αναπαραγωγή",
+  "Cycle playback speed": "Εναλλαγή ταχύτητας αναπαραγωγής",
+  "Hide adult content": "Απόκρυψη περιεχομένου ενηλίκων",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Φιλτράρισμα πρόσθετων και καταλόγων ενηλίκων στην Αναζήτηση και την Ανακάλυψη",
+  "Second timezone clock": "Δεύτερο ρολόι ζώνης ώρας",
+  "Show a second clock next to local time for live sports and broadcasts": "Εμφάνιση δεύτερου ρολογιού δίπλα στην τοπική ώρα για ζωντανά αθλητικά και μεταδόσεις"
 }

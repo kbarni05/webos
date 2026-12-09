@@ -122,5 +122,10 @@
   "Toggle subtitles": "Aktifkan/nonaktifkan subtitel",
   "Trailer timed out": "Batas waktu trailer habis",
   "Upcoming episodes calendar": "Kalender episode mendatang",
-  "Yellow key in player": "Tombol kuning di pemutar"
+  "Yellow key in player": "Tombol kuning di pemutar",
+  "Cycle playback speed": "Ganti kecepatan pemutaran",
+  "Hide adult content": "Sembunyikan konten dewasa",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Saring addon dan katalog bertanda dewasa di Cari dan Jelajahi",
+  "Second timezone clock": "Jam zona waktu kedua",
+  "Show a second clock next to local time for live sports and broadcasts": "Tampilkan jam kedua di samping waktu lokal untuk olahraga dan siaran langsung"
 }

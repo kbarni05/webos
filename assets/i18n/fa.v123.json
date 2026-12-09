@@ -122,5 +122,10 @@
   "Toggle subtitles": "تغییر وضعیت زیرنویس",
   "Trailer timed out": "مهلت پخش پیش‌پرده به پایان رسید",
   "Upcoming episodes calendar": "تقویم قسمت‌های آینده",
-  "Yellow key in player": "دکمه زرد در پخش‌کننده"
+  "Yellow key in player": "دکمه زرد در پخش‌کننده",
+  "Cycle playback speed": "تغییر سرعت پخش",
+  "Hide adult content": "پنهان کردن محتوای بزرگسالان",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "فیلتر کردن افزونه‌ها و فهرست‌های بزرگسالان در جستجو و کاوش",
+  "Second timezone clock": "ساعت منطقه زمانی دوم",
+  "Show a second clock next to local time for live sports and broadcasts": "نمایش ساعت دوم کنار زمان محلی برای ورزش و پخش زنده"
 }

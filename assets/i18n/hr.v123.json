@@ -122,5 +122,10 @@
   "Toggle subtitles": "Uključi/isključi titlove",
   "Trailer timed out": "Isteklo je vrijeme učitavanja najave",
   "Upcoming episodes calendar": "Kalendar nadolazećih epizoda",
-  "Yellow key in player": "Žuta tipka u reproduktoru"
+  "Yellow key in player": "Žuta tipka u reproduktoru",
+  "Cycle playback speed": "Promijeni brzinu reprodukcije",
+  "Hide adult content": "Sakrij sadržaj za odrasle",
+  "Filter out addons and catalogs marked as adult in Search and Discover": "Filtriraj dodatke i kataloge za odrasle u Pretraživanju i Otkrivanju",
+  "Second timezone clock": "Drugi sat (vremenska zona)",
+  "Show a second clock next to local time for live sports and broadcasts": "Prikaži drugi sat uz lokalno vrijeme za sport i prijenose uživo"
 }
