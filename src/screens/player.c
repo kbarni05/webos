@@ -23,6 +23,7 @@
 #include "ui/img.h"
 #include "ui/icon.h"
 #include "ui/widgets.h"
+#include "ui/osk.h"
 #include "ui/prompts.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -2335,6 +2336,34 @@ static void pg_meter(float x, float y, float w, int lvl, float score, uint32_t c
 }
 static char xrCNames[12][96], xrCRoles[12][96], xrCImgs[12][300]; static int xrCKinds[12], xrCTids[12];
 static double xrSTimes[32]; static char xrSNames[32][96]; static int xrSKinds[32], xrSN, xrSCur;
+static Osk xrOsk; static int xrQuoteOn; static char xrQuoteQ[64];
+/* #5 Subtitle Quote Search (Jump to Quote): case-insensitive search across loaded subtitle cues */
+static int player_sub_search(const char *q, int max, double *times, char (*lines)[96]) {
+  if (!P.cues || P.ncues <= 0) return -1;
+  if (!q || !*q || max <= 0) return P.ncues;
+  char ql[64]; size_t qn = 0;
+  for (const char *p = q; *p && qn + 1 < sizeof ql; p++) ql[qn++] = (char)tolower((unsigned char)*p);
+  ql[qn] = 0;
+  int found = 0;
+  for (int i = 0; i < P.ncues && found < max; i++) {
+    const char *s = P.cues[i].t; if (!s || !*s) continue;
+    char cl[96], low[96]; size_t cn = 0; int inTag = 0;
+    for (const char *p = s; *p && cn + 1 < sizeof cl; p++) {
+      if (*p == '<') { inTag = 1; continue; }
+      if (*p == '>') { inTag = 0; continue; }
+      if (inTag) continue;
+      char ch = (*p == '\n' || *p == '\r') ? ' ' : *p;
+      cl[cn] = ch; low[cn] = (char)tolower((unsigned char)ch); cn++;
+    }
+    cl[cn] = 0; low[cn] = 0;
+    if (strstr(low, ql)) {
+      if (times) { double t = P.cues[i].s + P.subDelay; times[found] = t < 0 ? 0 : t; }
+      if (lines) snprintf(lines[found], 96, "%s", cl);
+      found++;
+    }
+  }
+  return found;
+}
 static unsigned xrJumpTok;
 typedef struct { unsigned tok; char type[16], name[128], year[8], poster[240]; int tmdbId; } XrJumpReq;
 static void on_xray_jump_imdb(const char *imdbId, void *ud) {
@@ -2371,8 +2400,8 @@ static void xray_open_work(void) {
   toast(T1("Opening {title}\xe2\x80\xa6", "title", wk->title), 1800, NULL);
   credits_title_imdb(wk->tmdbId, wk->isSeries, on_xray_jump_imdb, r);
 }
-static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.pg.reveal = 0; if (!P.pg.asked) pg_ask(); mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
-static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; P.xrayConfirm = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
+static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.pg.reveal = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0; if (!P.pg.asked) pg_ask(); mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
+static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; P.xrayConfirm = 0; xrQuoteOn = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
 static void xray_open_actor(int idx) {
   if (idx < 0 || idx >= P.xrayN || idx >= 12) return;
   P.xrayPersonOn = 1; P.xrayPersonTid = xrCTids[idx]; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.xrayZone = 0; mo_set(&P.xrayX, 0);
@@ -2390,6 +2419,14 @@ static void xray_jump_scene(int idx) {
   xray_close();
 }
 static void xray_key(int k) {
+  if (xrQuoteOn) {
+    int r = osk_key(&xrOsk, k, xrQuoteQ, sizeof xrQuoteQ);
+    if (r == 2 || r == 3 || k == K_BACK) { xrQuoteOn = 0; P.xrayIdx = 0; P.xrayZone = 0; mo_set(&P.xrayX, 0); }
+    return;
+  }
+  if (P.xrayTab == 1 && k == K_YELLOW && P.ncues > 0) {
+    xrQuoteOn = 1; osk_open(&xrOsk); return;
+  }
   if (P.xrayPersonOn) {
     if (P.xrayConfirm) {
       if (k == K_BACK) { P.xrayConfirm = 0; return; }
@@ -3722,6 +3759,22 @@ static void draw_osd(void) {
   float W = SB_W, H = SB_H, bx = 72, rowTop = H - 54 - 94, L25 = text_line_height(25), barTop = rowTop - 30 - L25, ttlBot = barTop - 32;
   bake();
   /* the shades: the bottom for the controls, the top for the clock, the vignette when paused */
+  /* #2 Ambient Cinema Glow: subtle living ambient glow along letterbox/pillarbox edges during playback */
+  if (P.live && !P.isTrailer) {
+    const char *ag = store_get("ambientGlow", "subtle");
+    if (strcmp(ag, "off") != 0) {
+      float str = !strcmp(ag, "vivid") ? 0.19f : 0.09f;
+      float pulse = 0.85f + 0.15f * sinf((float)now_() * 0.7f);
+      float a = str * pulse;
+      gfx_rrect_v(0, 0, W, 118, 0, col_alpha(ACC2 | 0xff000000u, a), col_alpha(ACC | 0xff000000u, 0));
+      gfx_rrect_v(0, H - 118, W, 118, 0, col_alpha(ACC | 0xff000000u, 0), col_alpha(ACC | 0xff000000u, a));
+      int vw = video_width(), vh = video_height();
+      if (vw > 0 && vh > 0 && (float)vw / (float)vh < 1.65f && !strcmp(P.aspect, "fit")) {
+        gfx_rrect_h(0, 0, 140, H, 0, col_alpha(ACC | 0xff000000u, a * 0.9f), col_alpha(ACC | 0xff000000u, 0));
+        gfx_rrect_h(W - 140, 0, 140, H, 0, col_alpha(ACC | 0xff000000u, 0), col_alpha(ACC | 0xff000000u, a * 0.9f));
+      }
+    }
+  }
   if (P.dim.v > 0.001f) { gfx_opacity_push(P.dim.v); gfx_rrect_v(0, H * 0.44f, W, H * 0.56f * 0.54f, 0, BLACK_A(0), BLACK_A(140)); gfx_rrect_v(0, H * 0.44f + H * 0.56f * 0.54f, W, H * 0.56f * 0.46f, 0, BLACK_A(140), BLACK_A(224)); gfx_opacity_pop(); }
   if (P.dimT.v > 0.001f) { gfx_opacity_push(P.dimT.v); gfx_rrect_v(0, 0, W, 240, 0, BLACK_A(140), BLACK_A(0)); gfx_opacity_pop(); }
   if (P.vig.v > 0.001f) gfx_alpha_tex(vigTex, 0, 0, W, H, BLACK_A((int)(255 * P.vig.v)));
@@ -4787,6 +4840,15 @@ static void style_draw(float a) { /* [ value · what it is ]  [ the choices, the
   float dx = sep + 2 + 28; STZ.dx = dx; STZ.dw = dw; lglass_accent(dx, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, dx + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
   { float hy = y + h + 22; key_hint(SB_W / 2 - 60, hy, K_LEFT, NULL, WHITE_A(150), 0); key_hint(SB_W / 2 + 22, hy, K_RIGHT, NULL, WHITE_A(150), 0); } /* (the keys that change it) */
   gfx_offset_pop(); gfx_opacity_pop();
+  if (xrQuoteOn) {
+    float kw = 980, kh = 390, kx = (SB_W - kw) / 2, ky = SB_H - kh - 44;
+    gfx_shadow(kx, ky + 12, kw, kh, 26, 36, BLACK_A(170));
+    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 13, 22, 248));
+    gfx_ring(kx, ky, kw, kh, 26, 1.5f, col_alpha(ACC2, 0.72f));
+    char ql[120]; snprintf(ql, sizeof ql, "%s: %s", T("Search subtitle quotes"), xrQuoteQ[0] ? xrQuoteQ : "\xe2\x80\xa6");
+    text_draw(ql, kx + 28, ky + 20, 24, 700, WHITE_A(245), 0, kw - 56, ALIGN_LEFT);
+    osk_draw(&xrOsk, kx + 24, ky + 66, kw - 48);
+  }
 }
 static void pos_draw(void) {
   float a = P.posA.v; if (a <= 0.004f) { PZ.h = 0; STZ.h = 0; return; }
@@ -4806,6 +4868,15 @@ static void pos_draw(void) {
   float ox = sep + 2 + 28, B = 76; lglass_accent(ox, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, ox + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
   PZ.y = y; PZ.h = h; PZ.ux = hx; PZ.uw = hw; PZ.ox = ox; PZ.ow = dw;
   gfx_offset_pop(); gfx_opacity_pop();
+  if (xrQuoteOn) {
+    float kw = 980, kh = 390, kx = (SB_W - kw) / 2, ky = SB_H - kh - 44;
+    gfx_shadow(kx, ky + 12, kw, kh, 26, 36, BLACK_A(170));
+    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 13, 22, 248));
+    gfx_ring(kx, ky, kw, kh, 26, 1.5f, col_alpha(ACC2, 0.72f));
+    char ql[120]; snprintf(ql, sizeof ql, "%s: %s", T("Search subtitle quotes"), xrQuoteQ[0] ? xrQuoteQ : "\xe2\x80\xa6");
+    text_draw(ql, kx + 28, ky + 20, 24, 700, WHITE_A(245), 0, kw - 56, ALIGN_LEFT);
+    osk_draw(&xrOsk, kx + 24, ky + 66, kw - 48);
+  }
 }
 static void dly_draw(void) {
   float a = P.dlyA.v; if (a <= 0.004f) { DG.h = 0; return; }
@@ -4834,6 +4905,15 @@ static void dly_draw(void) {
     const char *m = P.subDelay > 0 ? T("Subtitles later") : P.subDelay < 0 ? T("Subtitles earlier") : T("Subtitle delay");
     text_draw(m, vx + VW / 2, cy + 18, 20, 600, WHITE_A(160), 0.3f, VW, ALIGN_CENTER); }
   gfx_offset_pop(); gfx_opacity_pop();
+  if (xrQuoteOn) {
+    float kw = 980, kh = 390, kx = (SB_W - kw) / 2, ky = SB_H - kh - 44;
+    gfx_shadow(kx, ky + 12, kw, kh, 26, 36, BLACK_A(170));
+    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 13, 22, 248));
+    gfx_ring(kx, ky, kw, kh, 26, 1.5f, col_alpha(ACC2, 0.72f));
+    char ql[120]; snprintf(ql, sizeof ql, "%s: %s", T("Search subtitle quotes"), xrQuoteQ[0] ? xrQuoteQ : "\xe2\x80\xa6");
+    text_draw(ql, kx + 28, ky + 20, 24, 700, WHITE_A(245), 0, kw - 56, ALIGN_LEFT);
+    osk_draw(&xrOsk, kx + 24, ky + 66, kw - 48);
+  }
 }
 /* ---- X-Ray Episode Info & Cast overlay (mode 8): liquid-glass panel at the lower half, keeping the video visible ---- */
 static void xray_initials_tv(const char *name, char *out, size_t cap) {
@@ -4874,6 +4954,7 @@ static void xray_draw(void) {
     const CreditPerson *cp = NULL;
     int pst = credits_person_info(P.xrayPersonTid, &cp);
     float py0 = divY + 18, d = 112;
+    if (!P.xrayPImg[0] && P.id[0]) { const Credit *cc = NULL; int cn = credits_get(P.type, P.id, &cc); for (int ci = 0; ci < cn && cc; ci++) if (cc[ci].img[0] && !strcmp(cc[ci].name, P.xrayPName)) { snprintf(P.xrayPImg, sizeof P.xrayPImg, "%s", cc[ci].img); break; } }
     GLuint ptex = P.xrayPImg[0] ? img_get_shaped(P.xrayPImg, (int)d, (int)d, (int)(d / 2), 2) : 0;
     if (ptex) ph_picture(ptex, x + pad, py0, d, d, d / 2, WHITE_A(255));
     else {
@@ -4887,7 +4968,8 @@ static void xray_draw(void) {
     if (P.xrayPRole[0]) snprintf(subLn, sizeof subLn, "%s", P.xrayPRole);
     if (cp && cp->birth[0]) { size_t o = strlen(subLn); snprintf(subLn + o, sizeof subLn - o, "%s%.4s%s%s", o ? "  \xc2\xb7  " : "", cp->birth, cp->place[0] ? " · " : "", cp->place); }
     if (subLn[0]) text_draw(subLn, bx2, py0 + 2, 22, 700, ACC2, 0, bw2, ALIGN_LEFT);
-    if (cp && cp->bio[0]) text_draw_wrapped(cp->bio, bx2, py0 + 34, bw2, 3, 21, 500, WHITE_A(212), 0, ALIGN_LEFT, 29);
+    const char *bioTxt = (cp && cp->bio[0]) ? cp->bio : credits_wiki_bio(P.xrayPName);
+    if (bioTxt && bioTxt[0]) text_draw_wrapped(bioTxt, bx2, py0 + 34, bw2, 3, 21, 500, WHITE_A(212), 0, ALIGN_LEFT, 29);
     else if (pst < 0) text_draw(T("Loading biography…"), bx2, py0 + 38, 21, 500, WHITE_A(155), 0, bw2, ALIGN_LEFT);
     else text_draw(T("No biography available"), bx2, py0 + 38, 21, 500, WHITE_A(145), 0, bw2, ALIGN_LEFT);
 
@@ -5029,10 +5111,18 @@ static void xray_draw(void) {
       mx += rw + 10;
     }
     if (genStr[0]) {
-      float gw = fminf(text_width(genStr, 19, 600, 0) + 24, 360);
+      float gw = fminf(text_width(genStr, 19, 600, 0) + 24, 340);
       gfx_rrect(mx, sy, gw, ph2, ph2 / 2, WHITE_A(10)); gfx_ring(mx, sy, gw, ph2, ph2 / 2, 1, WHITE_A(22));
       text_draw(genStr, mx + gw / 2, sy + (ph2 - text_line_height(19)) / 2, 19, 600, WHITE_A(205), 0, gw - 20, ALIGN_CENTER);
+      mx += gw + 10;
     }
+    { const char *aw = P.meta ? js_str(P.meta, "awards", "") : "";
+      if (aw && *aw && strcmp(aw, "N/A") && mx + 120 < x + W - pad) {
+        float maxAw = (x + W - pad) - mx;
+        float awW = fminf(text_width(aw, 18, 700, 0) + 34, maxAw);
+        gfx_rrect(mx, sy, awW, ph2, ph2 / 2, RGBA(245, 197, 24, 24)); gfx_ring(mx, sy, awW, ph2, ph2 / 2, 1.1f, RGBA(245, 197, 24, 110));
+        text_draw(aw, mx + 16, sy + (ph2 - text_line_height(18)) / 2, 18, 700, RGB(0xf8, 0xd5, 0x52), 0, awW - 28, ALIGN_LEFT);
+      } }
     const char *ov = NULL;
     if (P.videos && P.vid[0]) {
       const cJSON *v; cJSON_ArrayForEach(v, P.videos) {
@@ -5117,9 +5207,13 @@ static void xray_draw(void) {
       gfx_clip_pop();
     }
   }
-  /* ---- TAB 1: Interactive Scenes & Chapters ---- */
+  /* ---- TAB 1: Interactive Scenes, Chapters & Subtitle Quote Search ---- */
   else if (P.xrayTab == 1) {
     xrSN = 0; xrSCur = -1; double nowT = video_time();
+    if (xrQuoteQ[0] && P.ncues > 0) {
+      int nq = player_sub_search(xrQuoteQ, 32, xrSTimes, xrSNames);
+      if (nq > 0) { xrSN = nq; for (int i = 0; i < xrSN; i++) xrSKinds[i] = 2; }
+    } else {
     { unsigned h = 2166136261u; const char *s = P.vid[0] ? P.vid : P.id; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
       char bk[32]; snprintf(bk, sizeof bk, "bm_%08x", h); double bt = atof(store_get(bk, "0"));
       if (bt > 1 && xrSN < 32) { xrSTimes[xrSN] = bt; snprintf(xrSNames[xrSN], 96, "%s", T("Scene bookmark")); xrSKinds[xrSN] = 2; xrSN++; } }
@@ -5136,11 +5230,13 @@ static void xray_draw(void) {
       if (P.intro.has && xrSN < 32) { xrSTimes[xrSN] = P.intro.s; snprintf(xrSNames[xrSN], 96, "%s", T("Intro")); xrSKinds[xrSN] = 1; if (nowT >= P.intro.s && nowT <= P.intro.e) xrSCur = xrSN; xrSN++; }
       if (P.outro.has && xrSN < 32) { xrSTimes[xrSN] = P.outro.s; snprintf(xrSNames[xrSN], 96, "%s", T("Credits")); xrSKinds[xrSN] = 1; if (nowT >= P.outro.s) xrSCur = xrSN; xrSN++; }
     }
+    }
     if (xrSN > 0 && P.xrayIdx >= xrSN) P.xrayIdx = xrSN - 1;
     float cy0 = divY + 26;
-    static UMemo xScU; const char *shd = um_upper(&xScU, T("Chapters & Scenes"));
-    text_draw(shd, x + pad, cy0, 19, 800, ACC2, 1.8f, 400, ALIGN_LEFT);
-    if (xrSN > 0) text_draw(T("Press OK to jump"), x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
+    static UMemo xScU; const char *shd = xrQuoteQ[0] ? xrQuoteQ : um_upper(&xScU, T("Chapters & Scenes"));
+    text_draw(shd, x + pad, cy0, 19, 800, ACC2, 1.8f, 520, ALIGN_LEFT);
+    if (P.ncues > 0) key_hint(x + W - pad, cy0 + 10, K_YELLOW, xrQuoteQ[0] ? T("Search another quote") : T("Search subtitle quotes"), WHITE_A(210), 1);
+    else if (xrSN > 0) text_draw(T("Press OK to jump"), x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
     float rowY = cy0 + 46, cardW = 300, cardH = 190, gap = 18, vw = W - 2 * pad; /* (room for the playing tag under a two-line name) */
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
     if (xrSN == 0) {
@@ -5266,7 +5362,30 @@ static void xray_draw(void) {
       text_draw(cTit[i], cx2 + 70, cy2 + 40 - text_line_height(21) / 2.0f, 21, 800, ACC2, 1.0f, cw - 90, ALIGN_LEFT);
       gfx_rect(cx2 + 22, cy2 + 72, cw - 44, 1, WHITE_A(16));
       text_draw_wrapped(cVal[i], cx2 + 24, cy2 + 88, cw - 48, 3, 23, 600, WHITE_A(240), 0, ALIGN_LEFT, 32);
+      /* #6 Live OpenGL Buffer & Stability Sparkline Graph inside Network & Buffer card */
+      if (i == 3) {
+        static float bHist[24]; static int bHead; static double bAt;
+        double tn = now_(), bCur = video_buffered_end() - video_time(); if (bCur < 0) bCur = 0;
+        if (tn - bAt >= 0.45) { bAt = tn; bHist[bHead] = (float)bCur; bHead = (bHead + 1) % 24; }
+        float bPeak = 10.0f; for (int q = 0; q < 24; q++) if (bHist[q] > bPeak) bPeak = bHist[q];
+        float gx = cx2 + cw - 24 - 24 * 8, gy = cy2 + 22, gh = 34;
+        for (int q = 0; q < 24; q++) {
+          float v = bHist[(bHead + q) % 24];
+          float bh = fmaxf(4.0f, fminf(gh, gh * v / bPeak));
+          uint32_t bc = v >= 8.0f ? RGB(0x22, 0xc5, 0x5e) : v >= 2.5f ? RGB(0xf5, 0x9e, 0x0b) : RGB(0xef, 0x44, 0x44);
+          gfx_rrect(gx + q * 8, gy + gh - bh, 5, bh, 2.5f, col_alpha(bc, 0.85f));
+        }
+      }
     }
   }
   gfx_offset_pop(); gfx_opacity_pop();
+  if (xrQuoteOn) {
+    float kw = 980, kh = 390, kx = (SB_W - kw) / 2, ky = SB_H - kh - 44;
+    gfx_shadow(kx, ky + 12, kw, kh, 26, 36, BLACK_A(170));
+    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 13, 22, 248));
+    gfx_ring(kx, ky, kw, kh, 26, 1.5f, col_alpha(ACC2, 0.72f));
+    char ql[120]; snprintf(ql, sizeof ql, "%s: %s", T("Search subtitle quotes"), xrQuoteQ[0] ? xrQuoteQ : "\xe2\x80\xa6");
+    text_draw(ql, kx + 28, ky + 20, 24, 700, WHITE_A(245), 0, kw - 56, ALIGN_LEFT);
+    osk_draw(&xrOsk, kx + 24, ky + 66, kw - 48);
+  }
 }

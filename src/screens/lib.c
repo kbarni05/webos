@@ -41,7 +41,7 @@ static const char *F_LB[NF] = { "All", "Movies", "Series", "Collections", "In pr
 static const char *F_IC[NF] = { "lib_all", "lib_movie", "lib_series", "lib_coll", "lib_prog", "lib_seen", "lib_new", "lib_new" };
 #define F_COLL 3 /* the collections the Library's films are in, one poster each */
 #define F_PLAN 7 /* (#6: pinned "Plan to watch" items) */
-static int lib_quick_f; /* (#9: 0 All, 1 IMDb 7+, 2 IMDb 8+, 3 Under 100 min) */
+static int lib_quick_f; /* (#9 / #3: 0 All, 1 IMDb 7+, 2 IMDb 8+, 3 <=90m, 4 <=120m, 5 <=150m) */
 static int lib_pinned(const char *id) { char k[SB_ID + 16]; snprintf(k, sizeof k, "libPin_%s", id); return !strcmp(store_get(k, "0"), "1"); }
 static void lib_pin_toggle(const char *id) { char k[SB_ID + 16]; snprintf(k, sizeof k, "libPin_%s", id); int on = !lib_pinned(id); store_set(k, on ? "1" : "0"); toast(on ? T("Added to Plan to watch") : T("Removed from Plan to watch"), 1800, NULL); }
 static const char *S_KEY[4] = { "added", "watched", "az", "year" };
@@ -116,7 +116,9 @@ static int pass_quick(const LibIt *o) { /* (#9: Library rating / runtime quick f
   if (!lib_quick_f || o->ckey[0]) return 1;
   const cJSON *m = sb_meta_cached(o->it.type, o->it.id); if (!m) return 1;
   if (lib_quick_f == 1 || lib_quick_f == 2) { double r = atof(js_str(m, "imdbRating", "0")); return r >= (lib_quick_f == 2 ? 8.0 : 7.0); }
-  if (lib_quick_f == 3) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 100; }
+  if (lib_quick_f == 3) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 90; }
+  if (lib_quick_f == 4) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 120; }
+  if (lib_quick_f == 5) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 150; }
   return 1;
 }
 static int pass(const LibIt *o, int f) {
@@ -241,7 +243,7 @@ static void paint(void) { rail_paint(0); head_want();
   tween_to(&L.ringA, L.zone == 1 ? 1 : 0, 0.16f, EASE_IN_OUT);
   int row = L.zone == 1 ? L.idx / COLS : 0; tween_to(&L.gridY, -row * LROWH, 0.32f, EASE_OUT); }
 static void enter(const void *p) {
-  (void)p; int qf = atoi(store_get("libQuickFilter", "0")); lib_quick_f = (qf >= 0 && qf < 4) ? qf : 0; /* (v1.2.3 QoL: remember quick filter) */
+  (void)p; int qf = atoi(store_get("libQuickFilter", "0")); lib_quick_f = (qf >= 0 && qf < 6) ? qf : 0; /* (v1.2.3/v1.2.26 QoL: remember quick/time-budget filter) */
   int keep = L.built && L.ver == lib_version(); if (!L.built) L.zone = 1; /* the first visit opens on the grid */ L.built = 1;
   if (!keep) { L.ver = lib_version(); load(); coll_cards(); L.collVer = coll_version(); render(); }
   L.pc.dur = L.ps.dur = L.pf.dur = GLIDE_DUR; L.cur.on = L.cur.on && L.shownId[0]; L.prev.on = 0; L.headIn.on = L.factsIn.on = 0; rail_paint(1);
@@ -275,10 +277,17 @@ static void pick_random_unwatched(void) { /* (#6: "Pick Something for Me" random
 }
 static int key(int k) {
   if (k == K_YELLOW) { pick_random_unwatched(); return 1; } /* (#6: Yellow = Pick Something for Me) */
-  if (k == K_GREEN) { /* (#9 / v1.2.3: Green = cycle & persist Library rating/runtime quick filter) */
-    static const char *const QL[4] = { "Filter: All", "Filter: IMDb 7.0+", "Filter: IMDb 8.0+", "Filter: Under 100 min" };
-    lib_quick_f = (lib_quick_f + 1) % 4; char qfb[4]; snprintf(qfb, sizeof qfb, "%d", lib_quick_f); store_set("libQuickFilter", qfb);
-    L.idx = 0; render(); paint(); toast(T(QL[lib_quick_f]), 2000, NULL); return 1; }
+  if (k == K_GREEN) { /* (#9 / #3: Green = cycle rating & time-budget filter with live finish time) */
+    static const char *const QL[6] = { "Filter: All", "Filter: IMDb 7.0+", "Filter: IMDb 8.0+", "Filter: \xe2\x89\xa4 90 min", "Filter: \xe2\x89\xa4 120 min", "Filter: \xe2\x89\xa4 150 min" };
+    lib_quick_f = (lib_quick_f + 1) % 6; char qfb[4]; snprintf(qfb, sizeof qfb, "%d", lib_quick_f); store_set("libQuickFilter", qfb);
+    L.idx = 0; render(); paint();
+    if (lib_quick_f >= 3) {
+      int mins = lib_quick_f == 3 ? 90 : lib_quick_f == 4 ? 120 : 150;
+      time_t et = time(NULL) + mins * 60; struct tm *lt = localtime(&et);
+      char msg[120]; snprintf(msg, sizeof msg, "%s  \xc2\xb7  %s %02d:%02d", T(QL[lib_quick_f]), T("Ends by"), lt ? lt->tm_hour : 0, lt ? lt->tm_min : 0);
+      toast(msg, 2400, NULL);
+    } else toast(T(QL[lib_quick_f]), 2000, NULL);
+    return 1; }
   if (k == K_BLUE && L.zone == 1) { const LibIt *o = at(L.idx); if (o && !o->ckey[0]) { lib_pin_toggle(o->it.id); render(); paint(); } return 1; } /* (#6: Blue = toggle Plan to watch pin) */
   if (L.zone == 0) {
     int r0 = L.ri;

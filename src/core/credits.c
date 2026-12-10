@@ -39,11 +39,82 @@ static void done(Title *t, const unsigned char *body, size_t len, int ok) {
 typedef struct { int i; char id[24]; } Req; /* a request's title, found again by its id (the slot may have gone to another) */
 static Title *req_title(Req *q) { Title *t = &titles[q->i]; return strcmp(t->id, q->id) || t->state ? NULL : t; }
 static Req *req_new(Title *t) { Req *q = malloc(sizeof *q); if (q) { q->i = (int)(t - titles); snprintf(q->id, sizeof q->id, "%s", t->id); } return q; }
-static void cine_start(Title *t); /* (no TMDB key, or it failed: Cinemeta's names, a monogram and no photo) */
+static void cine_start(Title *t); /* (no TMDB key, or it failed: Cinemeta's names + Wikipedia portrait/bio enrichment) */
+/* ---- Wikipedia REST summary portrait & bio fallback (zero API key, 14-day disk cache) ---- */
+#define WKEEP 32
+typedef struct { char name[128], img[300], bio[420]; int done; unsigned use; } WikiP;
+static WikiP wpool[WKEEP]; static unsigned wUse;
+static unsigned w_hash(const char *s) { unsigned h = 2166136261u; for (; *s; s++) { h ^= (unsigned char)*s; h *= 16777619u; } return h; }
+static WikiP *w_find(const char *name) { for (int i = 0; i < WKEEP; i++) if (wpool[i].name[0] && !strcmp(wpool[i].name, name)) { wpool[i].use = ++wUse; return &wpool[i]; } return NULL; }
+static WikiP *w_slot(void) { WikiP *o = &wpool[0]; for (int i = 0; i < WKEEP; i++) { if (!wpool[i].name[0]) return &wpool[i]; if (wpool[i].use < o->use) o = &wpool[i]; } return o; }
+static void w_apply(const char *name, const char *img) {
+  if (!img || !*img) return;
+  for (int ti = 0; ti < KEEP; ti++) {
+    if (!titles[ti].id[0]) continue;
+    for (int ci = 0; ci < titles[ti].n; ci++)
+      if (!titles[ti].c[ci].img[0] && !strcmp(titles[ti].c[ci].name, name)) { snprintf(titles[ti].c[ci].img, sizeof titles[ti].c[ci].img, "%s", img); gen++; }
+  }
+}
+typedef struct { int wi; char name[128]; } WReq;
+static void on_wiki(int st, const unsigned char *b, size_t n, void *ud) {
+  WReq *q = ud; WikiP *w = (q->wi >= 0 && q->wi < WKEEP && !strcmp(wpool[q->wi].name, q->name)) ? &wpool[q->wi] : NULL;
+  free(q); if (!w) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  if (j) {
+    const cJSON *th = js_obj(j, "thumbnail");
+    const char *src = th ? js_str(th, "source", "") : "";
+    const char *ext = js_str(j, "extract", "");
+    if (src && *src) snprintf(w->img, sizeof w->img, "%s", src);
+    if (ext && *ext) { snprintf(w->bio, sizeof w->bio, "%s", ext); for (char *c = w->bio; *c; c++) if (*c == '\n' || *c == '\r') *c = ' '; }
+    if (b && n && (w->img[0] || w->bio[0])) { char k[48]; snprintf(k, sizeof k, "wph1:%08x", w_hash(w->name)); cache_write(k, b, n); }
+    net_json_free(j);
+  }
+  w->done = 1;
+  if (w->img[0]) w_apply(w->name, w->img);
+}
+static void wiki_fetch_name(const char *name) {
+  if (!name || !*name) return;
+  WikiP *w = w_find(name);
+  if (w) { if (w->done && w->img[0]) w_apply(name, w->img); return; }
+  w = w_slot(); memset(w, 0, sizeof *w); snprintf(w->name, sizeof w->name, "%s", name); w->use = ++wUse;
+  char k[48]; snprintf(k, sizeof k, "wph1:%08x", w_hash(name)); size_t len = 0;
+  unsigned char *d = cache_read(k, 14 * 86400, &len);
+  if (d) {
+    cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d);
+    if (j) {
+      const cJSON *th = js_obj(j, "thumbnail");
+      const char *src = th ? js_str(th, "source", "") : "";
+      const char *ext = js_str(j, "extract", "");
+      if (src && *src) snprintf(w->img, sizeof w->img, "%s", src);
+      if (ext && *ext) { snprintf(w->bio, sizeof w->bio, "%s", ext); for (char *c = w->bio; *c; c++) if (*c == '\n' || *c == '\r') *c = ' '; }
+      cJSON_Delete(j); w->done = 1; if (w->img[0]) w_apply(name, w->img); return;
+    }
+  }
+  char enc[256]; size_t o = 0;
+  for (const unsigned char *p = (const unsigned char *)name; *p && o + 4 < sizeof enc; p++) {
+    if (*p == ' ') enc[o++] = '_';
+    else if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '.' || *p == '_') enc[o++] = (char)*p;
+    else o += (size_t)snprintf(enc + o, sizeof enc - o, "%%%02X", *p);
+  }
+  enc[o] = 0;
+  char u[360]; snprintf(u, sizeof u, "https://en.wikipedia.org/api/rest_v1/page/summary/%s", enc);
+  WReq *q = malloc(sizeof *q); if (!q) { w->done = 1; return; }
+  q->wi = (int)(w - wpool); snprintf(q->name, sizeof q->name, "%s", name);
+  if (!net_get(u, on_wiki, q)) { free(q); w->done = 1; }
+}
+static void wiki_enrich_title(Title *t) {
+  int lim = t->n < 12 ? t->n : 12;
+  for (int i = 0; i < lim; i++) if (!t->c[i].img[0]) wiki_fetch_name(t->c[i].name);
+}
+const char *credits_wiki_bio(const char *name) {
+  if (!name || !*name) return "";
+  WikiP *w = w_find(name); if (!w) { wiki_fetch_name(name); return ""; }
+  return w->bio;
+}
 static void on_credits(int st, const unsigned char *b, size_t n, void *ud) {
   Req *q = ud; Title *t = req_title(q); free(q); if (!t) return; cJSON *j = st == 200 ? net_json(b) : NULL;
   if (j) take(t, j);
-  if (t->n > 0) done(t, b, n, j != NULL); else cine_start(t); /* (a broken answer: the names beside it, not an empty panel) */
+  if (t->n > 0) { wiki_enrich_title(t); done(t, b, n, j != NULL); } else cine_start(t); /* (a broken answer: the names beside it, not an empty panel) */
   net_json_free(j);
 }
 static void on_find(int st, const unsigned char *b, size_t n, void *ud) {
@@ -63,7 +134,7 @@ static void on_cine(int st, const unsigned char *b, size_t n, void *ud) {
     cJSON_ArrayForEach(e, js_arr(m, "writer")) { if (nw >= 2 || !cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_WRITER); nw++; }
     cJSON_ArrayForEach(e, js_arr(m, "cast")) { if (!cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_CAST); }
   }
-  net_json_free(root); t->state = 1; gen++; fprintf(stderr, "[credits] %s: %d people from Cinemeta\n", t->id, t->n);
+  net_json_free(root); t->state = 1; wiki_enrich_title(t); gen++; fprintf(stderr, "[credits] %s: %d people from Cinemeta\n", t->id, t->n);
 }
 static void cine_start(Title *t) {
   char u[192]; snprintf(u, sizeof u, "https://v3-cinemeta.strem.io/meta/%s/%s.json", !strcmp(t->type, "series") ? "series" : "movie", t->id);

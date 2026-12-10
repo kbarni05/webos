@@ -18,4 +18,6 @@ typedef struct { int tid, state; char bio[420], knownFor[48], birth[24], place[8
 int  credits_person_info(int tid, const CreditPerson **out);
 /* X-Ray 2.5: resolves a TMDB movie/TV id to an IMDb id (cb on main thread, "" if none) */
 void credits_title_imdb(int tmdbId, int isSeries, void (*cb)(const char *imdbId, void *ud), void *ud);
+/* X-Ray 3.0: Wikipedia biography fallback for actors when no TMDB key is configured */
+const char *credits_wiki_bio(const char *name);
 #endif

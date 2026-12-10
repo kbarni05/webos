@@ -44,7 +44,7 @@ static const char *const SYNC_KEYS[] = {
   /* Audio */
   "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode", "uiSoundVol",
   /* Appearance & UI */
-  "uiLang", "accent", "uiGlass", "uiMotion", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
+  "uiLang", "accent", "uiGlass", "uiMotion", "ambientGlow", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
   "trailerPlace", "uiSound", "libSort", "hideAdult",
   /* Trakt preferences (toggles only, never OAuth tokens) */
   "traktScrobble", "traktMarks", "traktCw", "traktRows",

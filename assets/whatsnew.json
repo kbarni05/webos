@@ -1,15 +1,15 @@
 {
-  "version": "1.2.25",
+  "version": "1.2.26",
   "items": [
     {
-      "icon": "pf_lock",
-      "title": "High-Contrast Colour-Coded Parents Guide",
-      "text": "Larger, crisp startup viewer notice with deep smoked-glass contrast and clear intensity colour coding: emerald for Mild, amber for Moderate, and crimson for Severe."
+      "icon": "info",
+      "title": "X-Ray 3.0 + Real Actor Photos (No TMDB Key Needed)",
+      "text": "Automatic Wikipedia portrait & biography enrichment for cast members even without a TMDB key, gold Awards pill, Jump-to-Quote subtitle search (Yellow key in Scenes), and a live OpenGL Buffer Sparkline graph."
     },
     {
-      "icon": "set_subs",
-      "title": "1-Click Subtitle Auto-Sync",
-      "text": "Auto-sync now sits right at the top of the Subtitles tab (no tab switching), plus a synced Auto-sync on pick toggle in Style/Delay and Settings › Subtitles that automatically lines up any downloaded subtitle you choose."
+      "icon": "set_look",
+      "title": "Ambient Cinema Glow & Time-Budget Library Picker",
+      "text": "Soft ambient letterbox glow during playback (Settings › Display) + Library <=90m / <=120m / <=150m time-budget filters with live finish time."
     },
     "And much more."
   ],
