@@ -68,10 +68,24 @@ void sglass_bake(SGlass *g, float x, float y, float w, float h) {
 }
 void sglass_tick(SGlass *g, float dt) { tween_tick(&g->a, dt); }
 void sglass_draw_in(const SGlass *g, float bx, float by, float bw, float bh, float x, float y, float w, float h, float r) { /* the part of a larger bake the sheet covers now */
+  if (ui_heroui()) {
+    gfx_shadow(x, y + 10, w, h, r, 36, BLACK_A(115));
+    gfx_rrect_v(x, y, w, h, r, RGBA(27, 27, 31, 248), RGBA(19, 19, 22, 248));
+    gfx_ring(x, y, w, h, r, 1.2f, RGBA(63, 63, 70, 210));
+    if (r > 0) { gfx_clip_push(x, y, w, r + 4); gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(24)); gfx_clip_pop(); }
+    return;
+  }
   if (!(g->ok && g->a.v >= 0.999f && gfx_opacity_now() >= 0.999f)) gfx_rrect(x, y, w, h, r, SHEET);
   if (g->ok && g->a.v > 0.001f && bw > 0 && bh > 0) gfx_image(g->t.tex, x, y, w, h, r, WHITE_A((int)(255 * g->a.v + 0.5f)), (x - bx) / bw, 1 - (y - by) / bh, (x + w - bx) / bw, 1 - (y + h - by) / bh);
   if (r > 0) { gfx_clip_push(x, y, w, r + 6); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A(38)); gfx_clip_pop(); } }
 void sglass_draw(const SGlass *g, float x, float y, float w, float h, float r) {
+  if (ui_heroui()) {
+    gfx_shadow(x, y + 10, w, h, r, 36, BLACK_A(115));
+    gfx_rrect_v(x, y, w, h, r, RGBA(27, 27, 31, 248), RGBA(19, 19, 22, 248));
+    gfx_ring(x, y, w, h, r, 1.2f, RGBA(63, 63, 70, 210));
+    if (r > 0) { gfx_clip_push(x, y, w, r + 4); gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(24)); gfx_clip_pop(); }
+    return;
+  }
   if (!(g->ok && g->a.v >= 0.999f && gfx_opacity_now() >= 0.999f)) gfx_rrect(x, y, w, h, r, SHEET); /* (under the glass once it is fully in: hidden) */
   if (g->ok && g->a.v > 0.001f) gfx_image(g->t.tex, x, y, w, h, r, WHITE_A((int)(255 * g->a.v + 0.5f)), 0, 1, 1, 0);
   if (r > 0) { gfx_clip_push(x, y, w, r + 6); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A(38)); gfx_clip_pop(); } /* light catching its top edge */
@@ -86,10 +100,21 @@ void lglass_rim(float x, float y, float w, float h, float r, float a0, float a1,
   (void)a0; if (!topLeft || a1 <= 0.004f) return; gfx_glare_at(x, y, w, h, r, -2.0f, WHITE_A((int)(fminf(a1, 1) * 255)), lightAt); }
 float lightAt; /* where the light on the next pieces of glass is, along their top (0 the top-left corner) */
 void lglass_light(float at) { lightAt = at; }
-int ui_solid_glass(void) { static unsigned seen = ~0u; static int solid; unsigned s = store_serial();
-  if (s != seen) { seen = s; solid = !strcmp(store_get("uiGlass", "glass"), "solid"); } return solid; }
+static int ui_glass_mode(void) { static unsigned seen = ~0u; static int mode; unsigned s = store_serial();
+  if (s != seen) { seen = s; const char *v = store_get("uiGlass", "glass"); mode = !strcmp(v, "solid") ? 1 : !strcmp(v, "heroui") ? 2 : 0; } return mode; }
+int ui_solid_glass(void) { return ui_glass_mode() == 1; }
+int ui_heroui(void) { return ui_glass_mode() == 2; }
 void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, float k) {
   if (k <= 0.004f) return;
+  if (ui_heroui()) { /* HeroUI elevated zinc surface: clean drop shadow, flat-lifted #27272A fill, crisp 1px zinc border */
+    float fk = fminf(k, 1);
+    gfx_shadow(x, y + fminf(h * 0.14f, 10), w, h, r, fminf(h * 0.45f, 28), BLACK_A((int)(84 * fk)));
+    uint32_t top = (body >> 24) ? col_mix(RGBA(39, 39, 42, 240), body | 0xff000000u, 0.35f) : RGBA(39, 39, 42, 240);
+    uint32_t bot = (body >> 24) ? col_mix(RGBA(27, 27, 30, 244), body | 0xff000000u, 0.25f) : RGBA(27, 27, 30, 244);
+    gfx_rrect_v(x, y, w, h, r, col_alpha(top, 0.94f * fk), col_alpha(bot, 0.96f * fk));
+    gfx_rrect_v(x, y, w, h * 0.4f, r, WHITE_A((int)(14 * fk)), WHITE_A(0));
+    gfx_ring(x, y, w, h, r, 1.1f, RGBA(82, 82, 91, (int)(205 * fk)));
+    return; }
   if (ui_solid_glass()) { /* a solid pane: the same layout, no sheen or blur (older TVs, and a clearer look) */
     gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), BLACK_A((int)(80 * fminf(k, 1))));
     uint32_t c = (body & 0xffffffu) | ((uint32_t)(245 * fminf(k, 1)) << 24); if (!(body >> 24)) c = RGBA(16, 14, 24, (int)(245 * fminf(k, 1)));
@@ -104,6 +129,13 @@ void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, fl
 }
 void lglass_accent(float x, float y, float w, float h, float r, float a) { /* the lit one: accent glass, its sheen crossing it from corner to corner, a thin glassy edge in a lighter accent */
   if (a <= 0.004f) return;
+  if (ui_heroui()) { /* HeroUI variant="shadow": clean solid accent + soft colored ambient shadow + crisp rim */
+    float fa = fminf(a, 1);
+    gfx_shadow(x, y + fminf(h * 0.16f, 10), w, h, r, fminf(h * 0.55f, 34), col_alpha(ACC | 0xff000000u, 0.38f * fa));
+    gfx_rrect_v(x, y, w, h, r, col_alpha(ACC2 | 0xff000000u, 0.98f * fa), col_alpha(ACC | 0xff000000u, 0.98f * fa));
+    gfx_rrect_v(x, y, w, h * 0.45f, r, WHITE_A((int)(22 * fa)), WHITE_A(0));
+    gfx_ring(x, y, w, h, r, 1.2f, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.35f), 0.72f * fa));
+    return; }
   gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), BLACK_A((int)(70 * fminf(a, 1)))); /* (a plain shadow: no accent glow) */
   gfx_rrect_v(x, y, w, h, r, col_alpha(ACC2 | 0xff000000u, 0.94f * a), col_alpha(ACC | 0xff000000u, 0.94f * a));
   gfx_rrect_h(x, y, w, h, r, WHITE_A((int)(40 * a)), WHITE_A(0)); gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(34 * a)), WHITE_A(0)); /* the sheen: brightest at the top left, gone by the bottom right */
@@ -115,6 +147,12 @@ void lglass_accent(float x, float y, float w, float h, float r, float a) { /* th
    the lower edge a touch deeper, a thin glassy outline in a lighter shade of the colour and a faint inner line */
 void lglass_tint(float x, float y, float w, float h, float r, uint32_t col, float a) {
   if (a <= 0.004f) return;
+  if (ui_heroui()) {
+    uint32_t c = col | 0xff000000u; float ca = ((col >> 24) & 255) / 255.0f * fminf(a, 1);
+    gfx_shadow(x, y + fminf(h * 0.14f, 8), w, h, r, fminf(h * 0.45f, 26), col_alpha(c, 0.28f * ca));
+    gfx_rrect(x, y, w, h, r, col_alpha(c, fminf(1, ca * 1.05f)));
+    gfx_ring(x, y, w, h, r, 1.2f, col_alpha(col_mix(c, 0xffffffffu, 0.35f), 0.65f * fminf(a, 1)));
+    return; }
   if (ui_solid_glass()) { float ca2 = ((col >> 24) & 255) / 255.0f * a; uint32_t c2 = (col & 0xffffffu) | ((uint32_t)(fminf(1, ca2 * 1.1f) * 245) << 24); gfx_rrect(x, y, w, h, r, c2); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(90 * a))); return; }
   uint32_t c = col | 0xff000000u; float ca = ((col >> 24) & 255) / 255.0f * a;
   gfx_rrect(x, y, w, h, r, col_alpha(c, ca));
@@ -130,6 +168,18 @@ float lglass_stretch(float *s, float *last, float x, float dt) { float v = dt > 
    how far its colours have turned, lit a focused (accent) row */
 void lglass_switch(float x, float y, float w, float h, float k, float c, int lit) {
   float r = h / 2;
+  if (ui_heroui()) { /* HeroUI switch: crisp zinc-700 track -> solid glowing accent, clean flat-modern thumb */
+    uint32_t offCol = lit ? WHITE_A(56) : RGBA(63, 63, 70, 240);
+    uint32_t onCol = lit ? WHITE_A(245) : (ACC | 0xff000000u);
+    if (c > 0.05f && !lit) gfx_shadow(x, y + 2, w, h, r, 12, col_alpha(ACC | 0xff000000u, 0.35f * c));
+    gfx_rrect(x, y, w, h, r, col_mix(offCol, onCol, c));
+    gfx_ring(x, y, w, h, r, 1.0f, lit ? WHITE_A(75) : RGBA(113, 113, 122, 140));
+    float kd = h - 8, st = sinf(3.14159f * fminf(fmaxf(k, 0), 1)), kw = kd * (1 + 0.30f * st);
+    float kx = x + 4 + (w - 8 - kd) * k - (kw - kd) / 2, ky = y + 4;
+    uint32_t kc = lit ? col_mix(WHITE_A(255), ACC | 0xff000000u, c) : WHITE_A(255);
+    gfx_shadow(kx, ky + 2, kw, kd, kd / 2, 6, BLACK_A(75));
+    gfx_rrect(kx, ky, kw, kd, kd / 2, kc);
+    return; }
   lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(20, 20, 28, 120), 0.9f);
   if (c > 0.004f) { if (lit) { gfx_rrect(x, y, w, h, r, WHITE_A((int)(235 * c))); gfx_rrect_v(x, y, w, h, r, WHITE_A(0), BLACK_A((int)(24 * c))); } else lglass_accent(x, y, w, h, r, c); }
   float kd = h - 8, st = sinf(3.14159f * fminf(fmaxf(k, 0), 1)), kw = kd * (1 + 0.45f * st), kx = x + 4 + (w - 8 - kd) * k - (kw - kd) / 2, ky = y + 4; /* the bead, stretched mid-way */
@@ -144,6 +194,7 @@ void lglass_switch(float x, float y, float w, float h, float k, float c, int lit
 static float lgSoft = 1; void lglass_soft(float k) { lgSoft = k; }
 void lglass_liquid(GLuint t, float x, float y, float w, float h, float r, float u0, float v0, float u1, float v1, float k, float dark, int seed, int small) {
   if (k <= 0.004f) return;
+  if (ui_heroui()) { (void)t; (void)u0; (void)v0; (void)u1; (void)v1; (void)dark; (void)seed; (void)small; lglass_shell(x, y, w, h, r, RGBA(24, 24, 27, 240), k); return; }
   if (ui_solid_glass()) { (void)t; (void)u0; (void)v0; (void)u1; (void)v1; (void)dark; (void)seed; (void)small; lglass_shell(x, y, w, h, r, RGBA(14, 14, 22, 235), k); return; }
   float n = (float)seed, tm = (float)app_now() * (1 + 0.13f * n) + 17.0f * n, p = 2.39f * n; /* (as the bar's pieces: each its own pace and phase) */
   float su = 0.5f + 0.4f * (0.55f * sinf(tm * 0.27f + p) + 0.3f * sinf(tm * 0.43f + 2.0f + 1.7f * p) + 0.15f * sinf(tm * 0.71f + 4.4f + 2.3f * p)), sv = 0.32f + 0.1f * sinf(tm * 0.33f + 1.0f + p);

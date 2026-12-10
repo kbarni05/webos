@@ -1,4 +1,5 @@
 #include "ui/widgets.h"
+#include "ui/glass.h"
 #include "ui/palette.h"
 #include "ui/sound.h"
 #include "ui/shared.h"
@@ -22,6 +23,15 @@
 static char markId[SB_ID]; static double markAt; /* the title just marked as watched: its badge pops in (card_mark_pop) */
 
 void glass_rrect(float x, float y, float w, float h, float r, uint32_t base, float sheenTop, float sheenBottom, float edge) {
+  if (ui_heroui()) {
+    float ba = ((base >> 24) & 255) / 255.0f;
+    uint32_t top = col_mix(RGBA(27, 27, 31, 255), base | 0xff000000u, 0.30f);
+    uint32_t bot = col_mix(RGBA(20, 20, 24, 255), base | 0xff000000u, 0.25f);
+    gfx_rrect_v(x, y, w, h, r, col_alpha(top, fminf(0.96f, ba + 0.14f)), col_alpha(bot, fminf(0.98f, ba + 0.16f)));
+    if (sheenTop > 0) gfx_rrect_v(x, y, w, h * 0.35f, r, WHITE_A((int)(fminf(sheenTop, 0.07f) * 255)), WHITE_A(0));
+    gfx_ring(x, y, w, h, r, 1.1f, RGBA(63, 63, 70, (int)(205 * fminf(1, ba + 0.25f))));
+    return;
+  }
   gfx_rrect(x, y, w, h, r, base);
   if (sheenTop > 0 || sheenBottom > 0) gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(sheenTop * 255 + 0.5f)), WHITE_A((int)(sheenBottom * 255 + 0.5f)));
   if (edge > 0) gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(edge * 255 + 0.5f)));

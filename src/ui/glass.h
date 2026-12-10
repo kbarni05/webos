@@ -27,6 +27,7 @@ float lglass_stretch(float *s, float *last, float x, float dt);
 /* the bar's liquid glass over a picture `t` (uv of the box's part of it; t 0: the plain shell), its light wandering on
    its own timing (seed), dimmed by `dark` (the page's shading there, 0..1); small: the softer touch of a little pill */
 void  lglass_soft(float k); /* the next lglass_liquid bends less (k of its usual bend; then back to 1) */
-int   ui_solid_glass(void); /* Settings › Display › Glass: solid panes (older TVs, or a clearer look) */
+int   ui_solid_glass(void); /* Settings › Display › UI style: solid panes (older TVs, or a clearer look) */
+int   ui_heroui(void);      /* Settings › Display › UI style: HeroUI design language (zinc surfaces, crisp borders, glowing accents) */
 void  lglass_liquid(GLuint t, float x, float y, float w, float h, float r, float u0, float v0, float u1, float v1, float k, float dark, int seed, int small);
 #endif
