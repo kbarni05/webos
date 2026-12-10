@@ -1,20 +1,15 @@
 {
-  "version": "1.2.19",
+  "version": "1.2.20",
   "items": [
+    {
+      "icon": "set_look",
+      "title": "True Full-Colour Emojis",
+      "text": "Bundled 117 full-colour Twemoji sprites rendered in their original colours instead of tinted accent masks — crisp ⚡, 🔥, 🎬, 💾, 👤 and country flags across streams and UI."
+    },
     {
       "icon": "set_net",
       "title": "HTTP/2, ETag Cache & Addon Health Monitor",
-      "text": "Faster parallel requests via HTTP/2 and 304 ETag caching, live addon latency & status in Settings, plus an automatic 5-minute circuit breaker for failing addons."
-    },
-    {
-      "icon": "g_sync",
-      "title": "Cloud Sync v2.5 & Per-Show Smart Memory",
-      "text": "Automatic restore points (last 3 snapshots), optional atomic Cloudflare Durable Object backend, and per-show speed/aspect/audio/subtitle memory synced across devices."
-    },
-    {
-      "icon": "set_play",
-      "title": "Quick Season Management, Sleep Timer & Watch Stats",
-      "text": "Mark whole seasons watched in 1 click, jump to next unwatched episode, improved End-of-episode sleep timer, and accurate Movies/Episodes/Hours watch statistics."
+      "text": "Faster parallel requests via HTTP/2 and 304 ETag caching, live addon latency & status, and automatic 5-minute circuit breaker."
     },
     "And much more."
   ],
