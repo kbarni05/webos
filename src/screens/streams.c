@@ -294,14 +294,30 @@ static const char *row_desc(int i) {
 #define DS_LH 37.0f   /* 26px at 1.42 */
 #define ICO 26.0f     /* the play mark before the best and resume names, and its room */
 static float head_h(void) { return 26 + text_line_height(24) + 10; }
+static int row_has_specs(int i) {
+  if (S.kind[i] != R_PLAIN) return 0;
+  const Stream *s = S.items[i];
+  char raw[1200], hdr[32] = "", aud[32] = ""; best_stream_info(s, raw, sizeof raw);
+  best_hdr_of(raw, hdr, sizeof hdr); best_audio_of(raw, aud, sizeof aud);
+  return best_res_of(raw)[0] || hdr[0] || aud[0] || S.langBadge[i][0] || best_stream_mb(s) > 0;
+}
+static float tv_spec_pill(float x, float y, float maxX, const char *txt, uint32_t bg, uint32_t bd, uint32_t fg) {
+  if (!txt || !*txt) return 0;
+  float w = text_width(txt, 19, 800, 0.4f) + 22, h = 30;
+  if (x + w > maxX) return 0;
+  gfx_rrect(x, y, w, h, 9, bg);
+  if (bd) gfx_ring(x, y, w, h, 9, 1.1f, bd);
+  text_draw(txt, x + w / 2, y + (h - text_line_height(19)) / 2, 19, 800, fg, 0.4f, 0, ALIGN_CENTER);
+  return w + 8;
+}
 static void layout(void) {
   if (S.laid) return; S.laid = 1; float y = 0; int lastG = -2;
   for (int i = 0; i < S.n; i++) { int g = S.itemGroup[i];
     S.headY[i] = -1; if (S.filter < 0 && S.sortMode == 0 && S.kind[i] == R_PLAIN && g != lastG) { S.headY[i] = y; y += head_h(); } if (S.kind[i] == R_PLAIN) lastG = g;
     char *nm = S.nm[i]; row_name(i, nm, sizeof S.nm[i]); const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
-    float bwR = S.langBadge[i][0] ? text_width(S.langBadge[i], 19, 800, 0.5f) + 38 : 0;
-    int nl = text_wrap_count(nm, LW - 48 - (ico ? ICO + 10 : 0) - bwR, 2, NM_PX, 600, 0.2f), dl = ds[0] ? text_wrap_count(ds, LW - 48, DS_MAX, DS_PX, 400, 0) : 0;
-    S.itemY[i] = y; S.itemH[i] = 18 + nl * NM_LH + 8 + dl * DS_LH + 20; y += S.itemH[i] + 8; }
+    int sp = row_has_specs(i);
+    int nl = text_wrap_count(nm, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, 0.2f), dl = ds[0] ? text_wrap_count(ds, LW - 48, DS_MAX, DS_PX, 400, 0) : 0;
+    S.itemY[i] = y; S.itemH[i] = 18 + (sp ? 38 : 0) + nl * NM_LH + 8 + dl * DS_LH + 20; y += S.itemH[i] + 10; }
 }
 static void tick(float dt) {
   tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt); if (S.closing && !S.out.on && S.out.v <= 0) S.closing = 0;
@@ -450,8 +466,19 @@ static void draw(void) {
   for (int i = 0; i < S.n; i++) { float iy = S.itemY[i], ih = S.itemH[i]; if (iy > bot) break; if (iy + ih < top) continue; /* every row's plate first, under the highlight too: no hole where it glides to */
     float rdy, fa = row_in(i, i - vis0, now, &rdy);
     int isPref = (S.langMatch[i] & BEST_LM_PREF) && S.kind[i] == R_PLAIN;
-    gfx_rrect(x0, iy + rdy, LW, ih, 18, isPref ? RGBA(26, 172, 122, (int)(32 * fa + .5f)) : WHITE_A((int)(14 * fa + .5f)));
-    if (isPref) { gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, RGBA(44, 214, 154, (int)(92 * fa + .5f))); gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, RGBA(52, 224, 162, (int)(225 * fa + .5f))); } }
+    int isSpec = S.kind[i] != R_PLAIN;
+    if (isSpec) {
+      gfx_rrect(x0, iy + rdy, LW, ih, 18, acc_a(0.18f * fa));
+      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, acc_a(0.55f * fa));
+      gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, acc_a(0.95f * fa));
+    } else if (isPref) {
+      gfx_rrect(x0, iy + rdy, LW, ih, 18, RGBA(26, 172, 122, (int)(34 * fa + .5f)));
+      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, RGBA(44, 214, 154, (int)(105 * fa + .5f)));
+      gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, RGBA(52, 224, 162, (int)(225 * fa + .5f)));
+    } else {
+      gfx_rrect(x0, iy + rdy, LW, ih, 18, WHITE_A((int)(16 * fa + .5f)));
+      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.0f, WHITE_A((int)(22 * fa + .5f)));
+    } }
   if (S.zone == 0 && S.n) { float pdy, pa = row_in(S.idx, S.idx - vis0, now, &pdy); /* the highlight comes in with its row */
     gfx_opacity_push(pa * (1 - S.infoK.v)); gfx_offset_push(x0 + nudge_x(&S.nudge), nudge_y(&S.nudge) + pdy); fpill_draw(&S.pill, 18, 0.97f); gfx_offset_pop(); gfx_opacity_pop(); } /* the rows' own radius */
   for (int i = 0; i < S.n; i++) { float iy = S.itemY[i], ih = S.itemH[i]; if (iy > bot) break; if (iy + ih < top && (S.headY[i] < 0 || S.headY[i] + head_h() < top)) continue;
@@ -461,20 +488,38 @@ static void draw(void) {
     int f = S.zone == 0 && i == S.idx; float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
     hit_add(x0, iy, LW, ih, item_focus, item_act, i, 0);
     const char *nm = S.nm[i]; const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
-    float bwR = S.langBadge[i][0] ? text_width(S.langBadge[i], 19, 800, 0.5f) + 38 : 0;
     float tx = rtl ? lx - 24 + nx : x0 + 24 + nx, ty = iy + 18 + ny; uint32_t nc = f ? ACC_FG : ACC3;
-    if (ico) { icon_draw("play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) / 2 + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
-    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0) - bwR, 2, NM_PX, 600, nc, 0.2f, al, NM_LH);
-    if (S.langBadge[i][0]) {
-      int pref = (S.langMatch[i] & BEST_LM_PREF) != 0;
-      float pbW = text_width(S.langBadge[i], 19, 800, 0.5f) + 26, pbH = 30;
-      float pbX = rtl ? x0 + 24 + nx : x0 + LW - 24 - pbW + nx, pbY = ty + (NM_LH - pbH) / 2;
-      uint32_t bg = f ? col_alpha(ACC_FG, 0.16f) : pref ? RGBA(34, 198, 138, 62) : WHITE_A(22);
-      uint32_t bd = f ? col_alpha(ACC_FG, 0.42f) : pref ? RGBA(68, 232, 168, 175) : WHITE_A(50);
-      uint32_t fg = f ? ACC_FG : pref ? RGB(0x6c, 0xf5, 0xc2) : WHITE_A(225);
-      gfx_rrect(pbX, pbY, pbW, pbH, pbH / 2, bg); gfx_ring(pbX, pbY, pbW, pbH, pbH / 2, 1.2f, bd);
-      text_draw(S.langBadge[i], pbX + pbW / 2, pbY + (pbH - text_line_height(19)) / 2, 19, 800, fg, 0.5f, 0, ALIGN_CENTER);
+    if (row_has_specs(i)) {
+      const Stream *st = S.items[i]; char raw[1200], hdr[32] = "", aud[32] = "", szStr[24] = "";
+      best_stream_info(st, raw, sizeof raw);
+      const char *res = best_res_of(raw);
+      best_hdr_of(raw, hdr, sizeof hdr); best_audio_of(raw, aud, sizeof aud);
+      double mb = best_stream_mb(st);
+      if (mb >= 1024.0) snprintf(szStr, sizeof szStr, "%.1f GB", mb / 1024.0);
+      else if (mb > 0) snprintf(szStr, sizeof szStr, "%.0f MB", mb);
+      float szW = szStr[0] ? text_width(szStr, 22, 800, 0) + 18 : 0;
+      float px = x0 + 24 + nx, maxX = x0 + LW - 24 + nx - szW;
+      uint32_t fBg = col_alpha(ACC_FG, 0.16f), fBd = col_alpha(ACC_FG, 0.42f);
+      if (res[0]) {
+        int is4k = !strcmp(res, "4K"), isFhd = !strcmp(res, "1080p") || !strcmp(res, "1440p");
+        uint32_t bg = f ? fBg : is4k ? RGBA(245, 185, 55, 48) : isFhd ? RGBA(70, 148, 255, 42) : WHITE_A(20);
+        uint32_t bd = f ? fBd : is4k ? RGBA(255, 210, 96, 155) : isFhd ? RGBA(120, 186, 255, 130) : WHITE_A(44);
+        uint32_t fg = f ? ACC_FG : is4k ? RGB(0xff, 0xd6, 0x66) : isFhd ? RGB(0x94, 0xc9, 0xff) : WHITE_A(225);
+        px += tv_spec_pill(px, ty, maxX, res, bg, bd, fg);
+      }
+      if (hdr[0]) px += tv_spec_pill(px, ty, maxX, hdr, f ? fBg : RGBA(176, 98, 255, 40), f ? fBd : RGBA(210, 152, 255, 135), f ? ACC_FG : RGB(0xdc, 0xb0, 0xff));
+      if (aud[0]) px += tv_spec_pill(px, ty, maxX, aud, f ? fBg : RGBA(52, 196, 220, 34), f ? fBd : RGBA(110, 224, 242, 120), f ? ACC_FG : RGB(0x8e, 0xe8, 0xf8));
+      if (S.langBadge[i][0]) {
+        int pref = (S.langMatch[i] & BEST_LM_PREF) != 0;
+        px += tv_spec_pill(px, ty, maxX, S.langBadge[i], f ? fBg : pref ? RGBA(34, 198, 138, 62) : WHITE_A(22), f ? fBd : pref ? RGBA(68, 232, 168, 175) : WHITE_A(50), f ? ACC_FG : pref ? RGB(0x6c, 0xf5, 0xc2) : WHITE_A(225));
+      }
+      if (best_stream_cached(st)) px += tv_spec_pill(px, ty, maxX, "\xe2\x9a\xa1", f ? fBg : RGBA(34, 198, 138, 36), f ? fBd : RGBA(76, 238, 176, 125), f ? ACC_FG : WHITE_A(245));
+      else if (st->p2p) px += tv_spec_pill(px, ty, maxX, "P2P", f ? fBg : acc_a(0.32f), f ? fBd : acc_a(0.62f), f ? ACC_FG : ACC3);
+      if (szStr[0]) text_draw(szStr, x0 + LW - 24 + nx, ty + (30 - text_line_height(22)) / 2, 22, 800, f ? ACC_FG : WHITE_A(238), 0, szW, ALIGN_RIGHT);
+      ty += 38;
     }
+    if (ico) { icon_draw("play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) / 2 + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
+    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, f ? ACC_FG : (ico ? ACC3 : WHITE_A(245)), 0.2f, al, NM_LH);
     ty += nl * NM_LH + 8;
     if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
     if (S.kind[i] != R_PLAIN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see all of it, faint */

@@ -1,15 +1,15 @@
 {
-  "version": "1.2.20",
+  "version": "1.2.21",
   "items": [
+    {
+      "icon": "set_play",
+      "title": "Cinema-Grade Sources Sheet",
+      "text": "Redesigned stream cards with structured colour-coded spec pills (4K gold, 1080p blue, DV/HDR purple, Audio teal, Instant ⚡ emerald, Preferred Language) + right-aligned tabular file size and layered glass styling."
+    },
     {
       "icon": "set_look",
       "title": "True Full-Colour Emojis",
-      "text": "Bundled 117 full-colour Twemoji sprites rendered in their original colours instead of tinted accent masks — crisp ⚡, 🔥, 🎬, 💾, 👤 and country flags across streams and UI."
-    },
-    {
-      "icon": "set_net",
-      "title": "HTTP/2, ETag Cache & Addon Health Monitor",
-      "text": "Faster parallel requests via HTTP/2 and 304 ETag caching, live addon latency & status, and automatic 5-minute circuit breaker."
+      "text": "117 bundled Twemoji sprites rendered in their original colours across streams and UI."
     },
     "And much more."
   ],
