@@ -432,6 +432,7 @@ static void build(void) {
     set_s(&subS[8], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
   { static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } };
     set_s(&subS[9], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
+  set_s(&subS[10], "subsAutoSync", "Auto-sync downloaded subtitles", "Automatically line up external subtitles with the video when chosen", OO, 2, "true");
   /* a subtitle height kept as one of the old six steps carries over to the % the player and its studio use */
   if (!store_get("subsPosPct", "")[0]) { static const int OLD[6] = { 3, 8, 13, 18, 23, 28 }; int i = atoi(store_get("subsPosition", "1")); char b[8]; snprintf(b, sizeof b, "%d", OLD[i < 0 || i > 5 ? 1 : i]); store_set("subsPosPct", b); }
   /* Parents guide (dedicated category: the notice, spoilers, the meter and its colours) */
@@ -476,7 +477,7 @@ static void build(void) {
   /* grouped intuitively into 4 sections: Watch, Customize, Sync & Account, System; Log out separated at end */
   Cat c[] = {
     { "Watch", "Playback", "set_play", "Best stream, preferred audio language, auto-play & binge", NULL, playS, 7, 0 },
-    { "Watch", "Subtitles", "set_subs", "Languages, dual subtitles, HI/SDH filter, outline & delay step", NULL, subS, 10, 0 },
+    { "Watch", "Subtitles", "set_subs", "Languages, auto-sync, dual subtitles, HI/SDH filter & timing", NULL, subS, 11, 0 },
     { "Watch", "Parents guide", "pf_lock", "IMDb votes, intensity meters, examples & spoilers", NULL, pgS, 4, 0 },
     { "Watch", "Audio", "set_aud", "Audio language, lip-sync delay, DTS & interface sounds", NULL, audS, 5, 0 },
     { "Watch", "Remote & Night", "wn_remote", "Sleep timer, night dimmer, warm filter, pointer & colour keys", NULL, remS, 9, 0 },

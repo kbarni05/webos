@@ -1,15 +1,15 @@
 {
-  "version": "1.2.23",
+  "version": "1.2.24",
   "items": [
+    {
+      "icon": "set_subs",
+      "title": "1-Click Subtitle Auto-Sync",
+      "text": "Auto-sync now sits right at the top of the Subtitles tab (no tab switching), plus a synced Auto-sync on pick toggle in Style/Delay and Settings › Subtitles that automatically lines up any downloaded subtitle you choose."
+    },
     {
       "icon": "set_look",
       "title": "Snappier, HeroUI-Infused Liquid Glass",
       "text": "HeroUI’s signature colored ambient accent glow, crisp 1px borders, and glowing switches are now built straight into Liquid Glass—paired with faster EASE_SNAP focus glides, lifts, and rings across the entire UI."
-    },
-    {
-      "icon": "set_play",
-      "title": "Cinema-Grade Sources Sheet",
-      "text": "Redesigned stream cards with structured colour-coded spec pills (4K gold, 1080p blue, DV/HDR purple, Audio teal, Instant ⚡ emerald, Preferred Language) + right-aligned tabular file size and layered glass styling."
     },
     "And much more."
   ],
