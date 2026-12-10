@@ -76,6 +76,11 @@ void best_facts(const Stream *s, const TvCaps *c, double mbps, double durMin, Be
 typedef void (*BestStatusCb)(const char *text, void *ud);
 typedef void (*BestDoneCb)(const Stream *s, const BestRate *r, void *ud);
 void best_set_langs(const char *audio, const char *subs); /* the user's languages: streams in them first, ones naming only others last */
+/* Preferred stream language boost & badges (returns bitmask: 1 = matches preferred audio, 2 = Dual/Multi) */
+enum { BEST_LM_PREF = 1, BEST_LM_DUAL = 2 };
+const char *best_pref_lang_code(char *out, size_t cap);
+const char *best_pref_lang_tag(char *out, size_t cap);
+int  best_lang_match(const Stream *s, char *badge, size_t cap);
 unsigned best_choose(const char *type, const char *vid, int durMin, BestStatusCb status, BestDoneCb done, void *ud);
 void best_choose_cancel(unsigned tok);
 void best_skip(const char *url);       /* a stream that failed to play: left out of the next choices (until the app restarts) */

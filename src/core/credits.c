@@ -67,6 +67,12 @@ void credits_person_imdb(int tid, void (*cb)(const char *, void *), void *ud) {
   Ask *a = malloc(sizeof *a); if (!a) { cb("", ud); return; } a->cb = cb; a->ud = ud; char p[64]; snprintf(p, sizeof p, "/person/%d/external_ids", tid);
   if (!tmdb_request(p, on_ext, a)) { free(a); cb("", ud); }
 }
+void credits_title_imdb(int tmdbId, int isSeries, void (*cb)(const char *, void *), void *ud) {
+  if (tmdbId <= 0 || !tmdb_has_key()) { cb("", ud); return; }
+  Ask *a = malloc(sizeof *a); if (!a) { cb("", ud); return; } a->cb = cb; a->ud = ud;
+  char p[64]; snprintf(p, sizeof p, isSeries ? "/tv/%d/external_ids" : "/movie/%d/external_ids", tmdbId);
+  if (!tmdb_request(p, on_ext, a)) { free(a); cb("", ud); }
+}
 /* ---- X-Ray person bio + "Known for" combined credits ---- */
 #define PKEEP 6
 static CreditPerson people[PKEEP]; static unsigned pUse;
@@ -114,7 +120,7 @@ static void ptake(CreditPerson *p, const cJSON *j) {
       if (dt && strlen(dt) >= 4) snprintf(cd->w.year, sizeof cd->w.year, "%.4s", dt);
       snprintf(cd->w.role, sizeof cd->w.role, "%s", js_str(x, isCrew ? "job" : "character", ""));
       snprintf(cd->w.poster, sizeof cd->w.poster, "https://image.tmdb.org/t/p/w185%s", pp);
-      cd->w.rating = (float)va; cd->w.isSeries = isTv; cd->score = sc;
+      cd->w.rating = (float)va; cd->w.isSeries = isTv; cd->w.tmdbId = (int)js_num(x, "id", 0); cd->score = sc;
     }
   }
   for (int i = 0; i < nc && p->nworks < 10; i++) {

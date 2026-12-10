@@ -186,7 +186,7 @@ static const struct { const char *code, *w[9], *flag, *flag2; } LANG[] = {
   { "swe", { "swedish", "swe", NULL }, "\xf0\x9f\x87\xb8\xf0\x9f\x87\xaa", NULL },
   { "heb", { "hebrew", "heb", NULL }, "\xf0\x9f\x87\xae\xf0\x9f\x87\xb1", NULL },
   /* (no short tag that is also a word in titles: dan, fin, nor, ind, per, vie, rum, gre, bul, ces, romana) */
-  { "hun", { "hungarian", "hun", "magyar", NULL }, "\xf0\x9f\x87\xad\xf0\x9f\x87\xba", NULL },
+  { "hun", { "hungarian", "hun", "magyar", "hundub", "szinkron", "szinkronos", NULL }, "\xf0\x9f\x87\xad\xf0\x9f\x87\xba", NULL },
   { "cze", { "czech", "cze", "cz", "cesky", NULL }, "\xf0\x9f\x87\xa8\xf0\x9f\x87\xbf", NULL },
   { "slo", { "slovak", "slk", "slovensky", NULL }, "\xf0\x9f\x87\xb8\xf0\x9f\x87\xb0", NULL },
   { "rum", { "romanian", "ron", NULL }, "\xf0\x9f\x87\xb7\xf0\x9f\x87\xb4", NULL },
@@ -202,16 +202,85 @@ static const struct { const char *code, *w[9], *flag, *flag2; } LANG[] = {
   { "per", { "persian", "farsi", NULL }, "\xf0\x9f\x87\xae\xf0\x9f\x87\xb7", NULL } };
 #define NLANG (int)(sizeof LANG / sizeof LANG[0])
 typedef unsigned long long LangSet; /* one bit a language (32 of them now: past an int's bits soon) */
+static int has_upper_tag(const char *raw, const char *tag) {
+  size_t n = strlen(tag);
+  for (const char *p = raw; (p = strstr(p, tag)); p++) if (word_at(raw, p, n, 1, 1)) return 1;
+  return 0;
+}
 static LangSet langs_named(const char *raw, const char *l) { LangSet m = 0; for (int i = 0; i < NLANG; i++) { int f = 0;
     for (int k = 0; k < 9 && LANG[i].w[k] && !f; k++) if (has_word(l, LANG[i].w[k])) f = 1;
     if (!f && LANG[i].flag && strstr(raw, LANG[i].flag)) f = 1; if (!f && LANG[i].flag2 && strstr(raw, LANG[i].flag2)) f = 1;
+    if (!f && !strcmp(LANG[i].code, "hun") && has_upper_tag(raw, "HU")) f = 1;
     if (f) m |= 1ull << i; } return m; }
 static int lang_index(const char *code) { for (int i = 0; i < NLANG; i++) if (code && !strcmp(LANG[i].code, code)) return i; return -1; }
 static int lang_score(const char *raw, const char *l) { int ia = lang_index(prefAudio), is = lang_index(prefSubs), ie = lang_index("eng"); if (ia < 0) ia = ie; /* (no audio language set: English) */
   LangSet m = langs_named(raw, l); int multi = has_word(l, "multi") || has_word(l, "dual") || strstr(l, "multi audio") != NULL, sc = 0;
-  if (ia >= 0 && m) { if (m & (1ull << ia)) sc += 60; else if (ie >= 0 && (m & (1ull << ie))) sc += 0; else if (multi) sc -= 20; else sc -= 160; } /* the user's audio named: first; else English (as one with none named, the original); only others named: last */
+  if (ia >= 0 && m) { if (m & (1ull << ia)) sc += (ia != ie ? 95 : 60); else if (ie >= 0 && (m & (1ull << ie))) sc += 0; else if (multi) sc -= 20; else sc -= 160; } /* the user's audio named: first; else English (as one with none named, the original); only others named: last */
   if (is >= 0 && is != ia) { const char *sw[] = { "vost", "vostfr", "subbed", "subs", "sub", NULL }; int subWord = 0; for (int k = 0; sw[k]; k++) if (has_word(l, sw[k])) subWord = 1; if (subWord && (m & (1ull << is))) sc += 12; }
   return sc; }
+#ifndef SB_BEST_PURE
+static const char *ui_to_lang3(const char *u) {
+  if (!u || !*u) return "";
+  static const struct { const char *u, *c; } M[] = {
+    { "hu", "hun" }, { "de", "ger" }, { "fr", "fre" }, { "es", "spa" }, { "it", "ita" },
+    { "pt", "por" }, { "pl", "pol" }, { "ru", "rus" }, { "uk", "ukr" }, { "tr", "tur" },
+    { "ar", "ara" }, { "nl", "dut" }, { "hi", "hin" }, { "ja", "jpn" }, { "ko", "kor" },
+    { "zh", "chi" }, { "sv", "swe" }, { "he", "heb" }, { "cs", "cze" }, { "sk", "slo" },
+    { "ro", "rum" }, { "el", "gre" }, { "bg", "bul" }, { "sr", "srp" }, { "hr", "hrv" },
+    { "da", "dan" }, { "no", "nor" }, { "fi", "fin" }, { "id", "ind" }, { "vi", "vie" },
+    { "fa", "per" } };
+  for (size_t i = 0; i < sizeof M / sizeof M[0]; i++) if (!strncmp(u, M[i].u, 2)) return M[i].c;
+  return "";
+}
+const char *best_pref_lang_code(char *out, size_t cap) {
+  out[0] = 0;
+  const char *cfg = store_get("streamLangBoost", "auto");
+  if (!cfg || !strcmp(cfg, "off")) return out;
+  if (strcmp(cfg, "auto") != 0) {
+    if (lang_index(cfg) >= 0) snprintf(out, cap, "%s", cfg);
+    return out;
+  }
+  const char *au = store_get("defaultAudioTrack", "");
+  if (au && *au && strcmp(au, "orig") != 0 && lang_index(au) >= 0) { snprintf(out, cap, "%s", au); return out; }
+  const char *ui3 = ui_to_lang3(i18n_lang());
+  if (*ui3 && lang_index(ui3) >= 0) { snprintf(out, cap, "%s", ui3); return out; }
+  const char *su = store_get("subsLang", "");
+  if (su && *su && strcmp(su, "eng") != 0) {
+    char s0[8] = ""; size_t k = 0; while (su[k] && su[k] != ',' && k + 1 < sizeof s0) { s0[k] = su[k]; k++; } s0[k] = 0;
+    if (lang_index(s0) >= 0) { snprintf(out, cap, "%s", s0); return out; }
+  }
+  return out;
+}
+#else
+const char *best_pref_lang_code(char *out, size_t cap) { snprintf(out, cap, "%s", prefAudio); return out; }
+#endif
+const char *best_pref_lang_tag(char *out, size_t cap) {
+  char code[16]; best_pref_lang_code(code, sizeof code);
+  if (!code[0]) { out[0] = 0; return out; }
+  if (!strcmp(code, "hun")) { snprintf(out, cap, "HUN"); return out; }
+  int ix = lang_index(code);
+  static const char *const L2[] = { "EN", "FR", "ES", "DE", "IT", "PT", "RU", "UK", "PL", "TR", "AR", "NL", "HI", "JA", "KO", "ZH", "SV", "HE", "HUN", "CZ", "SK", "RO", "EL", "BG", "SR", "HR", "DA", "NO", "FI", "ID", "VI", "FA" };
+  snprintf(out, cap, "%s", ix >= 0 && ix < NLANG ? L2[ix] : "");
+  return out;
+}
+int best_lang_match(const Stream *s, char *badge, size_t cap) {
+  if (badge && cap) badge[0] = 0;
+  if (!s) return 0;
+  char code[16]; best_pref_lang_code(code, sizeof code);
+  int ip = lang_index(code);
+  char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
+  int dual = has_word(l, "dual") || strstr(l, "dual audio") != NULL || has_word(l, "multi") || strstr(l, "multi audio") != NULL;
+  LangSet m = langs_named(t, l);
+  int pref = (ip >= 0 && (m & (1ull << ip))) ? 1 : 0;
+  int res = (pref ? BEST_LM_PREF : 0) | (dual ? BEST_LM_DUAL : 0);
+  if (badge && cap) {
+    char tag[12] = ""; if (pref) best_pref_lang_tag(tag, sizeof tag);
+    if (pref && dual) snprintf(badge, cap, "%s \xc2\xb7 DUAL", tag);
+    else if (pref) snprintf(badge, cap, "%s", tag);
+    else if (dual && ip >= 0) snprintf(badge, cap, "DUAL");
+  }
+  return res;
+}
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {
   char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
   int p2p = s->p2p;
@@ -602,7 +671,7 @@ static void on_done(int total, void *ud) { (void)total; if ((unsigned)(uintptr_t
 static void on_caps(const TvCaps *c, void *ud) { (void)c; if (!F.on || (unsigned)(uintptr_t)ud != F.tok) return; sb_streams_ex(F.type, F.vid, on_part, on_done, on_ans, ud); }
 unsigned best_choose(const char *type, const char *vid, int durMin, BestStatusCb status, BestDoneCb done, void *ud) {
   static unsigned tokN; flow_end(); memset(&F, 0, sizeof F);
-  { const char *au = store_get("defaultAudioTrack", ""), *su = store_get("subsLang", ""); best_set_langs(au, su); } /* the user's audio and subtitle languages, for this choice */
+  { char au[16]; snprintf(au, sizeof au, "%s", store_get("defaultAudioTrack", "")); if (!au[0] || !strcmp(au, "orig")) best_pref_lang_code(au, sizeof au); best_set_langs(au, store_get("subsLang", "")); } /* the user's audio and subtitle languages, for this choice */
   F.tok = ++tokN; F.on = 1; F.wait = -1; F.t0 = app_now(); F.dur = durMin > 0 ? durMin : 100; F.status = status; F.cb = done; F.ud = ud;
   snprintf(F.type, sizeof F.type, "%s", type); snprintf(F.vid, sizeof F.vid, "%s", vid);
   unsigned tok = F.tok; say();

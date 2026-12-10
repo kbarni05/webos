@@ -40,8 +40,8 @@ static struct {
   int open, zone; /* 0 list, 1 chips */ Tween x, op; /* the panel's slide and fade: an even ease-out (the quick-tween curve put it all in the first two frames) */ Tween out; int closing; SGlass glass;
   Group groups[MAXG]; int ng; unsigned tok; int loading; double t; char key[160];
   char type[16], id[SB_ID], vid[SB_VID], title[256], ep[400];
-  int filter, chipIdx; int chips[MAXG + 1]; int nchips; QT chipsX;
-  const Stream *items[MAXITEMS]; int itemGroup[MAXITEMS], kind[MAXITEMS]; int n, idx; QT listY; Nudge nudge; FPill pill;
+  int filter, chipIdx; int chips[MAXG + 2]; int nchips; QT chipsX;
+  const Stream *items[MAXITEMS]; int itemGroup[MAXITEMS], kind[MAXITEMS], langMatch[MAXITEMS]; char langBadge[MAXITEMS][24]; int n, idx; QT listY; Nudge nudge; FPill pill;
   float itemH[MAXITEMS], itemY[MAXITEMS], headY[MAXITEMS]; int laid; double nwAt[MAXITEMS]; double enterAt; /* the rows rise in one after another from here (opening, a new filter) */
   const Stream *seen[MAXITEMS]; int nseen; char bestSum[192], resumeSum[192]; int bestShown;
   /* the tabs: the focus highlight and the current tab's underline glide from tab to tab (in the row's own x) */
@@ -51,31 +51,54 @@ static struct {
   /* the best pick: where the focus came to rest (its hint after 3 s), OK held on it, its details panel */
   double restAt; int restKey; int holding, swelled; double holdAt; int info; Tween infoK; QT infoY; float infoH, infoW, infoFrom[4], infoTo[4]; const Stream *infoS; SGlass pglass;
   /* measured once, not per frame: each row's header line (in layout), the chips' words and widths (chipsLaid), the total */
-  char nm[MAXITEMS][600]; int total, chipsLaid; char chLbl[MAXG + 1][120], chCnt[MAXG + 1][12]; float chW[MAXG + 1]; unsigned chLg;
+  char nm[MAXITEMS][600]; int total, prefTotal, chipsLaid; char chLbl[MAXG + 2][120], chCnt[MAXG + 2][12]; float chW[MAXG + 2]; unsigned chLg;
 } S;
 int streams_open(void) { return S.open; }
-static void count_redo(void) { int n = 0; for (int g = 0; g < S.ng; g++) if (!S.groups[g].resume) n += S.groups[g].n; S.total = n; S.chipsLaid = 0; }
+static void count_redo(void) {
+  int n = 0, pn = 0; char tag[12]; int hasPref = best_pref_lang_tag(tag, sizeof tag)[0] != 0;
+  for (int g = 0; g < S.ng; g++) if (!S.groups[g].resume) {
+    n += S.groups[g].n;
+    if (hasPref) for (int i = 0; i < S.groups[g].n; i++) if (best_lang_match(&S.groups[g].items[i], NULL, 0) & BEST_LM_PREF) pn++;
+  }
+  S.total = n; S.prefTotal = pn; S.chipsLaid = 0;
+}
 static int count(void) { return S.total; }
 static void groups_clear(void) { for (int g = 0; g < S.ng; g++) free(S.groups[g].items); memset(S.groups, 0, sizeof S.groups); S.ng = 0; count_redo(); }
 static void render_chips(void) { S.chipsLaid = 0;
   int curG = S.chipIdx < S.nchips ? S.chips[S.chipIdx] : -1; S.nchips = 0; S.chips[S.nchips++] = -1;
+  if (S.prefTotal > 0) S.chips[S.nchips++] = -2; /* Preferred language quick filter chip (e.g. HUN) */
   for (int g = 0; g < S.ng; g++) if (S.groups[g].n && !S.groups[g].resume) S.chips[S.nchips++] = g;
   int k = 0; for (int i = 0; i < S.nchips; i++) if (S.chips[i] == curG) k = i; S.chipIdx = k;
+  if (S.filter == -2 && S.prefTotal == 0) { S.filter = -1; S.chipIdx = 0; }
 }
 static int was_seen(const Stream *s) { for (int i = 0; i < S.nseen; i++) if (S.seen[i] == s) return 1; return 0; }
 static void rebuild(void) {
   const Stream *sel = S.idx < S.n ? S.items[S.idx] : NULL; int selKind = S.idx < S.n ? S.kind[S.idx] : 0; double now = app_now();
   int n = 0; double nw[MAXITEMS];
   for (int g = 0; g < S.ng && n < MAXITEMS - 1; g++) { if (!S.groups[g].n) continue; if (S.filter >= 0 && g != S.filter) continue;
-    int lim = S.filter >= 0 || S.groups[g].n < PER_ALL ? S.groups[g].n : PER_ALL;
-    for (int i = 0; i < lim && n < MAXITEMS - 1; i++) { const Stream *s = &S.groups[g].items[i]; S.items[n] = s; S.itemGroup[n] = g; S.kind[n] = S.groups[g].resume ? R_RESUME : R_PLAIN;
-      nw[n] = was_seen(s) ? 0 : now; n++; } } /* rows new to the list fade in (never pop) */
+    if (S.filter == -2 && S.groups[g].resume) continue;
+    int lim = (S.filter >= 0 || S.filter == -2 || S.groups[g].n < PER_ALL) ? S.groups[g].n : PER_ALL;
+    /* Preferred language streams promoted to the top within each addon group (stable order preserved) */
+    for (int pass = 0; pass < 2; pass++) {
+      if (S.filter == -2 && pass == 1) break;
+      for (int i = 0; i < lim && n < MAXITEMS - 1; i++) {
+        const Stream *s = &S.groups[g].items[i];
+        char bdg[24] = ""; int lm = S.groups[g].resume ? 0 : best_lang_match(s, bdg, sizeof bdg);
+        int isPref = (lm & BEST_LM_PREF) != 0;
+        if (S.groups[g].resume ? (pass == 1) : (pass == 0 ? !isPref : isPref)) continue;
+        S.items[n] = s; S.itemGroup[n] = g; S.kind[n] = S.groups[g].resume ? R_RESUME : R_PLAIN;
+        S.langMatch[n] = lm; snprintf(S.langBadge[n], sizeof S.langBadge[n], "%s", bdg);
+        nw[n] = was_seen(s) ? 0 : now; n++;
+      }
+    }
+  }
   /* best stream on: the pick for this TV right after the resume row */
-  if (best_on() && S.filter < 0 && n) { const Stream *list[MAXITEMS]; int m = 0; for (int i = 0; i < n; i++) if (S.kind[i] == R_PLAIN) list[m++] = S.items[i];
+  if (best_on() && S.filter == -1 && n) { const Stream *list[MAXITEMS]; int m = 0; for (int i = 0; i < n; i++) if (S.kind[i] == R_PLAIN) list[m++] = S.items[i];
     BestRate r; const Stream *b = m ? best_pick(list, m, best_dur(sb_meta_cached(S.type, S.id), S.type), NULL, -1, &r) : NULL;
     if (b) { int at = S.kind[0] == R_RESUME ? 1 : 0; memmove(S.items + at + 1, S.items + at, (n - at) * sizeof *S.items); memmove(S.itemGroup + at + 1, S.itemGroup + at, (n - at) * sizeof *S.itemGroup);
-      memmove(S.kind + at + 1, S.kind + at, (n - at) * sizeof *S.kind); memmove(nw + at + 1, nw + at, (n - at) * sizeof *nw);
-      S.items[at] = b; S.itemGroup[at] = -1; S.kind[at] = R_BEST; nw[at] = S.bestShown || was_seen(b) ? 0 : now; S.bestShown = 1; n++;
+      memmove(S.kind + at + 1, S.kind + at, (n - at) * sizeof *S.kind); memmove(S.langMatch + at + 1, S.langMatch + at, (n - at) * sizeof *S.langMatch);
+      memmove(S.langBadge + at + 1, S.langBadge + at, (n - at) * sizeof *S.langBadge); memmove(nw + at + 1, nw + at, (n - at) * sizeof *nw);
+      S.items[at] = b; S.itemGroup[at] = -1; S.kind[at] = R_BEST; S.langMatch[at] = best_lang_match(b, S.langBadge[at], sizeof S.langBadge[at]); nw[at] = S.bestShown || was_seen(b) ? 0 : now; S.bestShown = 1; n++;
       snprintf(S.bestSum, sizeof S.bestSum, "%s", r.sum); } }
   for (int i = 0; i < n; i++) { if (nw[i] == 0) { /* kept rows keep their fade */ int k = -1; for (int j = 0; j < S.n; j++) if (S.items[j] == S.items[i] && S.kind[j] == S.kind[i]) { k = j; break; } S.nwAt[i] = k >= 0 ? S.nwAt[k] : 0; } else S.nwAt[i] = nw[i]; }
   S.n = n; S.nseen = 0; for (int i = 0; i < n && S.nseen < MAXITEMS; i++) S.seen[S.nseen++] = S.items[i];
@@ -221,7 +244,8 @@ static void layout(void) {
   for (int i = 0; i < S.n; i++) { int g = S.itemGroup[i];
     S.headY[i] = -1; if (S.filter < 0 && S.kind[i] == R_PLAIN && g != lastG) { S.headY[i] = y; y += head_h(); } if (S.kind[i] == R_PLAIN) lastG = g;
     char *nm = S.nm[i]; row_name(i, nm, sizeof S.nm[i]); const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
-    int nl = text_wrap_count(nm, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, 0.2f), dl = ds[0] ? text_wrap_count(ds, LW - 48, DS_MAX, DS_PX, 400, 0) : 0;
+    float bwR = S.langBadge[i][0] ? text_width(S.langBadge[i], 19, 800, 0.5f) + 38 : 0;
+    int nl = text_wrap_count(nm, LW - 48 - (ico ? ICO + 10 : 0) - bwR, 2, NM_PX, 600, 0.2f), dl = ds[0] ? text_wrap_count(ds, LW - 48, DS_MAX, DS_PX, 400, 0) : 0;
     S.itemY[i] = y; S.itemH[i] = 18 + nl * NM_LH + 8 + dl * DS_LH + 20; y += S.itemH[i] + 8; }
 }
 static void tick(float dt) {
@@ -252,9 +276,14 @@ static void spinner(float cx, float cy) {
   gfx_ring(cx - 10, cy - 10, 20, 20, 10, 3, acc_a(0.25f)); float ph = (float)fmod(app_now() / 0.8, 1) * 6.2832f;
   for (int i = 0; i < 7; i++) { float an = ph - 2.36f + i * 0.26f; gfx_circle(cx + cosf(an) * 8.5f, cy + sinf(an) * 8.5f, 1.5f, ACC2); }
 }
-static void chip_text(int i, char *lbl, size_t lc, char *cnt, size_t cc) { int g = S.chips[i]; if (g < 0) { snprintf(lbl, lc, "%s", T("All")); snprintf(cnt, cc, "%d", count()); } else { snprintf(lbl, lc, "%s", S.groups[g].name); snprintf(cnt, cc, "%d", S.groups[g].n); } }
+static void chip_text(int i, char *lbl, size_t lc, char *cnt, size_t cc) {
+  int g = S.chips[i];
+  if (g == -1) { snprintf(lbl, lc, "%s", T("All")); snprintf(cnt, cc, "%d", count()); }
+  else if (g == -2) { char tag[12]; best_pref_lang_tag(tag, sizeof tag); snprintf(lbl, lc, "%s", tag[0] ? tag : "HUN"); snprintf(cnt, cc, "%d", S.prefTotal); }
+  else { snprintf(lbl, lc, "%s", S.groups[g].name); snprintf(cnt, cc, "%d", S.groups[g].n); }
+}
 static void draw_chip_row(float x0, float y, int rtl) {
-  float x = 0; float xs[MAXG + 1], *ws = S.chW;
+  float x = 0; float xs[MAXG + 2], *ws = S.chW;
   if (!S.chipsLaid || S.chLg != i18n_gen()) { S.chipsLaid = 1; S.chLg = i18n_gen();
     for (int i = 0; i < S.nchips; i++) { chip_text(i, S.chLbl[i], sizeof S.chLbl[i], S.chCnt[i], sizeof S.chCnt[i]); ws[i] = 44 + text_width(S.chLbl[i], 24, 600, 0) + 10 + text_width(S.chCnt[i], 24, 600, 0); } }
   for (int i = 0; i < S.nchips; i++) { xs[i] = x; x += ws[i] + 6; }
@@ -357,7 +386,9 @@ static void draw(void) {
   int vis0 = -1; for (int i = 0; i < S.n; i++) if (S.itemY[i] + S.itemH[i] >= top) { vis0 = i; break; } /* the stagger counts from the first row in view */
   for (int i = 0; i < S.n; i++) { float iy = S.itemY[i], ih = S.itemH[i]; if (iy > bot) break; if (iy + ih < top) continue; /* every row's plate first, under the highlight too: no hole where it glides to */
     float rdy, fa = row_in(i, i - vis0, now, &rdy);
-    gfx_rrect(x0, iy + rdy, LW, ih, 18, WHITE_A((int)(14 * fa + .5f))); }
+    int isPref = (S.langMatch[i] & BEST_LM_PREF) && S.kind[i] == R_PLAIN;
+    gfx_rrect(x0, iy + rdy, LW, ih, 18, isPref ? RGBA(26, 172, 122, (int)(32 * fa + .5f)) : WHITE_A((int)(14 * fa + .5f)));
+    if (isPref) { gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, RGBA(44, 214, 154, (int)(92 * fa + .5f))); gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, RGBA(52, 224, 162, (int)(225 * fa + .5f))); } }
   if (S.zone == 0 && S.n) { float pdy, pa = row_in(S.idx, S.idx - vis0, now, &pdy); /* the highlight comes in with its row */
     gfx_opacity_push(pa * (1 - S.infoK.v)); gfx_offset_push(x0 + nudge_x(&S.nudge), nudge_y(&S.nudge) + pdy); fpill_draw(&S.pill, 18, 0.97f); gfx_offset_pop(); gfx_opacity_pop(); } /* the rows' own radius */
   for (int i = 0; i < S.n; i++) { float iy = S.itemY[i], ih = S.itemH[i]; if (iy > bot) break; if (iy + ih < top && (S.headY[i] < 0 || S.headY[i] + head_h() < top)) continue;
@@ -367,9 +398,21 @@ static void draw(void) {
     int f = S.zone == 0 && i == S.idx; float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
     hit_add(x0, iy, LW, ih, item_focus, item_act, i, 0);
     const char *nm = S.nm[i]; const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
+    float bwR = S.langBadge[i][0] ? text_width(S.langBadge[i], 19, 800, 0.5f) + 38 : 0;
     float tx = rtl ? lx - 24 + nx : x0 + 24 + nx, ty = iy + 18 + ny; uint32_t nc = f ? ACC_FG : ACC3;
     if (ico) { icon_draw("play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) / 2 + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
-    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, nc, 0.2f, al, NM_LH); ty += nl * NM_LH + 8;
+    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0) - bwR, 2, NM_PX, 600, nc, 0.2f, al, NM_LH);
+    if (S.langBadge[i][0]) {
+      int pref = (S.langMatch[i] & BEST_LM_PREF) != 0;
+      float pbW = text_width(S.langBadge[i], 19, 800, 0.5f) + 26, pbH = 30;
+      float pbX = rtl ? x0 + 24 + nx : x0 + LW - 24 - pbW + nx, pbY = ty + (NM_LH - pbH) / 2;
+      uint32_t bg = f ? col_alpha(ACC_FG, 0.16f) : pref ? RGBA(34, 198, 138, 62) : WHITE_A(22);
+      uint32_t bd = f ? col_alpha(ACC_FG, 0.42f) : pref ? RGBA(68, 232, 168, 175) : WHITE_A(50);
+      uint32_t fg = f ? ACC_FG : pref ? RGB(0x6c, 0xf5, 0xc2) : WHITE_A(225);
+      gfx_rrect(pbX, pbY, pbW, pbH, pbH / 2, bg); gfx_ring(pbX, pbY, pbW, pbH, pbH / 2, 1.2f, bd);
+      text_draw(S.langBadge[i], pbX + pbW / 2, pbY + (pbH - text_line_height(19)) / 2, 19, 800, fg, 0.5f, 0, ALIGN_CENTER);
+    }
+    ty += nl * NM_LH + 8;
     if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
     if (S.kind[i] != R_PLAIN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see all of it, faint */
       if (S.holding || S.info) ha = 0;

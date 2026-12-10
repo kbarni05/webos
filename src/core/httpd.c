@@ -33,6 +33,8 @@ static struct { int seq; char text[2100]; } typed; static struct { int seq; char
 static struct { int seq; char url[2100]; } plink; /* a playback link sent from the page: the TV plays it at once */
 static unsigned hits;
 static int (*keyFn)(const char *key), (*traktFn)(const char *key), (*tsFn)(const char *key);
+static char syncCurUrl[320], syncCurCode[160], syncNewUrl[320], syncNewCode[160];
+static int syncPending;
 static char *bkSnap, *bkRestore; /* (#12: thread-safe backup snapshot and queued restore JSON) */
 
 /* the pages speak the app's language: its translations of these, taken when a screen asks for the server
@@ -198,6 +200,27 @@ static void backup_page(Buf *b) { /* (#12: Export / Import TV settings JSON from
     "x.onload=function(){s.textContent=x.status===204?\"Restored! Settings updated on TV.\":\"Invalid backup file.\";};"
     "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send(r.result);};r.readAsText(fi.files[0]);};</script></body></html>");
 }
+static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / GitHub Gist / Cloudflare) */
+  head(b, "Cloud Settings Sync");
+  b_s(b, "<h1>Cloud Settings Sync</h1><p>Sync settings two-way between your LG TV and Android Phone, or restore after reinstall.</p>");
+  b_s(b, "<p><button id=\"gh\" type=\"button\">Use GitHub Secret Gist (no deploy)</button></p>");
+  b_s(b, "<p><input id=\"u\" type=\"url\" placeholder=\"Google Drive Apps Script URL, Cloudflare URL, or github\" value=\"");
+  for (const char *p = syncCurUrl; *p; p++) { if (*p == '"') b_s(b, "&quot;"); else if (*p == '<') b_s(b, "&lt;"); else { char ch[2] = { *p, 0 }; b_s(b, ch); } }
+  b_s(b, "\"></p>");
+  b_s(b, "<p><input id=\"c\" type=\"text\" placeholder=\"Sync code (or GitHub gist token)\" value=\"");
+  for (const char *p = syncCurCode; *p; p++) { if (*p == '"') b_s(b, "&quot;"); else if (*p == '<') b_s(b, "&lt;"); else { char ch[2] = { *p, 0 }; b_s(b, ch); } }
+  b_s(b, "\"></p>");
+  b_s(b, "<p><button id=\"gen\" type=\"button\">Generate Sync Code</button></p>");
+  b_s(b, "<p><button id=\"sv\" type=\"button\">Save &amp; Sync on TV</button></p><small id=\"s\"></small>");
+  b_s(b, "<script>var p=location.pathname,u=document.getElementById(\"u\"),c=document.getElementById(\"c\"),s=document.getElementById(\"s\");"
+    "document.getElementById(\"gh\").onclick=function(){u.value=\"https://api.github.com/gists\";c.placeholder=\"Paste GitHub token (gist scope)\";s.textContent=\"GitHub Secret Gist selected. Paste your gist token below.\";};"
+    "document.getElementById(\"gen\").onclick=function(){var a=\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\",o=\"\";for(var i=0;i<12;i++){if(i===4||i===8)o+=\"-\";o+=a[Math.floor(Math.random()*a.length)];}c.value=o;if(navigator.clipboard)navigator.clipboard.writeText(o).catch(function(){});s.textContent=\"Generated code (use the same code on your phone): \"+o;};"
+    "document.getElementById(\"sv\").onclick=function(){var uv=u.value.trim(),cv=c.value.trim();"
+    "if(!uv||cv.length<6){s.textContent=\"Enter a valid URL (or github) and a code of at least 6 characters.\";return;}"
+    "var x=new XMLHttpRequest();x.open(\"GET\",p+\"/set?url=\"+encodeURIComponent(uv)+\"&code=\"+encodeURIComponent(cv));"
+    "x.onload=function(){s.textContent=x.status===204?\"Saved! Your TV is syncing now.\":\"Invalid URL or code.\";};"
+    "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send();};</script></body></html>");
+}
 static void handle(int fd) {
   char req[MAX_REQ + 1]; size_t got = 0;
   while (got < MAX_REQ) { ssize_t r = recv(fd, req + got, MAX_REQ - got, 0); if (r <= 0) break; got += (size_t)r; req[got] = 0; if (strstr(req, "\r\n\r\n") || strstr(req, "\n\n")) break; }
@@ -210,9 +233,15 @@ static void handle(int fd) {
   const char *rest = NULL;
   if (!strncmp(target, "/t/", 3) && strlen(target) >= 19 && !strncmp(target + 3, tok, 16)) {
     rest = target + 19;
-    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set") && strcmp(rest, "/backup") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import")) rest = NULL; }
+    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set") && strcmp(rest, "/backup") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync") && strcmp(rest, "/sync/set")) rest = NULL; }
   if (!rest) { if (!strncmp(target, "/t/", 3) || !strcmp(target, "/")) { Buf b = { 0 }; pthread_mutex_lock(&mu); stale_page(&b); pthread_mutex_unlock(&mu); reply(fd, 404, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p); } else reply(fd, 404, NULL, NULL, 0); return; }
-  if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
+  if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
+  if (!strcmp(rest, "/sync/set")) {
+    char u[320], c[160]; qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c);
+    int ok = strlen(c) >= 6 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8) || !strcasecmp(u, "github") || !strcasecmp(u, "gist"));
+    if (ok) { pthread_mutex_lock(&mu); snprintf(syncNewUrl, sizeof syncNewUrl, "%s", u); snprintf(syncNewCode, sizeof syncNewCode, "%s", c); syncPending = 1; pthread_mutex_unlock(&mu); }
+    reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
+  }
   if (!strcmp(rest, "/backup/export")) {
     pthread_mutex_lock(&mu); char *cp = bkSnap ? strdup(bkSnap) : strdup("{}"); pthread_mutex_unlock(&mu);
     reply(fd, 200, "Content-Type: application/json; charset=utf-8\r\nContent-Disposition: attachment; filename=\"stremio-origin-backup.json\"\r\n", cp, cp ? strlen(cp) : 0);
@@ -249,7 +278,7 @@ static void handle(int fd) {
     pthread_mutex_lock(&mu); typed.seq++; snprintf(typed.text, sizeof typed.text, "%s", t); pthread_mutex_unlock(&mu);
     reply(fd, 204, NULL, NULL, 0); return; }
   Buf b = { 0 };
-  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else if (!strcmp(rest, "/backup")) backup_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
+  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else if (!strcmp(rest, "/backup")) backup_page(&b); else if (!strcmp(rest, "/sync")) sync_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
   reply(fd, 200, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p);
 }
 static void *conn_main(void *arg) {
@@ -347,3 +376,9 @@ void httpd_set_trakt_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&m
 void httpd_set_ts_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); tsFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_backup_snapshot(const char *json) { pthread_mutex_lock(&mu); free(bkSnap); bkSnap = json ? strdup(json) : NULL; pthread_mutex_unlock(&mu); }
 int httpd_take_restore(char **outJson) { pthread_mutex_lock(&mu); char *r = bkRestore; bkRestore = NULL; pthread_mutex_unlock(&mu); if (!r) return 0; if (outJson) *outJson = r; else free(r); return 1; }
+void httpd_set_sync_cur(const char *url, const char *code) { pthread_mutex_lock(&mu); snprintf(syncCurUrl, sizeof syncCurUrl, "%s", url ? url : ""); snprintf(syncCurCode, sizeof syncCurCode, "%s", code ? code : ""); pthread_mutex_unlock(&mu); }
+int httpd_take_sync_cfg(char *url, size_t uc, char *code, size_t cc) {
+  pthread_mutex_lock(&mu); int ok = syncPending;
+  if (ok) { syncPending = 0; if (url && uc) snprintf(url, uc, "%s", syncNewUrl); if (code && cc) snprintf(code, cc, "%s", syncNewCode); }
+  pthread_mutex_unlock(&mu); return ok;
+}

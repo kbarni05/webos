@@ -131,7 +131,7 @@ static struct {
   struct { ParGuide g; int age, certAge, guideIn, certIn, asked; unsigned sess; double at, askAt; char cert[24], desc[120]; } pg; /* the viewer notice: an age and what for, as the picture comes, gone in 5 s */
   Mo posA; double posAt; int styK; /* the subtitle style card (mode 5): its showing, when the value last changed, which one (0 position, 1 size, 2 colour, 3 background, 4 brightness) */
   Mo dlyA, dlyR; int dlyF; double dlyAt; /* the delay card (mode 4): its showing, its focus ring's place, the focused button, when the value last changed */
-  Mo xrayA, xrayX, xrayTabX; int xrayIdx, xrayN, xrayTab, xrayZone, xrayPersonOn, xrayPersonTid, xrayWorkIdx, xrayWorkN; char xrayPName[96], xrayPRole[96], xrayPImg[300]; /* X-Ray 2.0 hub (mode 8): tabs, actor drill-down, chapters, stream */
+  Mo xrayA, xrayX, xrayTabX; int xrayIdx, xrayN, xrayTab, xrayZone, xrayPersonOn, xrayPersonTid, xrayWorkIdx, xrayWorkN, xrayConfirm, xrayConfirmBtn; char xrayPName[96], xrayPRole[96], xrayPImg[300]; /* X-Ray 2.5 hub (mode 8): tabs, actor drill-down, title jump, chapters, stream */
   double hideAt; int osd;
   /* the info chips: kept per place, each with its own entrance */
   struct { char t[100], old[100]; const char *icon; int bold, sep; double at, xAt; float delay, oldW; } chip[8]; int nchip; /* old, xAt, oldW: the words before a change, crossfading */
@@ -189,6 +189,7 @@ static MkvSession *mkv;            /* the subtitle reader of the stream playing 
 static unsigned p2pTok;
 static void close_player(int goNext, int goSim);
 static int closeColl; static Item closeCollIt; /* closing for the next film of a collection: its page */
+static int closeJump; static Item closeJumpIt; /* X-Ray 2.5: closing to open an actor's movie/series detail page */
 static void show_osd(int keepFocus);
 static void paint_prompt(void);
 static void hide_osd(void);
@@ -2189,14 +2190,50 @@ static void pos_key(int k) {
   if (k == K_UP) pos_change(1); else if (k == K_DOWN) pos_change(-1); else if (k == K_OK) pos_close(); else if (k == K_LEFT || k == K_RIGHT) nudge_start(&P.nudge, k); }
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
 static struct { float x, y, w, h, ox[16], ow[16], dx, dw; int ov[16], n; } STZ; /* (#95: style card hit rects for pointer) */
-static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[3], tabW[3], tabY, tabH, cardX[16], cardY, cardW, cardH; int n, ntab; } XRZ; /* X-Ray 2.0 hit rects for pointer */
+static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[3], tabW[3], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH; int n, ntab; } XRZ; /* X-Ray 2.5 hit rects for pointer */
 static char xrCNames[12][96], xrCRoles[12][96], xrCImgs[12][300]; static int xrCKinds[12], xrCTids[12];
 static double xrSTimes[32]; static char xrSNames[32][96]; static int xrSKinds[32], xrSN, xrSCur;
-static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
-static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
+static unsigned xrJumpTok;
+typedef struct { unsigned tok; char type[16], name[128], year[8], poster[240]; int tmdbId; } XrJumpReq;
+static void on_xray_jump_imdb(const char *imdbId, void *ud) {
+  XrJumpReq *r = ud; if (!r) return;
+  int match = (r->tok == xrJumpTok && P.open && !P.closing);
+  if (match) {
+    char idBuf[48];
+    if (imdbId && imdbId[0]) snprintf(idBuf, sizeof idBuf, "%s", imdbId);
+    else if (r->tmdbId > 0) snprintf(idBuf, sizeof idBuf, "tmdb:%d", r->tmdbId);
+    else { toast(T("Title details unavailable"), 2200, NULL); free(r); return; }
+    memset(&closeJumpIt, 0, sizeof closeJumpIt);
+    snprintf(closeJumpIt.type, sizeof closeJumpIt.type, "%s", r->type);
+    snprintf(closeJumpIt.id, sizeof closeJumpIt.id, "%s", idBuf);
+    snprintf(closeJumpIt.name, sizeof closeJumpIt.name, "%s", r->name);
+    snprintf(closeJumpIt.poster, sizeof closeJumpIt.poster, "%s", r->poster);
+    closeJump = 1; P.mode = 0; P.xrayPersonOn = 0; P.xrayConfirm = 0; mo_set(&P.xrayA, 0);
+    close_player(0, 0);
+  }
+  free(r);
+}
+static void xray_open_work(void) {
+  const CreditPerson *cp = NULL;
+  if (credits_person_info(P.xrayPersonTid, &cp) != 1 || !cp || P.xrayWorkIdx < 0 || P.xrayWorkIdx >= cp->nworks) return;
+  const PersonWork *wk = &cp->works[P.xrayWorkIdx];
+  if (wk->tmdbId <= 0) { toast(T("Title details unavailable"), 2000, NULL); return; }
+  XrJumpReq *r = calloc(1, sizeof *r); if (!r) return;
+  r->tok = ++xrJumpTok;
+  snprintf(r->type, sizeof r->type, "%s", wk->isSeries ? "series" : "movie");
+  snprintf(r->name, sizeof r->name, "%s", wk->title);
+  snprintf(r->year, sizeof r->year, "%s", wk->year);
+  snprintf(r->poster, sizeof r->poster, "%s", wk->poster);
+  r->tmdbId = wk->tmdbId;
+  P.xrayConfirm = 0;
+  toast(T1("Opening {title}\xe2\x80\xa6", "title", wk->title), 1800, NULL);
+  credits_title_imdb(wk->tmdbId, wk->isSeries, on_xray_jump_imdb, r);
+}
+static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
+static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; P.xrayConfirm = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
 static void xray_open_actor(int idx) {
   if (idx < 0 || idx >= P.xrayN || idx >= 12) return;
-  P.xrayPersonOn = 1; P.xrayPersonTid = xrCTids[idx]; P.xrayWorkIdx = 0; P.xrayZone = 0; mo_set(&P.xrayX, 0);
+  P.xrayPersonOn = 1; P.xrayPersonTid = xrCTids[idx]; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.xrayZone = 0; mo_set(&P.xrayX, 0);
   snprintf(P.xrayPName, sizeof P.xrayPName, "%s", xrCNames[idx]);
   snprintf(P.xrayPRole, sizeof P.xrayPRole, "%s", xrCRoles[idx]);
   snprintf(P.xrayPImg, sizeof P.xrayPImg, "%s", xrCImgs[idx]);
@@ -2212,10 +2249,16 @@ static void xray_jump_scene(int idx) {
 }
 static void xray_key(int k) {
   if (P.xrayPersonOn) {
+    if (P.xrayConfirm) {
+      if (k == K_BACK) { P.xrayConfirm = 0; return; }
+      if (k == K_LEFT || k == K_RIGHT) { P.xrayConfirmBtn = 1 - P.xrayConfirmBtn; return; }
+      if (k == K_OK) { if (P.xrayConfirmBtn == 0) xray_open_work(); else P.xrayConfirm = 0; return; }
+      return;
+    }
     if (k == K_BACK || k == K_UP) { P.xrayPersonOn = 0; mo_set(&P.xrayX, 0); return; }
     if (k == K_LEFT) { if (P.xrayWorkIdx > 0) P.xrayWorkIdx--; else nudge_start(&P.nudge, k); return; }
     if (k == K_RIGHT) { if (P.xrayWorkIdx + 1 < P.xrayWorkN) P.xrayWorkIdx++; else nudge_start(&P.nudge, k); return; }
-    if (k == K_OK) { P.xrayPersonOn = 0; mo_set(&P.xrayX, 0); return; }
+    if (k == K_OK) { if (P.xrayWorkN > 0) { P.xrayConfirm = 1; P.xrayConfirmBtn = 0; } else { P.xrayPersonOn = 0; mo_set(&P.xrayX, 0); } return; }
     return;
   }
   if (k == K_BACK) { xray_close(); return; }
@@ -2809,6 +2852,7 @@ static void close_step(void) {
     if (closeNext && closeVid[0]) { DetailParams p; memset(&p, 0, sizeof p); p.it = lib_item(); snprintf(p.it.videoId, sizeof p.it.videoId, "%s", closeVid); p.openStreams = 1; closeVid[0] = 0; app_go(SCR_DETAIL, &p, 0); }
     else if (closeSim) { DetailParams p; memset(&p, 0, sizeof p); p.it = lib_item(); app_go(SCR_SIM, &p, 0); }
     else if (closeColl) { closeColl = 0; DetailParams p; memset(&p, 0, sizeof p); p.it = closeCollIt; p.openStreams = 1; app_go(SCR_DETAIL, &p, 0); }
+    else if (closeJump) { closeJump = 0; DetailParams p; memset(&p, 0, sizeof p); p.it = closeJumpIt; p.openStreams = 0; app_go(SCR_DETAIL, &p, 0); }
     else accent_scope(SCR == SCR_DETAIL ? P.id : NULL, P.poster, P.logo); }
   if (P.exitFade && P.in.v <= 0.001f && !P.in.on) { finish_close(); }
 }
@@ -4312,9 +4356,15 @@ void player_ptr(int type, float x, float y) {
   if (type == 2) { if (P.barDown && onBar) { ptr_hv(1, x); double d = dur(); if (d > 0) { P.seekT = P.hvP * d; P.seekScrub = 1; commit_seek(); } } P.barDown = 0; return; } /* the bar seeks on release, where the pointer is then */
   int down = type == 1;
   if (P.mode == 7) { pstudio_ptr(x, y, down); return; } /* (the Player studio: its stops and choices) */
-  if (P.mode == 8) { /* X-Ray 2.0 hub: tabs, actor drill-down, chapters, close or click outside */
+  if (P.mode == 8) { /* X-Ray 2.5 hub: tabs, actor drill-down, title jump confirm, chapters, close or click outside */
     if (XRZ.h > 0) {
       if (down && hypotf(x - XRZ.cx, y - XRZ.cy) <= XRZ.cr + 8) { xray_close(); return; }
+      if (P.xrayPersonOn && P.xrayConfirm) {
+        if (XRZ.okH > 0 && in_box(x, y, XRZ.okX, XRZ.okY, XRZ.okW, XRZ.okH)) { P.xrayConfirmBtn = 0; if (down) xray_open_work(); return; }
+        if (XRZ.cnH > 0 && in_box(x, y, XRZ.cnX, XRZ.cnY, XRZ.cnW, XRZ.cnH)) { P.xrayConfirmBtn = 1; if (down) P.xrayConfirm = 0; return; }
+        if (down) P.xrayConfirm = 0;
+        return;
+      }
       if (P.xrayPersonOn && down && XRZ.bh > 0 && in_box(x, y, XRZ.bx, XRZ.by, XRZ.bw, XRZ.bh)) { P.xrayPersonOn = 0; mo_set(&P.xrayX, 0); return; }
       if (in_box(x, y, XRZ.x, XRZ.y, XRZ.w, XRZ.h)) {
         if (!P.xrayPersonOn && XRZ.ntab && y >= XRZ.tabY && y <= XRZ.tabY + XRZ.tabH) {
@@ -4327,7 +4377,7 @@ void player_ptr(int type, float x, float y) {
         if (y >= XRZ.cardY && y <= XRZ.cardY + XRZ.cardH) {
           for (int i = 0; i < XRZ.n; i++) if (x >= XRZ.cardX[i] && x <= XRZ.cardX[i] + XRZ.cardW) {
             P.xrayZone = 0;
-            if (P.xrayPersonOn) P.xrayWorkIdx = i;
+            if (P.xrayPersonOn) { P.xrayWorkIdx = i; if (down) { P.xrayConfirm = 1; P.xrayConfirmBtn = 0; } }
             else {
               P.xrayIdx = i;
               if (down) { if (P.xrayTab == 0) xray_open_actor(i); else if (P.xrayTab == 1) xray_jump_scene(i); }
@@ -4599,6 +4649,9 @@ static void xray_draw(void) {
     float kfY = divY + 150;
     static UMemo kfU; const char *kfh = um_upper(&kfU, T("Known for"));
     text_draw(kfh, x + pad, kfY, 19, 800, ACC2, 1.8f, 300, ALIGN_LEFT);
+    if (cp && cp->nworks > 0 && !P.xrayConfirm) {
+      text_draw(T("OK to open title"), x + W - pad, kfY, 18, 600, WHITE_A(135), 0, 360, ALIGN_RIGHT);
+    }
     float rowY = kfY + 34, cardW = 160, cardH = 264, gap = 16, vw = W - 2 * pad;
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
     int nw = cp ? cp->nworks : 0; P.xrayWorkN = nw;
@@ -4640,6 +4693,29 @@ static void xray_draw(void) {
       if (P.xrayX.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 210), RGBA(14, 12, 22, 0));
       if (totW - P.xrayX.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
       gfx_clip_pop();
+    }
+    XRZ.okH = 0; XRZ.cnH = 0;
+    if (P.xrayConfirm && cp && P.xrayWorkIdx >= 0 && P.xrayWorkIdx < cp->nworks) {
+      const PersonWork *wk = &cp->works[P.xrayWorkIdx];
+      float bw3 = 760, bh3 = 148, bx3 = x + (W - bw3) / 2, by3 = y + H - bh3 - 26;
+      gfx_shadow(bx3, by3 + 12, bw3, bh3, 24, 34, BLACK_A(170));
+      gfx_rrect(bx3, by3, bw3, bh3, 24, RGBA(18, 16, 28, 244));
+      gfx_rrect_v(bx3, by3, bw3, bh3, 24, WHITE_A(18), WHITE_A(0));
+      gfx_ring(bx3, by3, bw3, bh3, 24, 1.5f, col_alpha(ACC2, 0.72f));
+      char q[220]; snprintf(q, sizeof q, "%s", T1("Stop playback and open {title}?", "title", wk->title));
+      text_draw(q, bx3 + bw3 / 2, by3 + 24, 24, 700, WHITE_A(250), 0, bw3 - 48, ALIGN_CENTER);
+      const char *okL = T("Open details"), *cnL = T("Cancel");
+      float okW = text_width(okL, 22, 800, 0) + 56, cnW = text_width(cnL, 22, 700, 0) + 52, btnH = 48, btnY = by3 + bh3 - btnH - 22;
+      float totB = okW + 16 + cnW, bx0 = bx3 + (bw3 - totB) / 2;
+      int f0 = P.xrayConfirmBtn == 0, f1 = P.xrayConfirmBtn == 1;
+      XRZ.okX = bx0; XRZ.okY = btnY; XRZ.okW = okW; XRZ.okH = btnH;
+      XRZ.cnX = bx0 + okW + 16; XRZ.cnY = btnY; XRZ.cnW = cnW; XRZ.cnH = btnH;
+      gfx_rrect(XRZ.okX, btnY, okW, btnH, btnH / 2, f0 ? ACC : WHITE_A(18));
+      gfx_ring(XRZ.okX, btnY, okW, btnH, btnH / 2, 1.4f, f0 ? WHITE_A(90) : WHITE_A(34));
+      text_draw(okL, XRZ.okX + okW / 2, btnY + (btnH - text_line_height(22)) / 2, 22, 800, f0 ? ACC_FG : WHITE_A(230), 0, 0, ALIGN_CENTER);
+      gfx_rrect(XRZ.cnX, btnY, cnW, btnH, btnH / 2, f1 ? ACC : WHITE_A(18));
+      gfx_ring(XRZ.cnX, btnY, cnW, btnH, btnH / 2, 1.4f, f1 ? WHITE_A(90) : WHITE_A(34));
+      text_draw(cnL, XRZ.cnX + cnW / 2, btnY + (btnH - text_line_height(22)) / 2, 22, 700, f1 ? ACC_FG : WHITE_A(225), 0, 0, ALIGN_CENTER);
     }
     gfx_offset_pop(); gfx_opacity_pop();
     return;

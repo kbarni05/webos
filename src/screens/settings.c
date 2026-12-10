@@ -24,6 +24,7 @@
 #include "core/p2p.h"
 #include "core/json.h"
 #include "core/best.h"
+#include "core/setsync.h"
 #include "ui/glass.h"
 #include "ui/gfx.h"
 #include "ui/text.h"
@@ -104,7 +105,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 12
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[32], playS[28], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[11];
+static Setting lookAcc, lookB[4], playBase[34], playS[30], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[18];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -210,7 +211,7 @@ static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return;
 static void on_trakt_card(int on, void *ud) { (void)ud; if (on == traktOn) return; relang(); if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
 /* About: the update rows (as the update stands now) and Share logs */
 static void discord_card(void);
-static unsigned aboutSeen;
+static unsigned aboutSeen, syncSeen;
 /* Settings > Profiles: the profiles and Add as cards, 4 to a row (the face, the name, a lock or "in use" mark), then
    Ask at start as a row */
 #define PC_COLS 4
@@ -226,13 +227,23 @@ static int prof_opts(void) { int n = 0;
   if (profiles_on()) set_s(&profS[n++], "__profAsk", "Ask at start", "", OO, 2, "true");
   return n; }
 static int about_opts(void) {
-  int n = 0; const char *av = update_avail(); int st = update_state(); aboutSeen = update_serial();
+  int n = 0; const char *av = update_avail(); int st = update_state(); aboutSeen = update_serial(); syncSeen = setsync_serial();
   /* the rows say what they do and no more: only the support row has words under it (an install says how it goes, while it goes) */
   if (welcome_support_url()[0]) set_act(&supS[n++], "__support", "Support the project / Request a feature", "Your support keeps it going, and feature requests are welcome there. A star helps others find it"); /* first (owner, 2026-11-25): its codes in view, the panel's room; the rows after it by scrolling */
   if (av) { Setting *s = &supS[n++]; set_act(s, "__upd", st == UPD_INSTALLING ? T1("Installing version {v}…", "v", av) : T1("Install version {v}", "v", av), update_msg()); s->raw = 1; }
   { Setting *s = &supS[n++]; set_act(s, "__check", T("Check for updates"), ""); s->raw = 1; } /* (its answer comes as a toast) */
   set_act(&supS[n++], "__logs", "Report a bug / Share logs", "");
   set_act(&supS[n++], "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); /* (#12) */
+  { /* Cloud Settings Sync (Google Drive / GitHub Gist / Cloudflare) */
+    char ss[180]; setsync_status(ss, sizeof ss);
+    Setting *cs = &supS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1;
+    if (setsync_configured()) {
+      set_act(&supS[n++], "__syncNow", "Sync settings now", "Two-way merge with your other devices");
+      set_act(&supS[n++], "__syncPull", "Restore settings from cloud", "Download your saved settings (useful after reinstall)");
+      set_act(&supS[n++], "__syncPush", "Upload settings to cloud", "Overwrite cloud backup with this TV\xe2\x80\x99s settings");
+      set_s(&supS[n++], "syncAuto", "Auto cloud sync", "Sync settings automatically in the background", OO, 2, "true");
+    }
+  }
   { /* (v1.2.3: Watch stats summary computed locally from Library) */
     int mov = 0, ser = 0; double hrs = 0;
     cJSON *lib = store_node("lib"); const cJSON *it;
@@ -266,7 +277,7 @@ static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
   playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource) */
+  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; playS[n++] = playBase[32]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource, streamLangBoost) */
   playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
@@ -332,6 +343,8 @@ static void build(void) {
     set_s(&playBase[30], "oledDim", "Night dimmer", "Dim the picture and subtitles for late-night OLED viewing", DMO, 4, "0"); }
   { static const Opt MSO[] = { { "auto", "Auto" }, { "addon", "Installed addon (AIOMetadata)" }, { "tmdb", "Local TMDB (no addon needed)" } }; /* (v1.2.5: poster & metadata source priority) */
     set_s(&playBase[31], "metaSource", "Metadata & poster priority", "Choose whether posters and metadata come from your installed addon or built-in TMDB", MSO, 3, "auto"); }
+  { static const Opt SLBO[] = { { "auto", "Auto" }, { "hun", "Hungarian" }, { "eng", "English" }, { "ger", "German" }, { "fre", "French" }, { "spa", "Spanish" }, { "ita", "Italian" }, { "pol", "Polish" }, { "cze", "Czech" }, { "slo", "Slovak" }, { "rum", "Romanian" }, { "off", "Off" } };
+    set_s(&playBase[32], "streamLangBoost", "Preferred stream language", "Highlight and sort streams matching your audio language first", SLBO, 12, "auto"); }
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -669,7 +682,14 @@ static int key(int k) {
         cJSON *tr = store_tree(1); char *snap = tr ? cJSON_PrintUnformatted(tr) : NULL; httpd_set_backup_snapshot(snap ? snap : "{}"); free(snap);
         static char bkUrl[256]; if (!httpd_url("/backup", bkUrl, sizeof bkUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
         QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Backup & Restore"); o.sub = T("Scan with your phone to export or restore settings"); o.url = bkUrl; qrcard_show(&o);
-      } else if (!strcmp(op->k, "__stats")) { toast(op->ds, 3200, NULL); } else if (!strcmp(op->k, "__guide")) welcome_show_guide();
+      } else if (!strcmp(op->k, "__cloudSync")) {
+        httpd_set_sync_cur(store_root_get("syncUrl", ""), store_root_get("syncCode", ""));
+        static char syUrl[256]; if (!httpd_url("/sync", syUrl, sizeof syUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
+        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Cloud settings sync"); o.sub = T("Scan with your phone to connect Google Drive, GitHub Gist or Cloudflare"); o.url = syUrl; qrcard_show(&o);
+      } else if (!strcmp(op->k, "__syncNow")) { setsync_now(); }
+      else if (!strcmp(op->k, "__syncPull")) { setsync_pull(); }
+      else if (!strcmp(op->k, "__syncPush")) { setsync_push(); }
+      else if (!strcmp(op->k, "__stats")) { toast(op->ds, 3200, NULL); } else if (!strcmp(op->k, "__guide")) welcome_show_guide();
       else if (!strcmp(op->k, "__support")) { if (welcome_github_url()[0]) { supWant = !supWant; tween_to(&supK, (float)supWant, 0.5f, EASE_IN_OUT); orbs_pulse(supWant ? ORB_RIGHT : ORB_LEFT, 0.6f); } } /* the other code, turned over */ else if (!strcmp(op->k, "__upd")) update_install(); else if (!strcmp(op->k, "__check")) { if (update_state() != UPD_CHECKING) toast(T("Checking for updates…"), 1500, NULL); update_check(1); } else if (!strcmp(op->k, "__discord")) discord_card(); else if (!strcmp(op->k, "__logout")) logout(); return 1; } /* (only Log out signs out: a row with no action of its own does nothing) */
     if (is_switch(op)) { set_val(op, !strcmp(cur_val(op), "true") ? "false" : "true", 0); return 1; } /* a switch: OK flips it */
     open_pick(); return 1; }
@@ -692,7 +712,10 @@ static void tick(float dt) {
           if (cJSON_IsString(it) && it->valuestring) { store_set(it->string, it->valuestring); applied++; } }
         store_flush(); play_layout(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
       cJSON_Delete(obj); } }
-  if (update_serial() != aboutSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; } /* the update moved on: its rows follow */
+  { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
+      if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }
+      else toast(T("Invalid sync configuration"), 2400, NULL); } }
+  if (update_serial() != aboutSeen || setsync_serial() != syncSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; } /* the update or cloud sync moved on: its rows follow */
   { int fr = (S.zone == 1 || S.zone == 2) && S.cat == S.shown && S.idx < cats[S.shown].n && S.idx < MAXROWS && pv_kind(&cats[S.shown].opts[S.idx]) ? S.idx : -1; if (fr != pvFocusRow) { pvFocusRow = fr; pvFocusAt = app_now(); if (fr >= 0) pvKindFocusAt[pv_kind(&cats[S.shown].opts[fr])] = pvFocusAt; } } /* (a preview row focused: its scene plays from here) */
   if (S.dirty) layout();
   nudge_tick(&S.nudge, dt); tween_tick(&S.catsY, dt); tween_tick(&S.optsY, dt); tween_tick(&S.pickY, dt); tween_tick(&S.pkA, dt); tween_tick(&S.pkX, dt); tween_tick(&S.loA, dt);
