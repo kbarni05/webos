@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAXC 60
 #define KEEP 6
@@ -65,4 +66,81 @@ static void on_ext(int st, const unsigned char *b, size_t n, void *ud) {
 void credits_person_imdb(int tid, void (*cb)(const char *, void *), void *ud) {
   Ask *a = malloc(sizeof *a); if (!a) { cb("", ud); return; } a->cb = cb; a->ud = ud; char p[64]; snprintf(p, sizeof p, "/person/%d/external_ids", tid);
   if (!tmdb_request(p, on_ext, a)) { free(a); cb("", ud); }
+}
+/* ---- X-Ray person bio + "Known for" combined credits ---- */
+#define PKEEP 6
+static CreditPerson people[PKEEP]; static unsigned pUse;
+static CreditPerson *pfind(int tid) { for (int i = 0; i < PKEEP; i++) if (people[i].tid == tid) return &people[i]; return NULL; }
+static CreditPerson *pslot(void) { CreditPerson *o = &people[0]; for (int i = 0; i < PKEEP; i++) { if (!people[i].tid) return &people[i]; if (people[i].use < o->use) o = &people[i]; } return o; }
+static int p_is_talk(const cJSON *x) {
+  const cJSON *ga = js_arr(x, "genre_ids"), *g;
+  if (ga) cJSON_ArrayForEach(g, ga) { int id = (int)g->valuedouble; if (id == 10767 || id == 10763) return 1; }
+  const char *ch = js_str(x, "character", "");
+  if (ch && (!strncasecmp(ch, "self", 4) || strstr(ch, "Himself") || strstr(ch, "Herself"))) return 1;
+  return 0;
+}
+static void ptake(CreditPerson *p, const cJSON *j) {
+  p->nworks = 0;
+  snprintf(p->bio, sizeof p->bio, "%s", js_str(j, "biography", ""));
+  snprintf(p->knownFor, sizeof p->knownFor, "%s", js_str(j, "known_for_department", ""));
+  snprintf(p->birth, sizeof p->birth, "%s", js_str(j, "birthday", ""));
+  snprintf(p->place, sizeof p->place, "%s", js_str(j, "place_of_birth", ""));
+  for (char *c = p->bio; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+  const cJSON *cc = js_obj(j, "combined_credits"); if (!cc) return;
+  typedef struct { PersonWork w; double score; } Cand;
+  Cand cands[128]; int nc = 0;
+  int dirDept = !strcmp(p->knownFor, "Directing") || !strcmp(p->knownFor, "Writing");
+  const cJSON *arrs[2] = { js_arr(cc, dirDept ? "crew" : "cast"), js_arr(cc, dirDept ? "cast" : "crew") };
+  for (int pass = 0; pass < 2; pass++) {
+    const cJSON *x; if (!arrs[pass]) continue;
+    int isCrew = (pass == 0) ? dirDept : !dirDept;
+    cJSON_ArrayForEach(x, arrs[pass]) {
+      if (nc >= 128) break;
+      const char *mt = js_str(x, "media_type", "");
+      int isTv = !strcmp(mt, "tv");
+      const char *ttl = js_str(x, isTv ? "name" : "title", "");
+      const char *pp = js_str(x, "poster_path", "");
+      if (!ttl || !*ttl || !pp || !*pp) continue;
+      if (!isCrew && p_is_talk(x)) continue;
+      if (isCrew) { const char *jb = js_str(x, "job", ""); if (strcmp(jb, "Director") && strcmp(jb, "Writer") && strcmp(jb, "Screenplay")) continue; }
+      int dup = 0; for (int k = 0; k < nc && !dup; k++) dup = !strcmp(cands[k].w.title, ttl);
+      if (dup) continue;
+      double vc = js_num(x, "vote_count", 0), va = js_num(x, "vote_average", 0), pop = js_num(x, "popularity", 0);
+      double sc = vc * (0.4 + va / 10.0) + pop * 6.0;
+      if (pass == 0) sc *= 1.35;
+      Cand *cd = &cands[nc++]; memset(cd, 0, sizeof *cd);
+      snprintf(cd->w.title, sizeof cd->w.title, "%s", ttl);
+      const char *dt = js_str(x, isTv ? "first_air_date" : "release_date", "");
+      if (dt && strlen(dt) >= 4) snprintf(cd->w.year, sizeof cd->w.year, "%.4s", dt);
+      snprintf(cd->w.role, sizeof cd->w.role, "%s", js_str(x, isCrew ? "job" : "character", ""));
+      snprintf(cd->w.poster, sizeof cd->w.poster, "https://image.tmdb.org/t/p/w185%s", pp);
+      cd->w.rating = (float)va; cd->w.isSeries = isTv; cd->score = sc;
+    }
+  }
+  for (int i = 0; i < nc && p->nworks < 10; i++) {
+    int best = i; for (int k = i + 1; k < nc; k++) if (cands[k].score > cands[best].score) best = k;
+    if (best != i) { Cand tmp = cands[i]; cands[i] = cands[best]; cands[best] = tmp; }
+    p->works[p->nworks++] = cands[i].w;
+  }
+}
+typedef struct { int idx, tid; } PReq;
+static void on_person(int st, const unsigned char *b, size_t n, void *ud) {
+  PReq *q = ud; CreditPerson *p = (q->idx >= 0 && q->idx < PKEEP && people[q->idx].tid == q->tid && !people[q->idx].state) ? &people[q->idx] : NULL;
+  free(q); if (!p) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  if (j) { ptake(p, j); if (b && n) { char k[48]; snprintf(k, sizeof k, "pers1:%d", p->tid); cache_write(k, b, n); } }
+  p->state = 1; gen++; net_json_free(j);
+}
+int credits_person_info(int tid, const CreditPerson **out) {
+  *out = NULL; if (tid <= 0 || !tmdb_has_key()) return 0;
+  CreditPerson *p = pfind(tid);
+  if (p) { p->use = ++pUse; if (!p->state) return -1; *out = p; return 1; }
+  p = pslot(); memset(p, 0, sizeof *p); p->tid = tid; p->use = ++pUse;
+  char k[48]; snprintf(k, sizeof k, "pers1:%d", tid); size_t len = 0; unsigned char *d = cache_read(k, 7 * 86400, &len);
+  if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); if (j) { ptake(p, j); cJSON_Delete(j); p->state = 1; *out = p; return 1; } }
+  char path[96]; snprintf(path, sizeof path, "/person/%d?append_to_response=combined_credits", tid);
+  PReq *q = malloc(sizeof *q); if (!q) { p->state = 1; return 0; }
+  q->idx = (int)(p - people); q->tid = tid;
+  if (!tmdb_request(path, on_person, q)) { free(q); p->state = 1; return 0; }
+  return -1;
 }
