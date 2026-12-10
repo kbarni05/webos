@@ -5124,7 +5124,7 @@ static void xray_draw(void) {
     if (age > 0) { const char *ex = T("Community guide, IMDb votes"); text_draw(ex, x + W - pad, sy + (ph2 - text_line_height(18)) / 2, 18, 500, WHITE_A(140), 0, 0, ALIGN_RIGHT); }
     float rowY = sy + 62, cardW = 276, cardH = 330, gap = (W - 2 * pad - PG_CATS * cardW) / (PG_CATS - 1);
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH; XRZ.n = 0;
-    if (!P.pg.guideIn) {
+    if (!P.pg.guideIn && P.pg.asked) {
       float cx2 = x + W / 2, cy2 = rowY + cardH / 2;
       gfx_ring(cx2 - 18, cy2 - 18, 36, 36, 18, 3, WHITE_A(48));
       float ph = clock_ph(0.9) * 6.2832f; for (int q = 0; q <= 10; q++) { float an = ph - 2.356f + 1.5708f * q / 10; gfx_circle(cx2 + cosf(an) * 16.5f, cy2 + sinf(an) * 16.5f, 2, ACC2); }
