@@ -3414,6 +3414,7 @@ static int sub_is_rtl(void) {
   return lang_match(l, "heb") || lang_match(l, "ara") || lang_match(l, "per") || lang_match(l, "urd") || !strncasecmp(l, "iw", 2);
 }
 static int subw(void) { return subfont_w(600); } /* (the subtitles' weight in the viewer's fonts) */
+static void sub_draw_outlined(const char *s, float x, float y, int px, uint32_t col, uint32_t ol, int al);
 static void draw_mkv_line(const MkvLine *l, float bx, float by, int px, uint32_t col, uint32_t ol, float bo, int align) {
   float lh = px * 1.35f; char buf[1024]; snprintf(buf, sizeof buf, "%s", l->t); char *lp[12]; int n = 0; for (char *c = strtok(buf, "\n"); c && n < 12; c = strtok(NULL, "\n")) lp[n++] = c;
   int an = l->an ? l->an : 2; float y = an >= 7 ? by : an >= 4 ? by - n * lh / 2 : by - n * lh; /* numpad: 7-9 hang from the point, 1-3 stand on it */
@@ -3421,10 +3422,7 @@ static void draw_mkv_line(const MkvLine *l, float bx, float by, int px, uint32_t
   if (bo > 0 && n) { float mw = 0; for (int i = 0; i < n; i++) mw = fmaxf(mw, text_width(lp[i], px, subw(), 0)); float x0 = align == ALIGN_CENTER ? bx - mw / 2 : align == ALIGN_RIGHT ? bx - mw : bx;
     gfx_rrect(x0 - 16, y - 2, mw + 32, n * lh + 4, 8, BLACK_A((int)(bo * 255))); } /* one box around the cue's lines, as an addon's (one per line overlapped by 4 px: a darker band between them) */
   for (int i = 0; i < n; i++) {
-    text_flags_on(0); /* (the outline: words only, a flag once over the fill: #114) */
-    for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(lp[i], bx + ox[d], y + oy[d] + (lh - text_line_height(px)) / 2, px, subw(), ol, 0, 0, align); }
-    text_flags_on(1);
-    text_draw(lp[i], bx, y + (lh - text_line_height(px)) / 2, px, subw(), col, 0, 0, align); y += lh; }
+    sub_draw_outlined(lp[i], bx, y + (lh - text_line_height(px)) / 2, px, col, ol, align); y += lh; } /* (the outline width and shadow chosen, as an addon's lines) */
 }
 static int subDrew; /* draw_subs put a line on screen this frame */
 /* a cue's lines, centred, their top at y: one box round them (the Background), each line's outline, then the line (the

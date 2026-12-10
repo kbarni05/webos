@@ -507,8 +507,8 @@ void pstudio_draw(void) {
   /* Live Night dimmer & Warm night amber tint preview right over the movie frame! */
   { int dim = atoi(store_get("oledDim", "0")); if (dim > 0) { if (dim > 60) dim = 60; gfx_rect(0, 0, SB_W, SB_H, BLACK_A((dim * 255) / 100)); }
     const char *wn = store_get("warmNight", "off");
-    if (!strcmp(wn, "warm")) gfx_rect(0, 0, SB_W, SB_H, RGBA(255, 148, 42, 28));
-    else if (!strcmp(wn, "candle")) gfx_rect(0, 0, SB_W, SB_H, RGBA(255, 128, 28, 52)); }
+    if (!strcmp(wn, "warm")) gfx_rect(0, 0, SB_W, SB_H, RGBA(255, 148, 42, 26));
+    else if (!strcmp(wn, "candle")) gfx_rect(0, 0, SB_W, SB_H, RGBA(255, 128, 28, 48)); } /* (the same tint as the player's) */
   { float subVis = fmaxf(PS.sk[C_SUBS].v, PS.sk[C_SUBFX].v);
     int subMode = 0;
     if (PS.on && PS.inCard && PS.sel < SL.n) {
