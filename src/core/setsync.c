@@ -27,10 +27,10 @@ static const char *const SYNC_KEYS[] = {
   /* Playback */
   "autoBest", "seekStep", "bingeWatch", "enableNextVideo", "nextCard", "showChapters",
   "seekPreviews", "seekPreviewsWait", "skipIntro", "aspectMode", "sleepTimer", "watchedPct",
-  "nextCountdown", "bingeLimit", "oledDim", "autoTryNext", "upcomingDays", "metaSource",
+  "nextCountdown", "bingeLimit", "oledDim", "warmNight", "autoTryNext", "upcomingDays", "metaSource",
   "netCacheMs", "streamLangBoost",
   /* Subtitles */
-  "subsLang", "subsMode", "subsDualLang", "subsLangFilter", "subtitleSize", "subsFont",
+  "subsLang", "subsMode", "subsDualLang", "subsLangFilter", "subsStripHi", "subtitleSize", "subsFont",
   "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle", "subsBright", "subsPosPct",
   "subsPosition", "subsAssStyle",
   /* Audio */
@@ -254,6 +254,88 @@ void setsync_gen_code(char *out, size_t cap) {
   }
   tmp[k] = 0;
   snprintf(out, cap, "%s", tmp);
+}
+
+static void pct_encode(const char *s, char *out, size_t cap) {
+  static const char *H = "0123456789ABCDEF";
+  size_t o = 0;
+  for (; s && *s && o + 4 < cap; s++) {
+    unsigned char c = (unsigned char)*s;
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~')
+      out[o++] = (char)c;
+    else { out[o++] = '%'; out[o++] = H[c >> 4]; out[o++] = H[c & 15]; }
+  }
+  out[o] = 0;
+}
+
+static int hex_val(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+static void pct_decode(const char *s, size_t len, char *out, size_t cap) {
+  size_t o = 0;
+  for (size_t i = 0; i < len && o + 1 < cap; i++) {
+    if (s[i] == '%' && i + 2 < len) {
+      int a = hex_val(s[i + 1]), b = hex_val(s[i + 2]);
+      if (a >= 0 && b >= 0) { out[o++] = (char)((a << 4) | b); i += 2; continue; }
+    }
+    out[o++] = (s[i] == '+') ? ' ' : s[i];
+  }
+  out[o] = 0;
+}
+
+int setsync_pair_uri(char *out, size_t cap) {
+  if (out && cap) out[0] = 0;
+  if (!setsync_configured() || !out || cap < 64) return 0;
+  char eu[420], ec[220];
+  pct_encode(store_root_get("syncUrl", ""), eu, sizeof eu);
+  pct_encode(store_root_get("syncCode", ""), ec, sizeof ec);
+  int n = snprintf(out, cap, "https://kbarni05.github.io/webos/sync.html#u=%s&c=%s", eu, ec);
+  return n > 0 && (size_t)n < cap;
+}
+
+static int extract_kv(const char *q, const char *name, char *out, size_t cap) {
+  out[0] = 0; size_t nl = strlen(name);
+  for (const char *p = q; p && *p; ) {
+    const char *amp = strchr(p, '&');
+    size_t seg = amp ? (size_t)(amp - p) : strlen(p);
+    if (seg > nl + 1 && !strncmp(p, name, nl) && p[nl] == '=') {
+      pct_decode(p + nl + 1, seg - nl - 1, out, cap);
+      return out[0] != 0;
+    }
+    p = amp ? amp + 1 : NULL;
+  }
+  return 0;
+}
+
+int setsync_import_pair(const char *text) {
+  if (!text || !*text) return 0;
+  char buf[1024]; trim_copy(text, buf, sizeof buf);
+  if (!buf[0]) return 0;
+  /* Format 1: JSON { "url": "...", "code": "..." } */
+  if (buf[0] == '{') {
+    cJSON *j = cJSON_Parse(buf);
+    if (!cJSON_IsObject(j)) { cJSON_Delete(j); return 0; }
+    const char *u = js_str(j, "url", js_str(j, "u", ""));
+    const char *c = js_str(j, "code", js_str(j, "c", ""));
+    int ok = setsync_set_config(u, c);
+    cJSON_Delete(j);
+    return ok;
+  }
+  /* Format 2: URL with #u=...&c=... or ?u=...&c=... (sync.html or sbsync://) */
+  const char *q = strchr(buf, '#');
+  if (!q) q = strchr(buf, '?');
+  if (q && q[1]) {
+    char u[320], c[160];
+    if (extract_kv(q + 1, "u", u, sizeof u) && extract_kv(q + 1, "c", c, sizeof c))
+      return setsync_set_config(u, c);
+    if (extract_kv(q + 1, "url", u, sizeof u) && extract_kv(q + 1, "code", c, sizeof c))
+      return setsync_set_config(u, c);
+  }
+  return 0;
 }
 
 static int apply_remote_keys(const cJSON *keys, int forceAll) {

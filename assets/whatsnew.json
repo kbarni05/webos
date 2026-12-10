@@ -1,30 +1,30 @@
 {
-  "version": "1.2.9",
+  "version": "1.2.10",
   "items": [
     {
-      "icon": "set_lang",
-      "title": "Complete translations",
-      "text": "Every new setting, subtitle option and player shortcut is now translated in all 27 languages."
+      "icon": "g_phone",
+      "title": "Google Drive Sync QR & 60s Wizard",
+      "text": "Scan a QR code to deploy Google Drive sync or pair your TV and Android Phone in 1 tap (your secret code never leaves your device)."
     },
     {
       "icon": "ps_subs",
-      "title": "Dual subtitles & finer sync",
-      "text": "Show a second subtitle language, filter the tray, pick outline/shadow, and choose your subtitle delay step."
+      "title": "Clean HI / SDH Subtitles",
+      "text": "Strip [music], (sound effects), musical notes and ALL-CAPS speaker tags automatically in Settings › Audio and subtitles."
     },
     {
       "icon": "set_play",
-      "title": "Sleep timer, audio delay & colour keys",
-      "text": "Live sleep countdown under the clock, lip-sync delay in every Audio tray, mark-watched threshold and custom colour-key shortcuts."
+      "title": "A–B Scene Loop & Previous Subtitle Jump",
+      "text": "Loop any scene between A and B or jump straight back to the previous spoken subtitle line via custom colour keys."
     },
     {
-      "icon": "lib_all",
-      "title": "Library watchlist & quick filters",
-      "text": "Pin titles to Plan to watch, press Yellow for Pick for me, and filter by IMDb rating or runtime."
+      "icon": "set_look",
+      "title": "Warm Night Blue-Light Filter",
+      "text": "Add a subtle Warm or Candle amber tint for comfortable late-night viewing, synced across your devices."
     },
     {
-      "icon": "g_phone",
-      "title": "Backup & Restore from your phone",
-      "text": "Export or restore your settings JSON over Wi-Fi from Settings › About."
+      "icon": "info",
+      "title": "X-Ray 2.5 & Preferred Stream Language",
+      "text": "Jump straight to filmography titles from X-Ray and boost HUN / DUAL preferred audio streams to the top."
     },
     "And much more."
   ],

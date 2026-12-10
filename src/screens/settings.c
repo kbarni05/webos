@@ -105,7 +105,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 12
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[34], playS[30], audS[14], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[18];
+static Setting lookAcc, lookB[4], playBase[36], playS[34], audS[16], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[22];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -238,10 +238,13 @@ static int about_opts(void) {
     char ss[180]; setsync_status(ss, sizeof ss);
     Setting *cs = &supS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1;
     if (setsync_configured()) {
+      set_act(&supS[n++], "__syncQr", "Show pairing QR code", "Scan with your phone to pair another device in 1 tap");
       set_act(&supS[n++], "__syncNow", "Sync settings now", "Two-way merge with your other devices");
       set_act(&supS[n++], "__syncPull", "Restore settings from cloud", "Download your saved settings (useful after reinstall)");
       set_act(&supS[n++], "__syncPush", "Upload settings to cloud", "Overwrite cloud backup with this TV\xe2\x80\x99s settings");
       set_s(&supS[n++], "syncAuto", "Auto cloud sync", "Sync settings automatically in the background", OO, 2, "true");
+    } else {
+      set_act(&supS[n++], "__syncGuide", "Google Drive setup QR", "60-second setup wizard & Code.gs for free Google Drive sync");
     }
   }
   { /* (v1.2.3: Watch stats summary computed locally from Library) */
@@ -277,7 +280,7 @@ static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
   playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; playS[n++] = playBase[32]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource, streamLangBoost) */
+  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[33]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; playS[n++] = playBase[32]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, warmNight, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource, streamLangBoost) */
   playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
@@ -291,7 +294,7 @@ static void play_layout(void) {
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = "look"; set_count(lookS, n); }
   set_count(traktS, trakt_opts());
   set_count(supS, about_opts());
-  set_count(audS, strcmp(store_get("uiSound", "true"), "false") ? 14 : 13); /* the sound level: its last row, only while the sounds are on */
+  set_count(audS, strcmp(store_get("uiSound", "true"), "false") ? 15 : 14); /* the sound level: its last row, only while the sounds are on */
 }
 static void usb_row(void) {
   Setting *s = &playBase[5]; UsbDrive d; usbSeen = usb_serial();
@@ -325,11 +328,11 @@ static void build(void) {
     set_s(&playBase[19], "addonTimeout", "Addon timeout", "How long to wait for slow stream addons", ATO, 6, "60"); }
   { static const Opt UPO[] = { { "14", "14 days" }, { "30", "30 days" }, { "60", "60 days" }, { "90", "90 days" } }; /* (#7) */
     set_s(&playBase[20], "upcomingDays", "Upcoming episodes calendar", "How many days ahead to show in Upcoming episodes", UPO, 4, "30"); }
-  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3) */
-    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 13, "replay");
-    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 13, "subs");
-    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 13, "skip85");
-    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 13, "sleep"); }
+  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "warm", "Cycle warm night filter" }, { "subprev", "Previous subtitle line" }, { "abloop", "A-B loop" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3 + v1.2.10) */
+    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 16, "replay");
+    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 16, "subs");
+    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 16, "skip85");
+    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 16, "sleep"); }
   { static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } }; /* (v1.2.3 QoL) */
     set_s(&playBase[25], "watchedPct", "Mark watched at", "Count a movie or episode as watched once you reach this point", WPO, 4, "90"); }
   set_s(&playBase[26], "hideAdult", "Hide adult content", "Filter out addons and catalogs marked as adult in Search and Discover", OO, 2, "true"); /* (#137) */
@@ -345,6 +348,8 @@ static void build(void) {
     set_s(&playBase[31], "metaSource", "Metadata & poster priority", "Choose whether posters and metadata come from your installed addon or built-in TMDB", MSO, 3, "auto"); }
   { static const Opt SLBO[] = { { "auto", "Auto" }, { "hun", "Hungarian" }, { "eng", "English" }, { "ger", "German" }, { "fre", "French" }, { "spa", "Spanish" }, { "ita", "Italian" }, { "pol", "Polish" }, { "cze", "Czech" }, { "slo", "Slovak" }, { "rum", "Romanian" }, { "off", "Off" } };
     set_s(&playBase[32], "streamLangBoost", "Preferred stream language", "Highlight and sort streams matching your audio language first", SLBO, 12, "auto"); }
+  { static const Opt WNO[] = { { "off", "Off" }, { "warm", "Warm" }, { "candle", "Candle" } };
+    set_s(&playBase[33], "warmNight", "Warm night filter", "Reduce blue light with a gentle warm amber tint during playback", WNO, 3, "off"); }
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -359,14 +364,15 @@ static void build(void) {
   set_s(&audS[5], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, ""); /* (#10) */
   { static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } }; /* (#11) */
     set_s(&audS[6], "subsHiPref", "Hearing-impaired (SDH/CC)", "Auto-selection preference for SDH / closed-caption tracks", HIO, 3, "any"); }
+  set_s(&audS[7], "subsStripHi", "Clean HI / SDH subtitles", "Strip [music], (sound effects) and speaker tags from text subtitles", OO, 2, "false");
   { static const Opt OWO[] = { { "1", "1 px" }, { "2", "2 px" }, { "3", "3 px" }, { "4", "4 px" } }; /* (#5) */
-    set_s(&audS[7], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
+    set_s(&audS[8], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
   { static const Opt SHO[] = { { "off", "Off" }, { "soft", "Soft" }, { "strong", "Strong" } }; /* (#5) */
-    set_s(&audS[8], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
+    set_s(&audS[9], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
   { static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } }; /* (#3) */
-    set_s(&audS[9], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
+    set_s(&audS[10], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
   { static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } }; /* (v1.2.3 QoL) */
-    set_s(&audS[10], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
+    set_s(&audS[11], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
   /* a subtitle height kept as one of the old six steps carries over to the % the player and its studio use */
   if (!store_get("subsPosPct", "")[0]) { static const int OLD[6] = { 3, 8, 13, 18, 23, 28 }; int i = atoi(store_get("subsPosition", "1")); char b[8]; snprintf(b, sizeof b, "%d", OLD[i < 0 || i > 5 ? 1 : i]); store_set("subsPosPct", b); }
   /* the audio language: Original (the film's own track, as it starts) first and by default, then a language, picked by
@@ -374,10 +380,10 @@ static void build(void) {
   { static Opt AUDO[NLANGOPTS]; AUDO[0].v = "orig"; AUDO[0].lb = "Original"; for (int i = 1; i < NLANGOPTS; i++) AUDO[i] = LANG_OPTS[i];
     if (!store_get("audOrigDone", NULL)) { if (strcmp(store_get("enableDefaultAudioTrack", "false"), "true")) store_set("defaultAudioTrack", "orig"); store_set("audOrigDone", "1"); } /* (once: the switch off was the original track) */
     set_s(&audS[0], "defaultAudioTrack", "Default audio language", "", AUDO, NLANGOPTS, "orig"); }
-  set_s(&audS[11], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
-  set_s(&audS[12], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true");
+  set_s(&audS[12], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
+  set_s(&audS[13], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true");
   { int v = atoi(store_get("uiSoundVol", "10")); if (v > 40) store_set("uiSoundVol", "40"); else if (v % 5 || v < 5) { char b[8]; snprintf(b, sizeof b, "%d", v < 5 ? 5 : (v + 2) / 5 * 5); store_set("uiSoundVol", b); } } /* (a level from before, or a phone's: the nearest one here, 40 at most) */
-  set_s(&audS[13], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audS[13].sub = 1; /* (under the sounds, while they are on: play_layout) */
+  set_s(&audS[14], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audS[14].sub = 1; /* (under the sounds, while they are on: play_layout) */
   set_s(&lookAcc, "accent", "Accent colour", "Dynamic: the colours of the title you open", ACCENT_OPTS, 20, look_def("accent")); /* first, right under its picture */
   set_s(&lookB[1], "clockFormat", "Clock", "24-hour or 12-hour time, everywhere the app shows it", CLOCKO, 2, look_def("clockFormat"));
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
@@ -397,7 +403,7 @@ static void build(void) {
     { "General", "Playback", "set_play", "Best stream, next episode, torrents", NULL, playS, 6, 0 }, /* (the counts: play_layout) */
     { "General", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "", "hdemo", NULL, 0, 0, 2 }, /* (the tab itself opens it, on Home; its page, the studio playing) */
     { "General", "Player Studio", "ps_picture", "", "pdemo", NULL, 0, 0, 1 }, /* (the tab itself opens it; its page, the studio playing) */
-    { "General", "Audio and subtitles", "set_aud", "Audio and subtitle languages, DTS, interface sounds", NULL, audS, 14, 0 }, /* (how subtitles look: Player Studio) */
+    { "General", "Audio and subtitles", "set_aud", "Audio and subtitle languages, DTS, interface sounds", NULL, audS, 15, 0 }, /* (how subtitles look: Player Studio) */
     { "General", "Appearance", "set_look", "Accent colour, screensaver, clock, trailers", "look", lookS, 6, 0 }, /* (only where Home cannot be customised whole: Home Studio holds all of it) */
     { "Account and system", "Language", "set_lang", "The language of the app", NULL, langS, nl, 0 },
     { "Account and system", "Profiles", "wn_people", "", NULL, profS, prof_opts(), 0 },
@@ -686,6 +692,12 @@ static int key(int k) {
         httpd_set_sync_cur(store_root_get("syncUrl", ""), store_root_get("syncCode", ""));
         static char syUrl[256]; if (!httpd_url("/sync", syUrl, sizeof syUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
         QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Cloud settings sync"); o.sub = T("Scan with your phone to connect Google Drive, GitHub Gist or Cloudflare"); o.url = syUrl; qrcard_show(&o);
+      } else if (!strcmp(op->k, "__syncQr")) {
+        static char pqUrl[768];
+        if (!setsync_pair_uri(pqUrl, sizeof pqUrl)) { toast(T("Cloud sync not configured"), 2200, NULL); return 1; }
+        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Sync pairing QR code"); o.sub = T("Scan with your phone to copy your Cloud Sync link in 1 tap"); o.url = pqUrl; qrcard_show(&o);
+      } else if (!strcmp(op->k, "__syncGuide")) {
+        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Google Drive setup guide"); o.sub = T("Scan with your phone to copy Code.gs and deploy in 60 seconds"); o.url = "https://kbarni05.github.io/webos/sync.html"; qrcard_show(&o);
       } else if (!strcmp(op->k, "__syncNow")) { setsync_now(); }
       else if (!strcmp(op->k, "__syncPull")) { setsync_pull(); }
       else if (!strcmp(op->k, "__syncPush")) { setsync_push(); }

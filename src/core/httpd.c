@@ -203,6 +203,10 @@ static void backup_page(Buf *b) { /* (#12: Export / Import TV settings JSON from
 static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / GitHub Gist / Cloudflare) */
   head(b, "Cloud Settings Sync");
   b_s(b, "<h1>Cloud Settings Sync</h1><p>Sync settings two-way between your LG TV and Android Phone, or restore after reinstall.</p>");
+  b_s(b, "<p><a href=\"https://kbarni05.github.io/webos/sync.html\" target=\"_blank\" rel=\"noopener\"><button type=\"button\">Google Drive 60s Setup Wizard &nearr;</button></a></p>");
+  b_s(b, "<p><input id=\"pl\" type=\"text\" placeholder=\"Paste pairing link (sync.html#u=...&amp;c=... or JSON)\"></p>");
+  b_s(b, "<p><button id=\"imp\" type=\"button\">Apply Pairing Link &amp; Sync</button></p>");
+  b_s(b, "<hr style=\"border:0;border-top:1px solid rgba(255,255,255,.12);margin:18px 0\">");
   b_s(b, "<p><button id=\"gh\" type=\"button\">Use GitHub Secret Gist (no deploy)</button></p>");
   b_s(b, "<p><input id=\"u\" type=\"url\" placeholder=\"Google Drive Apps Script URL, Cloudflare URL, or github\" value=\"");
   for (const char *p = syncCurUrl; *p; p++) { if (*p == '"') b_s(b, "&quot;"); else if (*p == '<') b_s(b, "&lt;"); else { char ch[2] = { *p, 0 }; b_s(b, ch); } }
@@ -212,14 +216,17 @@ static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / Git
   b_s(b, "\"></p>");
   b_s(b, "<p><button id=\"gen\" type=\"button\">Generate Sync Code</button></p>");
   b_s(b, "<p><button id=\"sv\" type=\"button\">Save &amp; Sync on TV</button></p><small id=\"s\"></small>");
-  b_s(b, "<script>var p=location.pathname,u=document.getElementById(\"u\"),c=document.getElementById(\"c\"),s=document.getElementById(\"s\");"
-    "document.getElementById(\"gh\").onclick=function(){u.value=\"https://api.github.com/gists\";c.placeholder=\"Paste GitHub token (gist scope)\";s.textContent=\"GitHub Secret Gist selected. Paste your gist token below.\";};"
-    "document.getElementById(\"gen\").onclick=function(){var a=\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\",o=\"\";for(var i=0;i<12;i++){if(i===4||i===8)o+=\"-\";o+=a[Math.floor(Math.random()*a.length)];}c.value=o;if(navigator.clipboard)navigator.clipboard.writeText(o).catch(function(){});s.textContent=\"Generated code (use the same code on your phone): \"+o;};"
-    "document.getElementById(\"sv\").onclick=function(){var uv=u.value.trim(),cv=c.value.trim();"
-    "if(!uv||cv.length<6){s.textContent=\"Enter a valid URL (or github) and a code of at least 6 characters.\";return;}"
+  b_s(b, "<script>var p=location.pathname,u=document.getElementById(\"u\"),c=document.getElementById(\"c\"),pl=document.getElementById(\"pl\"),s=document.getElementById(\"s\");"
+    "function sendCfg(uv,cv){if(!uv||cv.length<6){s.textContent=\"Enter a valid URL (or github) and a code of at least 6 characters.\";return;}"
     "var x=new XMLHttpRequest();x.open(\"GET\",p+\"/set?url=\"+encodeURIComponent(uv)+\"&code=\"+encodeURIComponent(cv));"
     "x.onload=function(){s.textContent=x.status===204?\"Saved! Your TV is syncing now.\":\"Invalid URL or code.\";};"
-    "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send();};</script></body></html>");
+    "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send();}"
+    "function parsePair(t){t=(t||\"\").trim();if(!t)return null;if(t[0]===\"{\"){try{var o=JSON.parse(t);return {u:(o.url||o.u||\"\").trim(),c:(o.code||o.c||\"\").trim()};}catch(_){return null;}}"
+    "var i=t.indexOf(\"#\");if(i<0)i=t.indexOf(\"?\");if(i>=0){var sp=new URLSearchParams(t.slice(i+1));return {u:(sp.get(\"u\")||sp.get(\"url\")||\"\").trim(),c:(sp.get(\"c\")||sp.get(\"code\")||\"\").trim()};}return null;}"
+    "document.getElementById(\"imp\").onclick=function(){var r=parsePair(pl.value);if(!r||!r.u||r.c.length<6){s.textContent=\"That doesn't look like a pairing link.\";return;}u.value=r.u;c.value=r.c;sendCfg(r.u,r.c);};"
+    "document.getElementById(\"gh\").onclick=function(){u.value=\"https://api.github.com/gists\";c.placeholder=\"Paste GitHub token (gist scope)\";s.textContent=\"GitHub Secret Gist selected. Paste your gist token below.\";};"
+    "document.getElementById(\"gen\").onclick=function(){var a=\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\",o=\"\";for(var i=0;i<12;i++){if(i===4||i===8)o+=\"-\";o+=a[Math.floor(Math.random()*a.length)];}c.value=o;if(navigator.clipboard)navigator.clipboard.writeText(o).catch(function(){});s.textContent=\"Generated code (use the same code on your phone): \"+o;};"
+    "document.getElementById(\"sv\").onclick=function(){sendCfg(u.value.trim(),c.value.trim());};</script></body></html>");
 }
 static void handle(int fd) {
   char req[MAX_REQ + 1]; size_t got = 0;

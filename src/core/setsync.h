@@ -20,6 +20,10 @@ int  setsync_set_config(const char *url, const char *code);
 void setsync_clear_config(void);
 void setsync_gen_code(char *out, size_t cap);
 
+/* QR / 1-tap pairing URI (client-side URL hash fragment — never sent to GitHub Pages server) */
+int  setsync_pair_uri(char *out, size_t cap);
+int  setsync_import_pair(const char *text); /* parses sync.html#u=..&c=.., sbsync://.., or JSON */
+
 /* Triggers async sync operations (callbacks run on main thread via net_pump) */
 void setsync_now(void);   /* Two-way LWW merge */
 void setsync_push(void);  /* Force upload local settings to cloud */
