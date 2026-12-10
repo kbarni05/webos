@@ -408,7 +408,7 @@ int setsync_import_pair(const char *text) {
 
 static int apply_remote_keys(const cJSON *keys, int forceAll) {
   if (!cJSON_IsObject(keys)) return 0;
-  int applied = 0;
+  int applied = 0, snapSaved = 0;
   char prevLang[32]; snprintf(prevLang, sizeof prevLang, "%s", store_kept("uiLang", "auto"));
   char prevAcc[32]; snprintf(prevAcc, sizeof prevAcc, "%s", store_kept("accent", "logo"));
   for (int i = 0; i < NSYNC_KEYS; i++) {
@@ -425,10 +425,38 @@ static int apply_remote_keys(const cJSON *keys, int forceAll) {
     const char *cur = store_kept(k, NULL);
     if (forceAll || !cur || is_newer(rTs, rDev, lTs, lDev)) {
       if (!cur || strcmp(cur, v->valuestring) != 0) {
+        if (!snapSaved) { setsync_save_snapshot(); snapSaved = 1; }
         store_set(k, v->valuestring);
         applied++;
       }
       ts_put(k, rTs, rDev);
+    }
+  }
+  /* Per-show smart memory (__showPrefs): merge show entries inside the same E2E encrypted blob */
+  {
+    const cJSON *spA = cJSON_GetObjectItemCaseSensitive(keys, "__showPrefs");
+    if (cJSON_IsArray(spA) && cJSON_GetArraySize(spA) >= 3) {
+      const cJSON *v = cJSON_GetArrayItem(spA, 0), *t = cJSON_GetArrayItem(spA, 1), *d = cJSON_GetArrayItem(spA, 2);
+      if (cJSON_IsString(v) && v->valuestring && strlen(v->valuestring) < 8192 && cJSON_IsNumber(t) && cJSON_IsString(d)) {
+        long long rTs = (long long)t->valuedouble, lTs = 0; const char *rDev = d->valuestring ? d->valuestring : "", *lDev = "";
+        ts_get("__showPrefs", &lTs, &lDev);
+        if (forceAll || is_newer(rTs, rDev, lTs, lDev)) {
+          cJSON *rj = cJSON_Parse(v->valuestring);
+          if (cJSON_IsObject(rj)) {
+            cJSON *loc = store_node("showPrefs");
+            if (!cJSON_IsObject(loc)) { loc = cJSON_CreateObject(); store_set_node("showPrefs", loc); }
+            const cJSON *item;
+            cJSON_ArrayForEach(item, rj) if (item->string && cJSON_IsObject(item)) {
+              cJSON_DeleteItemFromObjectCaseSensitive(loc, item->string);
+              cJSON_AddItemToObject(loc, item->string, cJSON_Duplicate(item, 1));
+              applied++;
+            }
+            store_set_node("showPrefs", loc);
+            ts_put("__showPrefs", rTs, rDev);
+          }
+          cJSON_Delete(rj);
+        }
+      }
     }
   }
   snapshot_local();
@@ -462,7 +490,100 @@ static cJSON *build_local_keys_obj(int stampNow) {
     cJSON_AddItemToArray(a, cJSON_CreateString(d && *d ? d : G.dev));
     cJSON_AddItemToObject(keys, k, a);
   }
+  /* Include per-show smart memory (__showPrefs, up to 24 shows / 6 KB) */
+  {
+    cJSON *sp = store_node("showPrefs");
+    if (cJSON_IsObject(sp) && cJSON_GetArraySize(sp) > 0) {
+      cJSON *trim = cJSON_CreateObject();
+      int total = cJSON_GetArraySize(sp), skip = total > 24 ? total - 24 : 0, idx = 0;
+      const cJSON *it;
+      cJSON_ArrayForEach(it, sp) {
+        if (idx++ < skip) continue;
+        if (it->string && cJSON_IsObject(it)) cJSON_AddItemToObject(trim, it->string, cJSON_Duplicate(it, 1));
+      }
+      char *s = cJSON_PrintUnformatted(trim);
+      cJSON_Delete(trim);
+      if (s && strlen(s) < 6144) {
+        long long t = 0; const char *d = ""; ts_get("__showPrefs", &t, &d);
+        if (stampNow || t <= 0) { t = now; d = G.dev; ts_put("__showPrefs", t, d); }
+        cJSON *a = cJSON_CreateArray();
+        cJSON_AddItemToArray(a, cJSON_CreateString(s));
+        cJSON_AddItemToArray(a, cJSON_CreateNumber((double)t));
+        cJSON_AddItemToArray(a, cJSON_CreateString(d && *d ? d : G.dev));
+        cJSON_AddItemToObject(keys, "__showPrefs", a);
+      }
+      free(s);
+    }
+  }
   return keys;
+}
+
+/* ---- Local encrypted/JSON restore points (last 3 snapshots) ---- */
+int setsync_snapshot_count(void) {
+  cJSON *arr = store_root_node("syncBackups");
+  return cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
+}
+void setsync_snapshot_label(int idx, char *out, size_t cap) {
+  if (!out || !cap) return; out[0] = 0;
+  cJSON *arr = store_root_node("syncBackups");
+  if (!cJSON_IsArray(arr) || idx < 0 || idx >= cJSON_GetArraySize(arr)) return;
+  const cJSON *e = cJSON_GetArrayItem(arr, idx);
+  time_t at = (time_t)js_num(e, "at", 0);
+  int rev = (int)js_num(e, "rev", 0);
+  struct tm lt; memset(&lt, 0, sizeof lt);
+  if (at > 0) { struct tm *p = localtime(&at); if (p) lt = *p; }
+  snprintf(out, cap, "%02d-%02d %02d:%02d (rev %d)", lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, rev);
+}
+int setsync_save_snapshot(void) {
+  cJSON *keys = cJSON_CreateObject();
+  int cnt = 0;
+  for (int i = 0; i < NSYNC_KEYS; i++) {
+    const char *v = store_kept(SYNC_KEYS[i], NULL);
+    if (v) { cJSON_AddStringToObject(keys, SYNC_KEYS[i], v); cnt++; }
+  }
+  if (!cnt) { cJSON_Delete(keys); return 0; }
+  cJSON *entry = cJSON_CreateObject();
+  cJSON_AddNumberToObject(entry, "at", (double)time(NULL));
+  cJSON_AddNumberToObject(entry, "rev", (double)G.rev);
+  cJSON_AddItemToObject(entry, "keys", keys);
+  cJSON *arr = store_root_node("syncBackups");
+  cJSON *next = cJSON_CreateArray();
+  cJSON_AddItemToArray(next, entry);
+  if (cJSON_IsArray(arr)) {
+    int n = cJSON_GetArraySize(arr);
+    for (int i = 0; i < n && i < 2; i++) cJSON_AddItemToArray(next, cJSON_Duplicate(cJSON_GetArrayItem(arr, i), 1));
+  }
+  store_root_set_node("syncBackups", next);
+  return 1;
+}
+int setsync_restore_snapshot(int idx) {
+  cJSON *arr = store_root_node("syncBackups");
+  if (!cJSON_IsArray(arr) || idx < 0 || idx >= cJSON_GetArraySize(arr)) return 0;
+  const cJSON *e = cJSON_GetArrayItem(arr, idx);
+  const cJSON *keys = js_obj(e, "keys");
+  if (!cJSON_IsObject(keys)) return 0;
+  int applied = 0;
+  long long now = (long long)time(NULL);
+  char prevLang[32]; snprintf(prevLang, sizeof prevLang, "%s", store_kept("uiLang", "auto"));
+  char prevAcc[32]; snprintf(prevAcc, sizeof prevAcc, "%s", store_kept("accent", "logo"));
+  for (int i = 0; i < NSYNC_KEYS; i++) {
+    const char *k = SYNC_KEYS[i];
+    const char *v = js_str(keys, k, NULL);
+    if (!v) continue;
+    const char *cur = store_kept(k, NULL);
+    if (!cur || strcmp(cur, v) != 0) { store_set(k, v); ts_put(k, now, G.dev); applied++; }
+  }
+  if (applied) {
+    snapshot_local();
+    if (strcmp(prevLang, store_kept("uiLang", "auto")) != 0) { i18n_init(plat_asset_dir(), store_kept("uiLang", "auto")); text_set_rtl(i18n_rtl()); }
+    if (strcmp(prevAcc, store_kept("accent", "logo")) != 0) accent_apply();
+    board_invalidate();
+    setsync_on_applied();
+    store_flush();
+    if (setsync_configured()) { G.dirty = 1; G.dirtyAt = app_now(); }
+    G.serial++;
+  }
+  return applied;
 }
 
 static void finish_toast(int op, int silent, int applied, int pushed) {

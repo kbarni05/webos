@@ -125,7 +125,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[4], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[4], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -166,10 +166,23 @@ static void set_act(Setting *s, const char *k, const char *lb, const char *ds) {
 static int addon_opts(void) {
   int n = 0; cJSON *l = sb_addons(); const cJSON *a;
   set_act(&addonS[n++], "__sync", "Sync addons now", "Fetch your addon list from your account");
-  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 40) continue;
+  set_act(&addonS[n++], "__ahReset", "Reset addon health", "Clear paused status and retry slow or failing addons immediately");
+  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 42) continue;
     char key[160], ak[150]; sb_addon_key(a, ak, sizeof ak); snprintf(key, sizeof key, "adOn_%s", ak);
     Setting *s = &addonS[n++]; set_s(s, key, nm, "", OO, 2, "true"); s->raw = 1;
     char ds[200] = ""; const char *ver = js_str(m, "version", ""); if (*ver) snprintf(ds, sizeof ds, "v%s", ver);
+    AddonHealth ah;
+    if (sb_addon_health_get(nm, &ah)) {
+      size_t L = strlen(ds);
+      if (ah.pausedSec > 0) {
+        int mins = (ah.pausedSec + 59) / 60; char mb[16]; snprintf(mb, sizeof mb, "%d", mins);
+        snprintf(ds + L, sizeof ds - L, "%s%s (%sm)", L ? "  \xc2\xb7  " : "", T("Paused"), mb);
+      } else if (ah.fails > 0) {
+        snprintf(ds + L, sizeof ds - L, "%s%s (%d)", L ? "  \xc2\xb7  " : "", T("Errors"), ah.fails);
+      } else if (ah.avgMs > 0) {
+        snprintf(ds + L, sizeof ds - L, "%s%d ms \xc2\xb7 OK", L ? "  \xc2\xb7  " : "", ah.avgMs);
+      }
+    }
     const cJSON *ts = js_arr(m, "types"); const cJSON *t; int first = 1; cJSON_ArrayForEach(t, ts) { if (!cJSON_IsString(t)) continue; const char *x = t->valuestring; char cap[32]; snprintf(cap, sizeof cap, "%s", x); if (cap[0] >= 'a' && cap[0] <= 'z') cap[0] -= 32;
       const char *lb = !strcmp(x, "movie") ? T("Movies") : !strcmp(x, "series") ? T("Series") : T(cap);
       size_t L = strlen(ds); snprintf(ds + L, sizeof ds - L, "%s%s", first ? (L ? "   " : "") : " · ", lb); first = 0; }
@@ -263,6 +276,11 @@ static int sync_opts(void) {
     set_act(&syncS[n++], "__syncGuide", "Google Drive setup QR", "60-second setup wizard & Code.gs for free Google Drive sync");
   }
   Setting *bk = &syncS[n++]; set_act(bk, "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); bk->sec = "Local backup";
+  set_act(&syncS[n++], "__snapSave", "Save restore point", "Keep a local snapshot of your current settings (last 3 kept)");
+  if (setsync_snapshot_count() > 0 && n < 12) {
+    char sl[96]; setsync_snapshot_label(0, sl, sizeof sl);
+    Setting *sr = &syncS[n++]; set_act(sr, "__snapRest", T("Restore previous snapshot"), sl); sr->raw = 1;
+  }
   return n;
 }
 static int about_opts(void) {
@@ -271,18 +289,9 @@ static int about_opts(void) {
   if (welcome_support_url()[0]) set_act(&supS[n++], "__support", "Support the project / Request a feature", "Your support keeps it going, and feature requests are welcome there. A star helps others find it"); /* first (owner, 2026-11-25): its codes in view, the panel's room; the rows after it by scrolling */
   if (av) { Setting *s = &supS[n++]; set_act(s, "__upd", st == UPD_INSTALLING ? T1("Installing version {v}…", "v", av) : T1("Install version {v}", "v", av), update_msg()); s->raw = 1; }
   { Setting *s = &supS[n++]; set_act(s, "__check", T("Check for updates"), ""); s->raw = 1; } /* (its answer comes as a toast) */
-  { /* (v1.2.3: Watch stats summary computed locally from Library) */
-    int mov = 0, ser = 0; double hrs = 0;
-    cJSON *lib = store_node("lib"); const cJSON *it;
-    if (cJSON_IsObject(lib)) cJSON_ArrayForEach(it, lib) {
-      if (js_bool(it, "removed", 0)) continue;
-      const char *ty = js_str(it, "type", "");
-      if (!strcmp(ty, "movie")) mov++; else if (!strcmp(ty, "series")) ser++;
-      const cJSON *st2 = js_obj(it, "state");
-      double ow = js_num(st2, "overallTimeWatched", 0); if (ow <= 0) ow = js_num(st2, "timeWatched", 0);
-      if (ow > 0) hrs += ow / 3600000.0;
-    }
-    char ds[160]; snprintf(ds, sizeof ds, "%d %s  \xc2\xb7  %d %s  \xc2\xb7  %.0f h", mov, T("Movies"), ser, T("Series"), hrs);
+  { /* Profile watch statistics computed from Library */
+    WatchStats wst; sb_watch_stats(&wst);
+    char ds[180]; snprintf(ds, sizeof ds, "%d %s  \xc2\xb7  %d %s  \xc2\xb7  %d h", wst.movies, T("Movies"), wst.episodes, T("Episodes"), (wst.totalMin + 30) / 60);
     Setting *ws = &supS[n++]; set_act(ws, "__stats", T("Watch stats"), ds); ws->raw = 1;
   }
   set_act(&supS[n++], "__logs", "Report a bug / Share logs", "");
@@ -757,7 +766,7 @@ static int key(int k) {
       if (!strcmp(op->k, "__pstudio")) { pstudio_open(PSTUDIO_SUBS); return 1; } /* over Settings, on this page's stop; closing: this row again */
       if (!strcmp(op->k, "__homeEdit")) { resumeAt.on = 1; resumeAt.cat = S.cat; resumeAt.idx = S.idx; homeedit_open_home(); return 1; }
       if (!strcmp(op->k, "__traktUnlink")) { scrobble_unlink(); board_invalidate(); trakt_relayout(); toast(T("Trakt is disconnected"), 2000, NULL); return 1; }
-      if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__backup")) { /* (#12: Backup / Restore via phone QR card) */
+      if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__ahReset")) { sb_addon_health_reset(); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Addon health reset"), 2000, NULL); } else if (!strcmp(op->k, "__snapSave")) { setsync_save_snapshot(); store_flush(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Restore point saved"), 2200, NULL); } else if (!strcmp(op->k, "__snapRest")) { int n = setsync_restore_snapshot(0); set_count(syncS, sync_opts()); play_layout(); S.dirty = 1; toast(n ? T("Snapshot restored") : T("Settings already match snapshot"), 2400, NULL); } else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__backup")) { /* (#12: Backup / Restore via phone QR card) */
         cJSON *tr = store_tree(1); char *snap = tr ? cJSON_PrintUnformatted(tr) : NULL; httpd_set_backup_snapshot(snap ? snap : "{}"); free(snap);
         static char bkUrl[256]; if (!httpd_url("/backup", bkUrl, sizeof bkUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
         QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Backup & Restore"); o.sub = T("Scan with your phone to export or restore settings"); o.url = bkUrl; qrcard_show(&o);

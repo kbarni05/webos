@@ -36,6 +36,12 @@ const char *setsync_device_id(void);
 int  setsync_rev(void);
 long long setsync_last_at(void);
 
+/* Restore points (last 3 automatic/manual snapshots of synced settings) */
+int  setsync_snapshot_count(void);
+void setsync_snapshot_label(int idx, char *out, size_t cap);
+int  setsync_save_snapshot(void);
+int  setsync_restore_snapshot(int idx);
+
 /* Optional platform hook called on main thread after remote settings are applied */
 void setsync_on_applied(void);
 #endif

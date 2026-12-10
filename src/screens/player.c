@@ -1484,7 +1484,7 @@ static void cancel_seek(void) { P.seekT = -1; P.skm = 0; P.skOn = 0; P.seekTxtUn
    with cinema bars baked in loses them; any other shape is cropped further). Chosen per title (a show keeps it from
    episode to episode), else the default from Settings ---- */
 static void aspect_key(char *k, size_t cap) { snprintf(k, cap, "aspect_%.*s", (int)strcspn(P.id, ":"), P.id); }
-static void aspect_load(void) { char k[96]; aspect_key(k, sizeof k); const char *a = store_get(k, ""); if (!*a) a = store_get("aspectMode", "fit"); snprintf(P.aspect, sizeof P.aspect, "%s", strcmp(a, "stretch") ? a : "fit"); }
+static void aspect_load(void) { char k[96]; aspect_key(k, sizeof k); const char *a = store_get(k, ""); if (!*a) a = js_str(show_pref(), "asp", ""); if (!*a) a = store_get("aspectMode", "fit"); snprintf(P.aspect, sizeof P.aspect, "%s", strcmp(a, "stretch") ? a : "fit"); }
 /* the web sizes the picture's box (Fill / Zoom go past the screen); a TV's plane blanks for a rectangle that leaves
    the screen, so the part of that box on the screen is shown as a crop of the frame instead */
 void player_reapply_window(void);
@@ -1508,12 +1508,12 @@ static const float SPEEDS[6] = { 0.5f, 0.75f, 1, 1.25f, 1.5f, 2 };
 static float plRate = 1;
 static int speed_idx(void) { for (int k = 0; k < 6; k++) if (fabsf(SPEEDS[k] - plRate) < 0.01f) return k; return 2; }
 static void speed_face(char *o, size_t cap) { snprintf(o, cap, "%g\xc3\x97", plRate); }
-static void next_speed(void) { plRate = SPEEDS[(speed_idx() + 1) % 6]; video_set_rate(plRate); }
+static void next_speed(void) { plRate = SPEEDS[(speed_idx() + 1) % 6]; video_set_rate(plRate); if (show_prefs_on()) { char sb[16]; snprintf(sb, sizeof sb, "%.2f", plRate); show_pref_put("spd", fabsf(plRate - 1.0f) < 0.01f ? NULL : sb); } }
 static void speed_tick(void) { if (video_rate_refused() && plRate != 1) { plRate = 1; toast(T("This TV can\u2019t change the speed of this video"), 3000, NULL); } } /* (the TV said no: 1x, and the button says so) */
 static void next_aspect(void) {
   static const char *A[3] = { "fit", "fill", "zoom" }; static const char *N[3] = { "Original", "Fill the screen", "Zoom" }; int i = 0; for (int k = 0; k < 3; k++) if (!strcmp(A[k], P.aspect)) i = k;
   int n = (i + 1) % 3; char key[96]; aspect_key(key, sizeof key);
-  snprintf(P.aspect, sizeof P.aspect, "%s", A[n]); store_set(key, P.aspect); apply_aspect();
+  snprintf(P.aspect, sizeof P.aspect, "%s", A[n]); store_set(key, P.aspect); if (show_prefs_on()) show_pref_put("asp", !strcmp(P.aspect, store_get("aspectMode", "fit")) ? NULL : P.aspect); apply_aspect();
   /* paused: the TV shows the new size with its next frame, when play resumes (asking for the same frame again was a
      seek: the stream buffered, a trailer jumped back) */
   int b = btn_index("asp"); if (b >= 0) { snprintf(P.btns[b].lb, 48, "%s", T(N[n])); P.btns[b].lw = text_width(P.btns[b].lb, 24, 700, 0) + 22; } /* the button names the mode it is in */
@@ -2695,7 +2695,9 @@ static void prepare(const char *vid, double startAt, int keepSubs) {
   char v[SB_VID]; snprintf(v, sizeof v, "%s", vid && *vid ? vid : id);
   sync_stop(0); memset(&P, 0, sizeof P); sub_reset(); P.subReq = subReq; P.adxReq = adxReq; P.open = 1; P.openedAt = now_(); P.seekT = -1; P.curAud = -1; snprintf(P.curSub, sizeof P.curSub, "off");
   snprintf(P.type, sizeof P.type, "%s", type); snprintf(P.id, sizeof P.id, "%s", id); snprintf(P.vid, sizeof P.vid, "%s", v); if (aud_original_mode()) (void)tmdb_orig_lang(P.id); /* (Original audio: its language on its way while the film loads) */ snprintf(P.name, sizeof P.name, "%s", name); snprintf(P.poster, sizeof P.poster, "%s", poster); snprintf(P.bg, sizeof P.bg, "%s", bg); snprintf(P.logo, sizeof P.logo, "%s", logo);
-  P.meta = meta; P.ext = keep; P.nExt = nkeep; P.adx = keepA; P.nAdx = nkeepA; P.startAt = startAt; aspect_load(); set_status(""); if (!again) plRate = 1; video_set_rate(again ? plRate : 1); /* (the speed: kept for the next episode, 1x for a new title) */
+  P.meta = meta; P.ext = keep; P.nExt = nkeep; P.adx = keepA; P.nAdx = nkeepA; P.startAt = startAt; aspect_load(); set_status("");
+  if (!again) { const char *sp = js_str(show_pref(), "spd", NULL); float sr = sp ? (float)atof(sp) : 1.0f; plRate = (sr >= 0.5f && sr <= 2.0f) ? sr : 1.0f; }
+  video_set_rate(plRate); /* (per-show speed remembered across episodes & devices) */
   if (!strcmp(P.type, "series")) { const char *c = strrchr(P.vid, ':'); if (c && c > P.vid) { const char *q = c - 1; while (q > P.vid && *q != ':') q--; if (*q == ':') { P.season = atoi(q + 1); P.episode = atoi(c + 1); } } } /* known from the id, the metadata or not */
   memset(&P.pg.g, 0, sizeof P.pg.g); P.pg.age = 0; P.pg.certAge = -1; P.pg.guideIn = P.pg.certIn = 0; P.pg.asked = 0; P.pg.sess++; P.pg.at = P.pg.askAt = 0; mo_set(&P.pgA, 0); mo_set(&P.pgY, -10);
   mo_set(&P.artA, artWas); mo_set(&P.in, again ? 1 : 0); mo_set(&P.lnA, 1); mo_set(&P.pwA, 0); mo_set(&P.pwF, 0); P.pw.on = 0; mo_set(&P.prB, 104); mo_set(&P.subB, SB_H * pos_pct() / 100.0f); mo_set(&P.ttlX, -30); mo_set(&P.barY, 18); mo_set(&P.btnY, 24); mo_set(&P.topY, -12); mo_set(&P.prY, 20); mo_set(&P.skS, 0); mo_set(&P.ccS, 1);
@@ -3216,7 +3218,7 @@ void player_tick(float dt) {
   if (abA >= 0 && abB > abA + 0.5 && P.started && P.live && !paused() && P.seekT < 0 && !live_bcast() && now_() - abLastSeek > 0.45 && video_time() >= abB) { abLastSeek = now_(); video_seek(abA); } /* (v1.2.10: A-B loop) */
   if (P.replaySubWasOff && now_() >= P.replayUntil) { P.replaySubWasOff = 0; subs_off(); } /* (#2: instant replay auto-hide subtitles) */
   if (P.dualOn && !P.nDualCues && !P.dualUrl[0] && (P.nExt || P.nAdx)) dual_sub_auto(); /* (#10: load secondary bilingual subtitle) */
-  if (P.sleepEndEp && vs == VID_ENDED && !P.ended) { P.sleepEndEp = 0; store_set("sleepTimer", "0"); P.ended = 1; video_pause(); toast(T("Sleep timer: end of episode"), 3500, NULL); return; } /* (#1: stop at end of episode) */
+  if (P.sleepEndEp && vs == VID_ENDED && !P.ended) { P.sleepEndEp = 0; store_set("sleepTimer", "0"); P.ended = 1; save_progress(1); mark_watched(); video_pause(); toast(T("Sleep timer: end of episode"), 3500, NULL); return; } /* (#1: stop at end of episode) */
   if (P.started && now_() - P.posTick >= 1.0) { P.posTick = now_(); double t = video_time(), b = video_buffered_end(); if (t > 0) P.lastPos = t;
     if (mkv) mkv_set_pos(mkv, t, b > t ? b - t : -1);
     if (mkv && !P.isTrailer) prevspike_tick(mkv, vs == VID_PLAYING && P.live, t, b > t ? b - t : -1); /* (SB_PREVSPIKE only: seek previews measured) */
@@ -3305,7 +3307,7 @@ void player_tick(float dt) {
     if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
     check_prompt();
     if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);
-    else if (P.prompt.autoN && P.prompt.k == 3 && now_() - P.prompt.t0 >= (P.prompt.adur > 0 ? P.prompt.adur : 10.0)) { P.prompt.autoN = 0; bingeCount++; next_auto(); }
+    else if (P.prompt.autoN && P.prompt.k == 3 && !P.sleepEndEp && now_() - P.prompt.t0 >= (P.prompt.adur > 0 ? P.prompt.adur : 10.0)) { P.prompt.autoN = 0; bingeCount++; next_auto(); }
     if (!P.live) return; /* a new episode is being found */
     const char *r = res_of_video(video_width(), video_height()); if (*r && !P.isTrailer) P.res = r;
     info_update();

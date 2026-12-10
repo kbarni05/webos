@@ -96,127 +96,155 @@ function currentVault(existing) {
   return base;
 }
 
+async function handleVault(req, storage, vaultId, subPath) {
+  const token = getBearer(req);
+  if (!token) return jsonResp({ ok: false, error: "Missing Bearer token" }, 401);
+  const tokenHash = await sha256Hex(token);
+
+  const kvKey = `vault:${vaultId}`;
+  const existingRaw = await storage.get(kvKey);
+  const existing = existingRaw ? (typeof existingRaw === "string" ? JSON.parse(existingRaw) : existingRaw) : null;
+
+  if (existing && !timingSafeEq(existing.tokenHash, tokenHash)) {
+    return jsonResp({ ok: false, error: "Unauthorized" }, 401);
+  }
+
+  const isSync = subPath === "/sync";
+  const isHistory = subPath === "/history";
+
+  if (req.method === "GET" && isHistory) {
+    if (!existing) return jsonResp({ ok: false, error: "Vault not found" }, 404);
+    return jsonResp({ ok: true, v: existing.v || 1, rev: existing.rev || 1, history: Array.isArray(existing.history) ? existing.history : [] });
+  }
+
+  if (req.method === "GET" && !isSync) {
+    if (!existing) return jsonResp({ ok: false, error: "Vault not found" }, 404);
+    const out = { ok: true, v: existing.v || 1, rev: existing.rev || 1, updatedAt: existing.updatedAt || 0 };
+    if ((existing.v || 1) >= 2) out.blob = existing.blob || "";
+    else out.keys = existing.keys || {};
+    return jsonResp(out);
+  }
+
+  if (req.method === "DELETE" && !isSync) {
+    if (!existing) return jsonResp({ ok: false, error: "Vault not found" }, 404);
+    await storage.delete(kvKey);
+    return jsonResp({ ok: true, deleted: true });
+  }
+
+  if (req.method === "PUT" && !isSync) {
+    const parsed = await readJsonBody(req);
+    if (parsed.err) return jsonResp({ ok: false, error: parsed.err }, parsed.status);
+    const body = parsed.obj;
+    const wantsV2 = Number(body.v) === 2 || typeof body.blob === "string";
+
+    if (existing && (existing.v || 1) >= 2 && !wantsV2) {
+      return jsonResp({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 }, 409);
+    }
+
+    if (wantsV2) {
+      if (!validBlob(body.blob)) return jsonResp({ ok: false, error: "Invalid vault blob" }, 400);
+      const expected = Number(body.expectedRev);
+      const curRev = existing ? existing.rev || 0 : 0;
+      if (!Number.isInteger(expected) || expected !== curRev) {
+        return jsonResp(currentVault(existing), 409);
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const history = Array.isArray(existing && existing.history) ? existing.history.slice(0, 2) : [];
+      if (existing && (existing.v || 1) >= 2 && existing.blob) {
+        history.unshift({ rev: existing.rev || 0, updatedAt: existing.updatedAt || 0, blob: existing.blob });
+      }
+      const next = { v: 2, tokenHash, rev: curRev + 1, updatedAt: now, blob: body.blob, history: history.slice(0, 3) };
+      await storage.put(kvKey, JSON.stringify(next));
+      return jsonResp({ ok: true, v: 2, rev: next.rev, updatedAt: now, pushed: 1, pulled: 0, blob: next.blob });
+    }
+
+    const keys = sanitizeKeys(body.keys);
+    const now = Math.floor(Date.now() / 1000);
+    const next = { v: 1, tokenHash, rev: (existing ? existing.rev || 0 : 0) + 1, updatedAt: now, keys };
+    await storage.put(kvKey, JSON.stringify(next));
+    return jsonResp({ ok: true, v: 1, rev: next.rev, updatedAt: now, pushed: Object.keys(keys).length, pulled: 0, keys });
+  }
+
+  if (req.method === "POST" && isSync) {
+    if (existing && (existing.v || 1) >= 2) {
+      return jsonResp({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 }, 409);
+    }
+    const parsed = await readJsonBody(req);
+    if (parsed.err) return jsonResp({ ok: false, error: parsed.err }, parsed.status);
+    const incoming = sanitizeKeys(parsed.obj.keys);
+    const merged = existing && existing.keys ? { ...existing.keys } : {};
+    let pushed = 0;
+    let pulled = 0;
+    let changed = !existing;
+
+    for (const [k, inEntry] of Object.entries(incoming)) {
+      const cur = merged[k];
+      if (!cur || isNewer(inEntry[1], inEntry[2], cur[1], cur[2])) {
+        if (!cur || cur[0] !== inEntry[0] || cur[1] !== inEntry[1] || cur[2] !== inEntry[2]) {
+          merged[k] = inEntry;
+          pushed++;
+          changed = true;
+        }
+      }
+    }
+
+    for (const [k, cur] of Object.entries(merged)) {
+      const inEntry = incoming[k];
+      if (!inEntry || isNewer(cur[1], cur[2], inEntry[1], inEntry[2])) {
+        if (!inEntry || cur[0] !== inEntry[0]) pulled++;
+      }
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const rev = changed ? (existing ? existing.rev || 0 : 0) + 1 : existing.rev || 1;
+    const updatedAt = changed ? now : existing.updatedAt || now;
+
+    if (changed) {
+      const stored = { v: 1, tokenHash, rev, updatedAt, keys: merged };
+      await storage.put(kvKey, JSON.stringify(stored));
+    }
+
+    return jsonResp({ ok: true, v: 1, rev, updatedAt, pushed, pulled, keys: merged });
+  }
+
+  return jsonResp({ ok: false, error: "Method not allowed" }, 405);
+}
+
+/* Optional Cloudflare Durable Object for strongly-consistent atomic CAS (bind as SYNC_DO in wrangler.toml) */
+export class VaultDO {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const m = path.match(/^\/v1\/vault\/([a-f0-9]{16,64})(\/sync|\/history)?$/);
+    if (!m) return jsonResp({ ok: false, error: "Not found" }, 404);
+    return this.state.blockConcurrencyWhile(() => handleVault(req, this.state.storage, m[1], m[2] || ""));
+  }
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return jsonResp({ ok: true }, 204);
 
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    const caps = ["v2", "history"];
+    if (env && env.SYNC_DO) caps.push("atomic");
 
-    if (req.method === "GET" && (path === "/v1/health" || path === "/health")) {
-      return jsonResp({ ok: true, service: "stremio-origin-sync", version: 2, caps: ["v2"] });
-    }
-    if (req.method === "GET" && path === "/v1/caps") {
-      return jsonResp({ ok: true, service: "stremio-origin-sync", version: 2, caps: ["v2"] });
+    if (req.method === "GET" && (path === "/v1/health" || path === "/health" || path === "/v1/caps")) {
+      return jsonResp({ ok: true, service: "stremio-origin-sync", version: 2, caps });
     }
 
-    const m = path.match(/^\/v1\/vault\/([a-f0-9]{16,64})(\/sync)?$/);
+    const m = path.match(/^\/v1\/vault\/([a-f0-9]{16,64})(\/sync|\/history)?$/);
     if (!m) return jsonResp({ ok: false, error: "Not found" }, 404);
 
     const vaultId = m[1];
-    const isSync = Boolean(m[2]);
     if (!VAULT_RE.test(vaultId)) return jsonResp({ ok: false, error: "Invalid vault id" }, 400);
 
-    const token = getBearer(req);
-    if (!token) return jsonResp({ ok: false, error: "Missing Bearer token" }, 401);
-    const tokenHash = await sha256Hex(token);
-
-    const kvKey = `vault:${vaultId}`;
-    const existingRaw = await env.SYNC_VAULTS.get(kvKey);
-    const existing = existingRaw ? JSON.parse(existingRaw) : null;
-
-    if (existing && !timingSafeEq(existing.tokenHash, tokenHash)) {
-      return jsonResp({ ok: false, error: "Unauthorized" }, 401);
+    if (env && env.SYNC_DO) {
+      const stub = env.SYNC_DO.get(env.SYNC_DO.idFromName(vaultId));
+      return stub.fetch(req);
     }
-
-    if (req.method === "GET" && !isSync) {
-      if (!existing) return jsonResp({ ok: false, error: "Vault not found" }, 404);
-      const out = { ok: true, v: existing.v || 1, rev: existing.rev || 1, updatedAt: existing.updatedAt || 0 };
-      if ((existing.v || 1) >= 2) out.blob = existing.blob || "";
-      else out.keys = existing.keys || {};
-      return jsonResp(out);
-    }
-
-    if (req.method === "DELETE" && !isSync) {
-      if (!existing) return jsonResp({ ok: false, error: "Vault not found" }, 404);
-      await env.SYNC_VAULTS.delete(kvKey);
-      return jsonResp({ ok: true, deleted: true });
-    }
-
-    if (req.method === "PUT" && !isSync) {
-      const parsed = await readJsonBody(req);
-      if (parsed.err) return jsonResp({ ok: false, error: parsed.err }, parsed.status);
-      const body = parsed.obj;
-      const wantsV2 = Number(body.v) === 2 || typeof body.blob === "string";
-
-      if (existing && (existing.v || 1) >= 2 && !wantsV2) {
-        return jsonResp({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 }, 409);
-      }
-
-      if (wantsV2) {
-        if (!validBlob(body.blob)) return jsonResp({ ok: false, error: "Invalid vault blob" }, 400);
-        const expected = Number(body.expectedRev);
-        const curRev = existing ? existing.rev || 0 : 0;
-        if (!Number.isInteger(expected) || expected !== curRev) {
-          return jsonResp(currentVault(existing), 409); /* (compare-and-swap: what it read is no longer what is here) */
-        }
-        const now = Math.floor(Date.now() / 1000);
-        const next = { v: 2, tokenHash, rev: curRev + 1, updatedAt: now, blob: body.blob };
-        await env.SYNC_VAULTS.put(kvKey, JSON.stringify(next));
-        return jsonResp({ ok: true, v: 2, rev: next.rev, updatedAt: now, pushed: 1, pulled: 0, blob: next.blob });
-      }
-
-      /* ---- v1: the older plaintext vaults, kept for older clients (a v2 vault never comes back down to this) ---- */
-      const keys = sanitizeKeys(body.keys);
-      const now = Math.floor(Date.now() / 1000);
-      const next = { v: 1, tokenHash, rev: (existing ? existing.rev || 0 : 0) + 1, updatedAt: now, keys };
-      await env.SYNC_VAULTS.put(kvKey, JSON.stringify(next));
-      return jsonResp({ ok: true, v: 1, rev: next.rev, updatedAt: now, pushed: Object.keys(keys).length, pulled: 0, keys });
-    }
-
-    if (req.method === "POST" && isSync) {
-      /* the older server-side merge; a v2 vault refuses it, so a plaintext write cannot overwrite the sealed one */
-      if (existing && (existing.v || 1) >= 2) {
-        return jsonResp({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 }, 409);
-      }
-      const parsed = await readJsonBody(req);
-      if (parsed.err) return jsonResp({ ok: false, error: parsed.err }, parsed.status);
-      const incoming = sanitizeKeys(parsed.obj.keys);
-      const merged = existing && existing.keys ? { ...existing.keys } : {};
-      let pushed = 0;
-      let pulled = 0;
-      let changed = !existing;
-
-      for (const [k, inEntry] of Object.entries(incoming)) {
-        const cur = merged[k];
-        if (!cur || isNewer(inEntry[1], inEntry[2], cur[1], cur[2])) {
-          if (!cur || cur[0] !== inEntry[0] || cur[1] !== inEntry[1] || cur[2] !== inEntry[2]) {
-            merged[k] = inEntry;
-            pushed++;
-            changed = true;
-          }
-        }
-      }
-
-      for (const [k, cur] of Object.entries(merged)) {
-        const inEntry = incoming[k];
-        if (!inEntry || isNewer(cur[1], cur[2], inEntry[1], inEntry[2])) {
-          if (!inEntry || cur[0] !== inEntry[0]) pulled++;
-        }
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      const rev = changed ? (existing ? existing.rev || 0 : 0) + 1 : existing.rev || 1;
-      const updatedAt = changed ? now : existing.updatedAt || now;
-
-      if (changed) {
-        const stored = { v: 1, tokenHash, rev, updatedAt, keys: merged };
-        await env.SYNC_VAULTS.put(kvKey, JSON.stringify(stored));
-      }
-
-      return jsonResp({ ok: true, v: 1, rev, updatedAt, pushed, pulled, keys: merged });
-    }
-
-    return jsonResp({ ok: false, error: "Method not allowed" }, 405);
+    return handleVault(req, env.SYNC_VAULTS, vaultId, m[2] || "");
   },
 };

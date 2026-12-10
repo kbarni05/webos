@@ -396,5 +396,21 @@
   "Sort: Smallest": "Rendezés: Legkisebb",
   "Quality": "Minőség",
   "Smallest": "Legkisebb",
-  "Recent searches": "Legutóbbi keresések"
+  "Recent searches": "Legutóbbi keresések",
+  "Reset addon health": "Addon állapot alaphelyzetbe",
+  "Clear paused status and retry slow or failing addons immediately": "Szüneteltetett addonok visszaállítása és azonnali újrapróbálása",
+  "Addon health reset": "Addon állapot alaphelyzetbe állítva",
+  "Paused": "Szüneteltetve",
+  "Errors": "Hibák",
+  "Save restore point": "Visszaállítási pont mentése",
+  "Keep a local snapshot of your current settings (last 3 kept)": "Helyi pillanatkép mentése a jelenlegi beállításokról (utolsó 3 megőrizve)",
+  "Restore previous snapshot": "Előző pillanatkép visszaállítása",
+  "Restore point saved": "Visszaállítási pont elmentve",
+  "Snapshot restored": "Pillanatkép visszaállítva",
+  "Settings already match snapshot": "A beállítások már megegyeznek a pillanatképpel",
+  "Season watched": "Évad megnézve",
+  "Mark season watched": "Évad megjelölése látottként",
+  "Season marked as watched": "Évad látottként megjelölve",
+  "Season marked as unwatched": "Évad nem látottként megjelölve",
+  "Next": "Következő"
 }
