@@ -6,75 +6,98 @@
   <img src="docs/platform-lg.svg" height="72" alt="LG" align="middle">
 </p>
 
-<h1 align="center">Stremio Origin for LG webOS</h1>
+<h1 align="center">Stremio Origin for LG webOS (Enhanced Fork)</h1>
 
-<p align="center">A native app for Stremio addons, written in C.</p>
+<p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
+
+<p align="center">
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.19)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/kbarni05/android-phone"><strong>Android Companion Fork</strong></a>
+</p>
 
 <p align="center"><em>Stremio™ is a trademark of its owner. Stremio Origin is independent and unofficial, and is not affiliated with, endorsed by or sponsored by Stremio. LG is a trademark of its owner; its logo only shows which platform this is for.</em></p>
 
 <p align="center">You bring your own Stremio account and your own addons. The app ships empty and plays only the stream links your addons return.</p>
 
-## Features
-- Seek previews: a picture of the film on the seek bar, for debrid and direct links
-- Trakt: link with a code, scrobbling, rows on Home, watched marks and Continue Watching from Trakt
-- Home, Discover, Library and Search, with the addons from your Stremio account
-- Profiles: up to five people per account, with faces and an optional lock. They follow your Stremio account, and addons can be on or off per profile
-- Home Studio: three Home layouts (Classic, Cinema, Unfold), Arrange rows, trailers in the poster, and Play from Home
-- Player Studio: try the player's settings on a playing sample
-- Taste: Love, Like or Not for me, and a For you shelf with mood pills on Discover
-- Film collections in order, in the Library too, and the next film after the credits
-- Live TV and sports from your addons, with All channels, Favorites, Recent and a preview as you browse
-- The best stream picked in one press, and a sources tray with a tab for each addon
-- Styled subtitles as the film made them, with fonts (Arabic too), size, colour, position, brightness and sync
-- Forced-only subtitles; each show remembers its subtitles and audio, original language by default
-- Subtitle sizes up to 300%, a format tag on every track (ASS, PGS, VobSub), and picture subtitles (PGS, VobSub, DVB) drawn by the app
-- Speed from 0.5x to 2x; if a stream is refused, the next best one starts by itself
-- Play a link or magnet from Search, or send one from the phone page; a Torrent server setting for a Stremio service on another computer
-- Real country flags, and a short guide for people who update
-- Chapters, skip intro and recap, and a next-episode card in two sizes
-- Auto-play next episode, and a trailer behind Home
-- Spoilers blurred for episodes you haven't watched, and upcoming episodes on Home
-- A viewer notice as a film starts: an age and its reasons, from IMDb's Parents Guide
-- A row for every catalog, with artwork, logos, trailers, people, reviews and ratings
-- Titles and descriptions in your language
-- Library, watched state and Continue Watching synced with your Stremio account
-- Accent colour, a 12 or 24 hour clock and interface sounds
-- Dolby Vision on TVs that support it
-- DTS sound converted on the TV
-- Torrents, with an optional USB drive
-- Picture size: original, fill or zoom
-- The app's own screen saver
-- The pointer hides when idle, and OK presses what you point at
-- 28 languages, Arabic included (right to left); updates and Share logs from the app
+---
 
 ## Install
-LG TVs on webOS 3 or later (ARM). With the Homebrew Channel, search for Stremio Origin. If it doesn't show up, add the repository `https://stremio-origin.github.io/webos/apps.json`. Or install the `.ipk` from [Releases](https://github.com/stremio-origin/webos/releases) with the TV in Developer Mode.
+
+LG TVs on **webOS 3 or later (ARM)**.
+
+- **Homebrew Channel (Recommended):** Add the repository URL below in the Homebrew Channel to get automatic in-TV updates:
+  ```
+  https://kbarni05.github.io/webos/apps.json
+  ```
+- **Manual `.ipk` install:** Download the latest `.ipk` from [Releases](https://github.com/kbarni05/webos/releases) and install with `ares-install` or webOS Dev Manager in Developer Mode.
+
+---
+
+## Highlights & Enhancements in This Fork (`v1.2.19`)
+
+### Settings, Display & Player Studio
+- **Redesigned 4-group Settings menu:** Cleanly organized into **Watch** (*Playback, Subtitles, Audio, Parents Guide*), **Customize** (*Display, Remote & Night, Appearance & Language, Content & Network*), **Sync & Account** (*Cloud Sync, Profiles, Trakt, Addons, Account*), and **System** (*About*) with accent section headers and a pinned contextual description bar.
+- **8-stop Accent Liquid-Glass Player Studio:** Live preview for *Subtitles*, *Subtitle Effects* (with live HI/SDH cleaning cue), *Night & Comfort* (live OLED dimmer + warm-amber filter), *Seek Bar*, *Picture & Pointer*, *Next Episode* (live countdown card), *Skip & Progress*, and *Apply*.
+- **Display & Motion controls:** Global **Animation pace** (`Full` / `Calm` / `Fast` / `Off`) and **Glass style** (`Liquid Glass` vs `Solid Panels` for crisp contrast and extra speed on older TVs).
+
+### End-to-End Encrypted Cloud Sync (`v2.5`)
+- **Zero-knowledge AES-256-GCM encryption:** Settings and per-show smart memory are encrypted on-device with a key derived from your Sync Code via **HKDF-SHA256** — the sync backend only ever sees opaque ciphertext, revision numbers, and timestamps.
+- **Three cloud backends:** **Google Drive** (free Apps Script Web App with `LockService`), **GitHub Secret Gist**, or **Cloudflare Workers** (KV or optional strongly-consistent atomic **`VaultDO` Durable Object** with server-side encrypted history).
+- **1-tap QR pairing & Restore Points:** Pair LG TV ↔ Android Phone via QR code (`https://kbarni05.github.io/webos/sync.html`), with automatic & manual **Restore Points** (last 3 snapshots kept locally for instant rollback).
+- **Revision CAS conflict protection:** Concurrent writes trigger automatic field-level LWW merge and retry; encrypted v2 vaults refuse plaintext downgrades.
+
+### Smart Streams, Subtitles & Playback
+- **Smart Stream Filters & Sort:** One-click dynamic filter chips for **Preferred Audio** (e.g. `HUN`), **4K**, **1080p**, and **Instant / Cached** streams, plus a **Sort** toggle (`Default` / `Quality` / `Smallest`).
+- **Preferred-language stream boost:** Automatically highlights and promotes streams matching your preferred audio language.
+- **Per-show smart memory (synced):** Remembers audio track, subtitle language, playback speed, and aspect ratio per series across episodes and synced devices.
+- **Subtitles 2.0:** Configurable **outline thickness** and **drop shadow** (external + embedded MKV subtitles), **RTL-aware alignment** (`Auto` / `Center` / `Left` / `Right`), **HI/SDH tag cleaning**, **per-file subtitle delay memory**, configurable **delay step** (`0.1s`–`1.0s`), and **tray language filtering**.
+- **Night & Comfort:** OLED screen dimmer, **Warm / Candle** blue-light filter, and **Sleep timer** with fixed intervals or **End of episode** (cleanly pauses, marks watched, and suppresses auto-next).
+- **X-Ray & Parents Guide 2.0:** Cast & crew with **Cinemeta fallback** (works even without a TMDB key), plus a dedicated **Parents Guide** tab with 5 standardized categories, 0–10 intensity meters, vote agreement percentages, spoiler controls, and customizable startup alerts.
+- **webOS Bugfixes:** Fixed 4–6s seek resume delay, webOS 11.2 trailers, LG screensaver activating on 4:3/non-16:9 videos, LG Magic Remote pointer on the on-screen keyboard and during playback, stale catalog/stream caches, and Library "Not watched" cache limits.
+
+### Profiles, Search & Series Management
+- **Profiles 2.0:** **Kids profiles** (automatically hides adult catalogs & addons with a `KIDS` badge), profile **reordering** synced across devices, and a streamlined editor.
+- **Quick Season Management:** One-click (or Yellow/Blue key) **Mark season watched / unwatched** with live progress (`x/y`) on the season bar, and `OK` on a season jumps straight to the next unwatched episode.
+- **Search History & Type Filter:** Per-profile recent searches with one-click clear, plus instant **All / Movies / Series** filtering without re-querying addons.
+- **Watch Statistics:** Per-profile summary of watched Movies, Episodes, and estimated Watch Hours under *Settings → About*.
+
+### Networking & Reliability
+- **HTTP/2 + ETag (`304 Not Modified`) cache:** Enabled `CURL_HTTP_VERSION_2TLS` and a 48-entry LRU conditional GET cache for faster catalog/metadata loads.
+- **Addon Health Monitor & Circuit Breaker:** Tracks rolling latency and errors per addon, automatically pauses failing addons for 5 minutes after 3 consecutive failures so playback never stalls, and displays live status (`ms · OK` / `Paused`) in *Settings → Addons* with a 1-click reset.
+- **Resilient HTTP layer:** Automatic retry with exponential backoff + `Retry-After` on transient GET failures, 16 MB response cap, and OOM-safe buffer growth.
+
+---
+
+## Core Features (Upstream Base)
+- Seek previews on the seek bar for debrid and direct links
+- Trakt integration: link with a code, scrobbling, Home rows, watched marks and Continue Watching
+- Home, Discover, Library, Live TV/Sports and Search with your Stremio account's addons
+- Home Studio (Classic, Cinema, Unfold layouts, Arrange rows, background trailers)
+- Taste (Love / Like / Not for me) and *For you* shelf with mood pills
+- Film collections in order, chapters, skip intro/recap, blurred spoilers for unwatched episodes
+- Styled ASS/SSA subtitles, picture subtitles (PGS, VobSub, DVB), forced-only subtitles, sizes up to 300%
+- Dolby Vision & on-TV DTS conversion, bundled torrent engine with optional USB cache & external torrent server support
+- 28+ languages including Hungarian and RTL Arabic
 
 ## Compatibility
-Developed and tested on webOS 4.4, and reported working by users on webOS 3 to 26. [More](docs/compatibility.md).
+Developed and tested on LG webOS TVs (webOS 3 to 26, ARM). [More](docs/compatibility.md).
 
 ## Privacy
-- Sign-in goes directly to Stremio. Your account stays on the TV.
-- A short, scrubbed device report goes out once a day, and crash reports when the app crashes, so problems can be fixed per device. One switch turns them off: Settings > About. Never titles, links or accounts. [More](https://stremioorigin.com/privacy/)
-- Share logs are sent only when you press Share logs.
+- Sign-in goes directly to Stremio; your credentials stay on the TV.
+- Cloud Sync is optional, end-to-end encrypted (AES-256-GCM), and never syncs your Stremio `authKey`, passwords, or Trakt OAuth tokens.
+- Device/crash reports can be toggled off in *Settings → About*.
 
-## Trakt
-Trakt is optional. You link it with a code and the sign-in stays on the TV. While it is linked, what you watch is added to your Trakt history. The app also reads your Trakt name and stats, history, watchlist, recommendations, watched marks and paused positions, only to show them in the app. Unlink any time: Settings > Trakt > Disconnect Trakt.
-
-Stremio Origin uses Trakt but is not endorsed or certified by Trakt.
-
-## Support
-- <img src="docs/heart.svg" height="18" align="top"> Support the project / Request a feature: [Ko-fi](https://ko-fi.com/simussu) <img src="docs/heart.svg" height="18" align="top">
-- <img src="docs/discord.svg" height="18" align="top"> [Discord](https://discord.gg/SJEtyV3kW6)
-- Report bugs/issues: [stremio-origin/webos/issues](https://github.com/stremio-origin/webos/issues)
-
-## Credits
+## Credits & Upstream
+- Forked from [stremio-origin/webos](https://github.com/stremio-origin/webos) — all credit for the original native C engine and UI architecture goes to the upstream authors.
 - Interface sounds: [Interface Sounds](https://kenney.nl/assets/interface-sounds) by Kenney (CC0).
-- The glass look: [liquid-glass-react](https://github.com/rdev/liquid-glass-react) by rdev; the app ships a modified version.
-- Torrents: [Nuvio Engine](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0); the app ships a modified version.
-- Country flags: [Twemoji](https://github.com/jdecked/twemoji) by Twitter, Inc. and other contributors (CC-BY 4.0).
+- Glass styling inspired by [liquid-glass-react](https://github.com/rdev/liquid-glass-react) by rdev.
+- Torrents: modified [Nuvio Engine](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0).
+- Country flags: [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0).
 
 ## Licence
-GPL-3.0, see [LICENSE](LICENSE). Third-party components and their licences: [third_party/licenses/README.txt](third_party/licenses/README.txt).
+GPL-3.0, see [LICENSE](LICENSE). Third-party components and licences: [third_party/licenses/README.txt](third_party/licenses/README.txt).
 
 Provided as is, for personal use on devices you own.
