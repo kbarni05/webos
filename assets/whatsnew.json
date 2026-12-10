@@ -1,20 +1,20 @@
 {
-  "version": "1.2.11",
+  "version": "1.2.12",
   "items": [
     {
-      "icon": "set_look",
-      "title": "Redesigned Settings Menu",
-      "text": "Reorganized into 4 clear sidebar groups (Watch, Customize, Sync & Account, System) with dedicated Subtitles, Audio, Remote & Night, Content & Network, and Cloud Sync pages, section headers, and a live contextual hint bar."
-    },
-    {
-      "icon": "ps_picture",
-      "title": "Expanded Player Studio (8 Live Stops)",
-      "text": "Matched to the new accent liquid-glass Settings style and expanded with Subtitle Effects (outline, shadow, alignment & live HI/SDH preview), Night & Comfort (live dimmer + warm amber tint), auto-play countdown, pointer and watched %."
+      "icon": "set_subs",
+      "title": "Consistent Subtitle Styling",
+      "text": "Outline thickness, drop shadow and alignment now apply to embedded MKV / styled cues too, not just external subtitles. The Player Studio sample line shows exactly the same treatment, and authored ASS / VTT alignment is kept in Auto mode."
     },
     {
       "icon": "g_sync",
-      "title": "Dedicated Cloud Sync & Backup Tab",
-      "text": "Google Drive QR pairing, 60s setup wizard, two-way sync and Wi-Fi JSON backup now live in their own top-level Sync & Account category."
+      "title": "Broader Cloud Settings Sync",
+      "text": "More of your preferences now travel between the TV and the phone: colour-key shortcuts, long-press seek, pointer, night clock, interface sound level, HI subtitle preference and download settings. Device-only values (paths, UI scale, crash reports) stay local."
+    },
+    {
+      "icon": "set_look",
+      "title": "Settings & Language Polish",
+      "text": "The USB cache row is reached directly from its notification, an update is marked with a green dot beside its version, and the remaining Hungarian strings are translated. Cloud sync clears an in-flight request safely when you remove its configuration."
     },
     "And much more."
   ],

@@ -17,6 +17,8 @@
 #include <strings.h>
 #include <time.h>
 
+void text_set_rtl(int rtl); /* (ui/text.h: the UI direction, after a language synced in) */
+
 __attribute__((weak)) void setsync_on_applied(void) {}
 __attribute__((weak)) void board_invalidate(void) {}
 
@@ -28,13 +30,17 @@ static const char *const SYNC_KEYS[] = {
   "autoBest", "seekStep", "bingeWatch", "enableNextVideo", "nextCard", "showChapters",
   "seekPreviews", "seekPreviewsWait", "skipIntro", "aspectMode", "sleepTimer", "watchedPct",
   "nextCountdown", "bingeLimit", "oledDim", "warmNight", "autoTryNext", "upcomingDays", "metaSource",
-  "netCacheMs", "streamLangBoost",
+  "netCacheMs", "streamLangBoost", "addonTimeout", "seekLongStep", "playerPtr", "playFromHome",
+  "dv7Convert", "p2pTcpOnly", "seekPreviewsTorrent", "secondClock",
+  "colorRed", "colorGreen", "colorYellow", "colorBlue",
+  /* Downloads (the phone: kept here too, so a reinstall brings them back) */
+  "dlAuto", "dlQuality", "dlMaxRes", "dlRate", "dlHdr", "dlAtOnce", "dlMode", "dlWifi",
   /* Subtitles */
-  "subsLang", "subsMode", "subsDualLang", "subsLangFilter", "subsStripHi", "subtitleSize", "subsFont",
+  "subsLang", "subsMode", "subsDualLang", "subsTrayFilter", "subsStripHi", "subsHiPref", "subtitleSize", "subsFont",
   "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle", "subsBright", "subsPosPct",
-  "subsPosition", "subsAssStyle",
+  "subsPosition", "subsAssStyle", "subsOutlineW", "subsShadow", "subsAlign", "subDelayStep",
   /* Audio */
-  "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode",
+  "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode", "uiSoundVol",
   /* Appearance & UI */
   "uiLang", "accent", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
   "trailerPlace", "uiSound", "libSort", "hideAdult",
@@ -231,6 +237,8 @@ int setsync_set_config(const char *url, const char *code) {
 }
 
 void setsync_clear_config(void) {
+  if (G.busy && G.reqId) net_cancel(G.reqId); /* (a request in flight: its answer never lands after the clear) */
+  G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
   store_root_remove("syncUrl");
   store_root_remove("syncCode");
   store_root_remove("syncGistId");
@@ -366,7 +374,7 @@ static int apply_remote_keys(const cJSON *keys, int forceAll) {
   snapshot_local();
   if (applied) {
     if (strcmp(prevLang, store_kept("uiLang", "auto")) != 0)
-      i18n_init(plat_asset_dir(), store_kept("uiLang", "auto"));
+      { i18n_init(plat_asset_dir(), store_kept("uiLang", "auto")); text_set_rtl(i18n_rtl()); }
     if (strcmp(prevAcc, store_kept("accent", "logo")) != 0)
       accent_apply();
     board_invalidate();
@@ -436,6 +444,7 @@ static void finish_ok(int op, int silent, int rev, long long upd, int applied, i
 /* ---- Google Drive (Apps Script) & Cloudflare Workers response handler ---- */
 static void on_cloud_resp(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; (void)ud;
+  if (st < 0 || !G.busy) return; /* (cancelled, or sync cleared meanwhile) */
   int op = G.op, silent = G.silent;
   cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL;
   int code = (cJSON_IsObject(j) && cJSON_GetObjectItemCaseSensitive(j, "code")) ? (int)js_num(j, "code", st) : st;
@@ -466,6 +475,7 @@ static void gist_headers(char *out, size_t cap) {
 
 static void on_gist_written(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; (void)ud;
+  if (st < 0 || !G.busy) return; /* (cancelled, or sync cleared meanwhile) */
   int op = G.op, silent = G.silent;
   cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL;
   if (st == 401 || st == 403) { net_json_free(j); finish_fail(silent, T("GitHub token invalid or missing gist scope")); return; }
@@ -574,6 +584,7 @@ static void gist_merge_and_save(const char *gistId, const cJSON *remoteDoc) {
 static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud);
 static void on_gist_list(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; (void)ud;
+  if (st < 0 || !G.busy) return; /* (cancelled, or sync cleared meanwhile) */
   int silent = G.silent;
   cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL;
   if (st == 401 || st == 403) { net_json_free(j); finish_fail(silent, T("GitHub token invalid or missing gist scope")); return; }
@@ -602,6 +613,7 @@ static void on_gist_list(int st, const unsigned char *b, size_t n, void *ud) {
 
 static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; (void)ud;
+  if (st < 0 || !G.busy) return; /* (cancelled, or sync cleared meanwhile) */
   int silent = G.silent;
   if (st == 404) {
     /* Cached gist ID was deleted remotely: rediscover via list */
