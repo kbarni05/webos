@@ -9,6 +9,7 @@
 #include "core/json.h"
 #include "core/i18n.h"
 #include "core/app.h"
+#include "core/sbrand.h"
 #include "platform/plat.h"
 #include "sbcrypto.h"
 #include <stdio.h>
@@ -70,7 +71,16 @@ static struct {
   /* Pending stats for 2-step GitHub Gist sync */
   int gistApplied, gistPushed, gistNextRev;
   long long gistNextAt;
+  /* v2: one opaque, encrypted vault; the merge is here, the server only keeps the bytes and the revision (CAS) */
+  int v2, stage, remoteV, remoteRev, remoteExists, writeTries, verify, legacy, pendingApplied, pendingPushed;
+  long long remoteUpd;
+  cJSON *remoteKeys; /* owned */
+  uint8_t key[32], blobHash[32]; int blobHashSet; /* the gist's last blob, to see whether our write is the one there */
+  char vid[33], tok[65];
 } G;
+static void v2_free_remote(void);
+static int v2_parse_remote(const cJSON *j);
+static void v2_after_read(void);
 
 static int backend_kind(const char *url) {
   if (!url || !*url) return BK_CLOUD;
@@ -85,7 +95,16 @@ static void hex_encode(const uint8_t *in, size_t n, char *out) {
   out[n * 2] = 0;
 }
 
-static void derive_creds(const char *code, char vaultId[33], char token[65]) {
+/* HKDF-SHA256, one 32-byte block (RFC 5869): the sync code's own bytes never leave the device, and the vault's
+   values are sealed with a key only the code's holders can make */
+static void hkdf32(const uint8_t ikm[32], const char *salt, const char *info, uint8_t out[32]) {
+  uint8_t prk[32], msg[96]; size_t il = strlen(info);
+  sbc_hmac_sha256((const uint8_t *)salt, strlen(salt), ikm, 32, prk);
+  if (il > sizeof msg - 1) il = sizeof msg - 1;
+  memcpy(msg, info, il); msg[il] = 1;
+  sbc_hmac_sha256(prk, 32, msg, il + 1, out);
+}
+static void derive_creds(const char *code, char vaultId[33], char token[65], uint8_t key[32]) {
   char buf[320]; uint8_t h[32];
   snprintf(buf, sizeof buf, "stremio-origin-sync-v1:vault:%s", code);
   sbc_sha256(buf, strlen(buf), h);
@@ -93,7 +112,42 @@ static void derive_creds(const char *code, char vaultId[33], char token[65]) {
   snprintf(buf, sizeof buf, "stremio-origin-sync-v1:auth:%s", code);
   sbc_sha256(buf, strlen(buf), h);
   hex_encode(h, 32, token);
+  if (key) { snprintf(buf, sizeof buf, "stremio-origin-sync-v2:enc:%s", code); sbc_sha256(buf, strlen(buf), h); hkdf32(h, "stremio-origin-sync-v2", "settings-blob", key); }
 }
+/* ---- base64, for the sealed vault (standard alphabet, no line breaks) ---- */
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static char *b64e(const uint8_t *d, size_t n) {
+  char *o = malloc((n + 2) / 3 * 4 + 1); if (!o) return NULL; size_t k = 0;
+  for (size_t i = 0; i < n; i += 3) {
+    uint32_t v = (uint32_t)d[i] << 16; if (i + 1 < n) v |= (uint32_t)d[i + 1] << 8; if (i + 2 < n) v |= d[i + 2];
+    o[k++] = B64[(v >> 18) & 63]; o[k++] = B64[(v >> 12) & 63]; o[k++] = i + 1 < n ? B64[(v >> 6) & 63] : '='; o[k++] = i + 2 < n ? B64[v & 63] : '=';
+  }
+  o[k] = 0; return o;
+}
+static int b64v(char c) { const char *p = strchr(B64, c); return p ? (int)(p - B64) : -1; }
+static uint8_t *b64d(const char *s, size_t *outN) {
+  *outN = 0; if (!s) return NULL; size_t n = strlen(s); uint8_t *o = malloc(n / 4 * 3 + 3); if (!o) return NULL; uint32_t v = 0; int bits = 0; size_t k = 0;
+  for (size_t i = 0; i < n; i++) { char c = s[i]; if (c == '=' || c == '\n' || c == '\r' || c == ' ' || c == '\t') continue; int q = b64v(c); if (q < 0) { free(o); return NULL; } v = (v << 6) | (uint32_t)q; bits += 6; if (bits >= 8) { bits -= 8; o[k++] = (uint8_t)((v >> bits) & 255); } }
+  *outN = k; return o;
+}
+/* ---- the sealed vault: 12 random bytes of nonce, AES-256-GCM, the vault id (or the gist's name) as associated data ---- */
+static char *seal_keys(cJSON *keys, const uint8_t key[32], const char *aad) {
+  char *js = cJSON_PrintUnformatted(keys); if (!js) return NULL; size_t n = strlen(js);
+  uint8_t iv[12]; if (!sb_random(iv, sizeof iv)) { free(js); return NULL; }
+  uint8_t *buf = malloc(12 + n + 16); if (!buf) { free(js); return NULL; }
+  memcpy(buf, iv, 12);
+  sbc_gcm_encrypt(key, 256, iv, (const uint8_t *)aad, strlen(aad), (const uint8_t *)js, n, buf + 12, buf + 12 + n);
+  free(js); char *out = b64e(buf, 12 + n + 16); free(buf); return out;
+}
+static cJSON *open_keys(const char *blob, const uint8_t key[32], const char *aad) {
+  size_t n = 0; uint8_t *buf = b64d(blob, &n); if (!buf || n < 28) { free(buf); return NULL; }
+  size_t cl = n - 28; uint8_t *pt = malloc(cl + 1); if (!pt) { free(buf); return NULL; }
+  int ok = sbc_gcm_decrypt(key, 256, buf, (const uint8_t *)aad, strlen(aad), buf + 12, cl, buf + 12 + cl, pt);
+  free(buf); if (!ok) { free(pt); return NULL; }
+  pt[cl] = 0; cJSON *j = cJSON_ParseWithLength((const char *)pt, cl); free(pt);
+  if (!cJSON_IsObject(j)) { cJSON_Delete(j); return NULL; } return j;
+}
+static const char *v2_aad(void) { return backend_kind(store_root_get("syncUrl", "")) == BK_GIST ? "stremio-origin-gist-v2" : G.vid; }
 
 static cJSON *st_node(int create) {
   cJSON *n = store_root_node("syncSt");
@@ -181,6 +235,7 @@ void setsync_init(int isPhone) {
   G.serial = 1; G.bootAt = app_now();
   ensure_dev_id();
   snapshot_local();
+  G.legacy = !strcmp(store_root_get("syncCaps", ""), "v1"); /* (the server said it has no v2: show it in the status) */
 }
 
 int setsync_configured(void) {
@@ -227,6 +282,8 @@ int setsync_set_config(const char *url, const char *code) {
   const char *prevUrl = store_root_get("syncUrl", ""), *prevCode = store_root_get("syncCode", "");
   if (strcmp(prevUrl, u) != 0 || strcmp(prevCode, c) != 0) {
     store_root_remove("syncGistId");
+    store_root_remove("syncCaps"); /* (a new code or server: ask it again what it can do) */
+    G.legacy = 0;
   }
   store_root_set("syncUrl", u);
   store_root_set("syncCode", c);
@@ -240,9 +297,11 @@ int setsync_set_config(const char *url, const char *code) {
 void setsync_clear_config(void) {
   if (G.busy && G.reqId) net_cancel(G.reqId); /* (a request in flight: its answer never lands after the clear) */
   G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
+  v2_free_remote(); G.v2 = 0; G.stage = 0; G.verify = 0; G.writeTries = 0; G.legacy = 0;
   store_root_remove("syncUrl");
   store_root_remove("syncCode");
   store_root_remove("syncGistId");
+  store_root_remove("syncCaps");
   store_root_remove("syncSt");
   store_flush();
   G.rev = 0; G.lastAt = 0; G.lastErr[0] = 0; G.dirty = 0;
@@ -426,6 +485,7 @@ static void finish_toast(int op, int silent, int applied, int pushed) {
 
 static void finish_fail(int silent, const char *err) {
   G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
+  v2_free_remote(); G.v2 = 0; G.stage = 0; G.verify = 0; G.writeTries = 0;
   snprintf(G.lastErr, sizeof G.lastErr, "%s", err ? err : T("Sync server error"));
   if (!silent) toast(G.lastErr, 2800, NULL);
   G.serial++;
@@ -433,6 +493,7 @@ static void finish_fail(int silent, const char *err) {
 
 static void finish_ok(int op, int silent, int rev, long long upd, int applied, int pushed) {
   G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
+  v2_free_remote(); G.v2 = 0; G.stage = 0; G.verify = 0; G.writeTries = 0;
   G.lastErr[0] = 0;
   G.rev = rev > 0 ? rev : G.rev + 1;
   G.lastAt = upd > 0 ? upd : (long long)time(NULL);
@@ -520,6 +581,66 @@ static void gist_write_vault(const char *gistId, int rev, long long upd, cJSON *
   free(body);
 }
 
+/* ---- the gist's v2 document: the same sealed blob, a revision and its time (GitHub has no conditional PATCH: after
+   a sync write the document is read again, and a newer one from another device is merged and written once more) ---- */
+static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud);
+static void v2_gist_read(const cJSON *doc, const char *gid) {
+  if (gid && *gid) store_root_set("syncGistId", gid);
+  if (!doc) { v2_free_remote(); G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; G.remoteV = 2; G.remoteRev = 0; G.remoteUpd = 0; v2_after_read(); return; }
+  int pr = v2_parse_remote(doc);
+  if (pr == -2) { finish_fail(G.silent, T("Wrong sync code, or the cloud copy was changed")); return; }
+  if (pr < 0) { finish_fail(G.silent, T("Sync server error")); return; }
+  v2_after_read();
+}
+static void v2_gist_verify(const cJSON *doc) {
+  if (!doc) { finish_ok(G.op, G.silent, G.gistNextRev, G.gistNextAt, G.pendingApplied, G.pendingPushed); return; }
+  const char *blob = js_str(doc, "blob", "");
+  int same = G.blobHashSet && blob[0];
+  if (same) { uint8_t h[32]; sbc_sha256(blob, strlen(blob), h); same = !memcmp(h, G.blobHash, 32); }
+  int rev = (int)js_num(doc, "rev", 0);
+  if (same && rev <= G.gistNextRev) { finish_ok(G.op, G.silent, G.gistNextRev, G.gistNextAt, G.pendingApplied, G.pendingPushed); return; }
+  int pr = v2_parse_remote(doc); /* (another device wrote after us: its keys merged and saved again) */
+  if (pr < 0 || ++G.writeTries > 2) { finish_ok(G.op, G.silent, G.gistNextRev, G.gistNextAt, G.pendingApplied, G.pendingPushed); return; }
+  G.verify = 0; G.stage = 1; v2_after_read();
+}
+static void on_gist_v2_written(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; (void)ud; if (st < 0 || !G.busy) return;
+  cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL;
+  if (st == 401 || st == 403) { net_json_free(j); finish_fail(G.silent, T("GitHub token invalid or missing gist scope")); return; }
+  if ((st != 200 && st != 201) || !cJSON_IsObject(j)) { net_json_free(j); finish_fail(G.silent, st ? T("Sync server error") : T("Can\xe2\x80\x99t reach sync server")); return; }
+  const char *gid = js_str(j, "id", ""); if (gid && *gid) store_root_set("syncGistId", gid);
+  net_json_free(j);
+  if (G.op == OP_SYNC && !G.verify && G.writeTries < 2) { /* (confirm it stuck: another device may have written at the same moment) */
+    G.verify = 1; G.stage = 3;
+    char hdr[360], url[256]; gist_headers(hdr, sizeof hdr);
+    const char *id = store_root_get("syncGistId", "");
+    snprintf(url, sizeof url, "https://api.github.com/gists/%s", id);
+    G.reqId = net_get_hdr(url, hdr, on_gist_get, NULL);
+    return;
+  }
+  finish_ok(G.op, G.silent, G.gistNextRev, G.gistNextAt, G.pendingApplied, G.pendingPushed);
+}
+static void gist_write_v2(const char *blob) {
+  G.blobHashSet = 1; sbc_sha256(blob, strlen(blob), G.blobHash);
+  long long now = (long long)time(NULL); if (now < 1000000000LL) now = 1765000000LL;
+  G.gistNextRev = G.remoteRev + 1; G.gistNextAt = now;
+  cJSON *doc = cJSON_CreateObject();
+  cJSON_AddNumberToObject(doc, "v", 2); cJSON_AddNumberToObject(doc, "rev", (double)G.gistNextRev);
+  cJSON_AddNumberToObject(doc, "updatedAt", (double)now); cJSON_AddStringToObject(doc, "blob", blob);
+  char *content = cJSON_PrintUnformatted(doc); cJSON_Delete(doc);
+  if (!content) { finish_fail(G.silent, T("Sync server error")); return; }
+  const char *gistId = store_root_get("syncGistId", "");
+  cJSON *req = cJSON_CreateObject(); cJSON_AddStringToObject(req, "description", "Stremio Origin Settings Sync Vault");
+  if (!gistId || !*gistId) cJSON_AddBoolToObject(req, "public", 0);
+  cJSON *files = cJSON_AddObjectToObject(req, "files"); cJSON *fobj = cJSON_AddObjectToObject(files, GIST_FILE);
+  cJSON_AddStringToObject(fobj, "content", content); free(content);
+  char *body = cJSON_PrintUnformatted(req); cJSON_Delete(req);
+  if (!body) { finish_fail(G.silent, T("Sync server error")); return; }
+  char url[256], hdr[360]; gist_headers(hdr, sizeof hdr);
+  if (gistId && *gistId) { snprintf(url, sizeof url, "https://api.github.com/gists/%s", gistId); G.reqId = net_send("PATCH", url, hdr, body, strlen(body), 15000, on_gist_v2_written, NULL); }
+  else { snprintf(url, sizeof url, "https://api.github.com/gists"); G.reqId = net_post_hdr_t(url, body, NULL, hdr, 15000, on_gist_v2_written, NULL); }
+  free(body);
+}
 static void gist_merge_and_save(const char *gistId, const cJSON *remoteDoc) {
   int op = G.op, silent = G.silent;
   int remRev = remoteDoc ? (int)js_num(remoteDoc, "rev", 0) : 0;
@@ -609,7 +730,7 @@ static void on_gist_list(int st, const unsigned char *b, size_t n, void *ud) {
     return;
   }
   if (G.op == OP_PULL) { finish_fail(silent, T("No cloud backup found for this code")); return; }
-  gist_merge_and_save("", NULL);
+  if (G.v2) v2_gist_read(NULL, ""); else gist_merge_and_save("", NULL);
 }
 
 static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud) {
@@ -632,84 +753,216 @@ static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud) {
   cJSON *doc = (content && *content) ? cJSON_Parse(content) : NULL;
   char gidBuf[80]; snprintf(gidBuf, sizeof gidBuf, "%s", gid ? gid : "");
   net_json_free(j);
-  gist_merge_and_save(gidBuf, doc);
+  if (G.v2) { if (G.stage == 3) v2_gist_verify(doc); else v2_gist_read(doc, gidBuf); }
+  else gist_merge_and_save(gidBuf, doc);
   cJSON_Delete(doc);
 }
 
-static void start_op(int op, int silent) {
-  if (!G.inited) setsync_init(0);
-  if (G.busy) return;
-  if (!setsync_configured()) {
-    if (!silent) toast(T("Set up cloud sync first"), 2400, NULL);
+/* ---- v2: one encrypted vault, merged here, written back with the revision it was read at (CAS) ---- */
+static void v2_free_remote(void) { if (G.remoteKeys) { cJSON_Delete(G.remoteKeys); G.remoteKeys = NULL; } }
+static void on_v2_resp(int st, const unsigned char *b, size_t n, void *ud);
+static void start_v1(void);
+static void start_v2(void);
+static void v2_after_read(void);
+
+static int v2_parse_remote(const cJSON *j) {
+  v2_free_remote();
+  G.remoteV = (int)js_num(j, "v", 1); G.remoteRev = (int)js_num(j, "rev", 0); G.remoteUpd = (long long)js_num(j, "updatedAt", 0);
+  if (G.remoteV >= 2) {
+    const char *blob = js_str(j, "blob", ""); if (!blob[0]) return -1;
+    G.remoteKeys = open_keys(blob, G.key, v2_aad());
+    if (!G.remoteKeys) return -2;
+    G.remoteExists = 1; return 1;
+  }
+  const cJSON *keys = js_obj(j, "keys");
+  G.remoteKeys = keys ? cJSON_Duplicate(keys, 1) : cJSON_CreateObject();
+  G.remoteExists = keys != NULL;
+  return 1;
+}
+static void v2_write(cJSON *keys); /* owns keys */
+static void v2_after_read(void) {
+  if (!G.remoteKeys) { G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; }
+  if (G.op == OP_PULL) { int ap = apply_remote_keys(G.remoteKeys, 1); finish_ok(G.op, G.silent, G.remoteRev > 0 ? G.remoteRev : 1, G.remoteUpd, ap, 0); return; }
+  if (G.op == OP_PUSH) { cJSON *loc = build_local_keys_obj(1); G.pendingApplied = 0; G.pendingPushed = cJSON_GetArraySize(loc); v2_write(loc); return; }
+  /* sync: the newer value of every key wins, here; the server only keeps the sealed bytes */
+  cJSON *loc = build_local_keys_obj(0);
+  cJSON *merged = cJSON_Duplicate(G.remoteKeys, 1);
+  int pushed = 0; const cJSON *e;
+  cJSON_ArrayForEach(e, loc) {
+    if (!e->string || !cJSON_IsArray(e) || cJSON_GetArraySize(e) < 3) continue;
+    const cJSON *v = cJSON_GetArrayItem(e, 0), *t = cJSON_GetArrayItem(e, 1), *d = cJSON_GetArrayItem(e, 2);
+    long long lTs = (long long)t->valuedouble; const char *lDev = d->valuestring ? d->valuestring : "";
+    const cJSON *cur = cJSON_GetObjectItemCaseSensitive(merged, e->string);
+    int take = 0;
+    if (!cur || !cJSON_IsArray(cur) || cJSON_GetArraySize(cur) < 3) take = 1;
+    else {
+      long long rTs = (long long)cJSON_GetArrayItem(cur, 1)->valuedouble;
+      const char *rDev = cJSON_GetArrayItem(cur, 2)->valuestring;
+      if (is_newer(lTs, lDev, rTs, rDev)) { const char *rv = cJSON_GetArrayItem(cur, 0)->valuestring; if (!rv || strcmp(rv, v->valuestring) != 0 || lTs != rTs) take = 1; }
+    }
+    if (take) { cJSON_DeleteItemFromObjectCaseSensitive(merged, e->string); cJSON_AddItemToObject(merged, e->string, cJSON_Duplicate(e, 1)); pushed++; }
+  }
+  cJSON_Delete(loc);
+  int applied = apply_remote_keys(merged, 0);
+  G.pendingApplied = applied; G.pendingPushed = pushed;
+  if (pushed || !G.remoteExists || G.remoteV < 2) v2_write(merged);
+  else { cJSON_Delete(merged); finish_ok(G.op, G.silent, G.remoteRev > 0 ? G.remoteRev : 1, G.remoteUpd, applied, 0); }
+}
+static void gist_write_v2(const char *blob);
+static void v2_write(cJSON *keys) {
+  int bk = backend_kind(store_root_get("syncUrl", ""));
+  char *blob = seal_keys(keys, G.key, v2_aad()); cJSON_Delete(keys);
+  if (!blob) { finish_fail(G.silent, T("Sync server error")); return; }
+  G.stage = 2;
+  if (bk == BK_GIST) { gist_write_v2(blob); free(blob); return; }
+  cJSON *root = cJSON_CreateObject();
+  cJSON_AddNumberToObject(root, "v", 2); cJSON_AddNumberToObject(root, "expectedRev", G.remoteRev);
+  cJSON_AddStringToObject(root, "device", G.dev); cJSON_AddStringToObject(root, "blob", blob);
+  if (bk == BK_GDRIVE) { cJSON_AddStringToObject(root, "op", "push"); cJSON_AddStringToObject(root, "vaultId", G.vid); cJSON_AddStringToObject(root, "token", G.tok); }
+  char *body = cJSON_PrintUnformatted(root); cJSON_Delete(root); free(blob);
+  if (!body) { finish_fail(G.silent, T("Sync server error")); return; }
+  const char *base = store_root_get("syncUrl", "");
+  if (bk == BK_GDRIVE) G.reqId = net_post_hdr_t(base, body, "application/json", NULL, 25000, on_v2_resp, NULL);
+  else {
+    char url[384], hdr[200];
+    snprintf(url, sizeof url, "%s/v1/vault/%s", base, G.vid);
+    snprintf(hdr, sizeof hdr, "Authorization: Bearer %s\nContent-Type: application/json", G.tok);
+    G.reqId = net_send("PUT", url, hdr, body, strlen(body), 15000, on_v2_resp, NULL);
+  }
+  free(body);
+}
+static void v2_read_resp(const cJSON *j, int code) {
+  if (code == 404) {
+    if (G.op == OP_PULL) { finish_fail(G.silent, T("No cloud backup found for this code")); return; }
+    v2_free_remote(); G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; G.remoteV = 2; G.remoteRev = 0; G.remoteUpd = 0; v2_after_read(); return;
+  }
+  if (!j || !js_bool(j, "ok", 0)) { const char *err = j ? js_str(j, "error", "") : ""; finish_fail(G.silent, err && *err ? err : (code ? T("Sync server error") : T("Can\xe2\x80\x99t reach sync server"))); return; }
+  int pr = v2_parse_remote(j);
+  if (pr == -2) { finish_fail(G.silent, T("Wrong sync code, or the cloud copy was changed")); return; }
+  if (pr < 0) { finish_fail(G.silent, T("Sync server error")); return; }
+  v2_after_read();
+}
+static void v2_write_resp(const cJSON *j, int code) {
+  if (code == 409) {
+    if (!j || !cJSON_IsObject(j)) { finish_fail(G.silent, T("Sync server error")); return; }
+    int pr = v2_parse_remote(j); /* (the server hands back what it has now) */
+    if (pr < 0) { finish_fail(G.silent, pr == -2 ? T("Wrong sync code, or the cloud copy was changed") : T("Sync server error")); return; }
+    if (++G.writeTries > 3) { finish_fail(G.silent, T("Sync conflict, try again")); return; }
+    if (G.op == OP_PUSH) { cJSON *loc = build_local_keys_obj(1); G.pendingApplied = 0; G.pendingPushed = cJSON_GetArraySize(loc); v2_write(loc); } /* (overwrite: this device's values, at the revision the server has) */
+    else v2_after_read();
     return;
   }
+  if (!j || !js_bool(j, "ok", 0)) { const char *err = j ? js_str(j, "error", "") : ""; finish_fail(G.silent, err && *err ? err : (code ? T("Sync server error") : T("Can\xe2\x80\x99t reach sync server"))); return; }
+  int rev = (int)js_num(j, "rev", G.remoteRev + 1); long long upd = (long long)js_num(j, "updatedAt", (double)time(NULL));
+  finish_ok(G.op, G.silent, rev, upd, G.pendingApplied, G.pendingPushed);
+}
+static void on_v2_resp(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; (void)ud;
+  if (st < 0 || !G.busy) return;
+  cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL;
+  int code = (cJSON_IsObject(j) && cJSON_GetObjectItemCaseSensitive(j, "code")) ? (int)js_num(j, "code", st) : st;
+  if (code == 401) { net_json_free(j); finish_fail(G.silent, T("Sync code rejected by server")); return; }
+  if (G.stage == 1) v2_read_resp(j, code); else v2_write_resp(j, code);
+  net_json_free(j);
+}
+static void start_v2(void) {
   const char *base = store_root_get("syncUrl", ""), *code = store_root_get("syncCode", "");
   int bk = backend_kind(base);
-  G.busy = 1; G.op = op; G.silent = silent; G.dirty = 0; G.serial++;
-
+  G.v2 = 1; G.stage = 1; G.verify = 0; G.writeTries = 0; G.remoteV = 2; G.remoteRev = 0; G.remoteUpd = 0; G.remoteExists = 0; G.pendingApplied = G.pendingPushed = 0; G.blobHashSet = 0;
+  v2_free_remote();
+  derive_creds(code, G.vid, G.tok, G.key);
   if (bk == BK_GIST) {
-    char hdr[360], url[256];
-    gist_headers(hdr, sizeof hdr);
+    char hdr[360], url[256]; gist_headers(hdr, sizeof hdr);
     const char *gid = store_root_get("syncGistId", "");
-    if (gid && *gid) {
-      snprintf(url, sizeof url, "https://api.github.com/gists/%s", gid);
-      G.reqId = net_get_hdr(url, hdr, on_gist_get, NULL);
-    } else {
-      G.reqId = net_get_hdr("https://api.github.com/gists?per_page=50", hdr, on_gist_list, NULL);
-    }
+    if (gid && *gid) { snprintf(url, sizeof url, "https://api.github.com/gists/%s", gid); G.reqId = net_get_hdr(url, hdr, on_gist_get, NULL); }
+    else G.reqId = net_get_hdr("https://api.github.com/gists?per_page=50", hdr, on_gist_list, NULL);
     return;
   }
-
-  char vid[33], tok[65];
-  derive_creds(code, vid, tok);
-
+  if (bk == BK_GDRIVE) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "op", "pull"); cJSON_AddStringToObject(root, "vaultId", G.vid); cJSON_AddStringToObject(root, "token", G.tok);
+    cJSON_AddNumberToObject(root, "v", 2);
+    char *body = cJSON_PrintUnformatted(root); cJSON_Delete(root);
+    if (!body) { finish_fail(G.silent, T("Sync server error")); return; }
+    G.reqId = net_post_hdr_t(base, body, "application/json", NULL, 25000, on_v2_resp, NULL);
+    free(body);
+  } else {
+    char url[384], hdr[200];
+    snprintf(url, sizeof url, "%s/v1/vault/%s", base, G.vid); snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", G.tok);
+    G.reqId = net_get_hdr(url, hdr, on_v2_resp, NULL);
+  }
+}
+static void start_v1(void) {
+  const char *base = store_root_get("syncUrl", ""), *code = store_root_get("syncCode", "");
+  int bk = backend_kind(base), op = G.op, silent = G.silent;
+  char vid[33], tok[65]; derive_creds(code, vid, tok, NULL);
   if (bk == BK_GDRIVE) {
     /* Google Apps Script Web App: always clean POST (no CUSTOMREQUEST so 302 -> GET works in libcurl) */
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "op", op == OP_PULL ? "pull" : op == OP_PUSH ? "push" : "sync");
-    cJSON_AddStringToObject(root, "vaultId", vid);
-    cJSON_AddStringToObject(root, "token", tok);
-    cJSON_AddNumberToObject(root, "v", 1);
-    cJSON_AddStringToObject(root, "device", G.dev);
-    cJSON_AddNumberToObject(root, "baseRev", (double)G.rev);
+    cJSON_AddStringToObject(root, "vaultId", vid); cJSON_AddStringToObject(root, "token", tok);
+    cJSON_AddNumberToObject(root, "v", 1); cJSON_AddStringToObject(root, "device", G.dev); cJSON_AddNumberToObject(root, "baseRev", (double)G.rev);
     if (op != OP_PULL) cJSON_AddItemToObject(root, "keys", build_local_keys_obj(op == OP_PUSH));
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
+    char *body = cJSON_PrintUnformatted(root); cJSON_Delete(root);
     if (!body) { finish_fail(silent, T("Sync server error")); return; }
-    G.reqId = net_post_hdr_t(base, body, "application/json", NULL, 25000, on_cloud_resp, NULL);
-    free(body);
-    return;
+    G.reqId = net_post_hdr_t(base, body, "application/json", NULL, 25000, on_cloud_resp, NULL); free(body); return;
   }
-
   /* Cloudflare Workers + KV / custom REST backend */
   char url[384], hdr[200];
   if (op == OP_PULL) {
-    snprintf(url, sizeof url, "%s/v1/vault/%s", base, vid);
-    snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", tok);
+    snprintf(url, sizeof url, "%s/v1/vault/%s", base, vid); snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", tok);
     G.reqId = net_get_hdr(url, hdr, on_cloud_resp, NULL);
   } else {
     cJSON *root = cJSON_CreateObject();
-    cJSON_AddNumberToObject(root, "v", 1);
-    cJSON_AddStringToObject(root, "device", G.dev);
-    cJSON_AddNumberToObject(root, "baseRev", (double)G.rev);
+    cJSON_AddNumberToObject(root, "v", 1); cJSON_AddStringToObject(root, "device", G.dev); cJSON_AddNumberToObject(root, "baseRev", (double)G.rev);
     cJSON_AddItemToObject(root, "keys", build_local_keys_obj(op == OP_PUSH));
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
+    char *body = cJSON_PrintUnformatted(root); cJSON_Delete(root);
     if (!body) { finish_fail(silent, T("Sync server error")); return; }
     if (op == OP_SYNC) {
-      snprintf(url, sizeof url, "%s/v1/vault/%s/sync", base, vid);
-      snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", tok);
+      snprintf(url, sizeof url, "%s/v1/vault/%s/sync", base, vid); snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", tok);
       G.reqId = net_post_hdr_t(url, body, "application/json", hdr, 15000, on_cloud_resp, NULL);
     } else {
-      snprintf(url, sizeof url, "%s/v1/vault/%s", base, vid);
-      snprintf(hdr, sizeof hdr, "Authorization: Bearer %s\nContent-Type: application/json", tok);
+      snprintf(url, sizeof url, "%s/v1/vault/%s", base, vid); snprintf(hdr, sizeof hdr, "Authorization: Bearer %s\nContent-Type: application/json", tok);
       G.reqId = net_send("PUT", url, hdr, body, strlen(body), 15000, on_cloud_resp, NULL);
     }
     free(body);
   }
 }
+static void on_probe(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; (void)ud; if (st < 0 || !G.busy) return;
+  if (st == 0 || st >= 500) { finish_fail(G.silent, st ? T("Sync server error") : T("Can\xe2\x80\x99t reach sync server")); return; } /* (not a v1 server's answer: not cached, asked again) */
+  cJSON *j = (st >= 200 && st < 500 && b && *b) ? net_json(b) : NULL; int v2 = 0;
+  const cJSON *c; cJSON_ArrayForEach(c, js_arr(j, "caps")) if (cJSON_IsString(c) && !strcmp(c->valuestring, "v2")) v2 = 1;
+  net_json_free(j);
+  store_root_set("syncCaps", v2 ? "v2" : "v1"); store_flush(); G.legacy = !v2;
+  if (v2) start_v2(); else start_v1();
+}
+static void probe_caps(void) {
+  const char *base = store_root_get("syncUrl", ""); int bk = backend_kind(base);
+  if (bk == BK_GDRIVE) {
+    cJSON *root = cJSON_CreateObject(); cJSON_AddStringToObject(root, "op", "caps");
+    char *body = cJSON_PrintUnformatted(root); cJSON_Delete(root);
+    if (!body) { finish_fail(G.silent, T("Sync server error")); return; }
+    G.reqId = net_post_hdr_t(base, body, "application/json", NULL, 15000, on_probe, NULL); free(body);
+  } else {
+    char url[384]; snprintf(url, sizeof url, "%s/v1/caps", base);
+    G.reqId = net_get(url, on_probe, NULL);
+  }
+}
+static void start_op(int op, int silent) {
+  if (!G.inited) setsync_init(0);
+  if (G.busy) return;
+  if (!setsync_configured()) { if (!silent) toast(T("Set up cloud sync first"), 2400, NULL); return; }
+  G.busy = 1; G.op = op; G.silent = silent; G.dirty = 0; G.serial++;
+  int bk = backend_kind(store_root_get("syncUrl", ""));
+  if (bk == BK_GIST) { G.legacy = 0; start_v2(); return; }
+  const char *caps = store_root_get("syncCaps", "");
+  if (!strcmp(caps, "v2")) { G.legacy = 0; start_v2(); return; }
+  if (!strcmp(caps, "v1")) { G.legacy = 1; start_v1(); return; }
+  probe_caps();
+}
 
-void setsync_now(void) { start_op(OP_SYNC, 0); }
+void setsync_now(void) { store_root_remove("syncCaps"); start_op(OP_SYNC, 0); } /* (a manual sync asks the server again: it may have been updated) */
 void setsync_push(void) { start_op(OP_PUSH, 0); }
 void setsync_pull(void) { start_op(OP_PULL, 0); }
 
@@ -760,5 +1013,5 @@ void setsync_status(char *out, size_t cap) {
   else if (diff < 3600) { char n[12]; snprintf(n, sizeof n, "%lld", diff / 60); snprintf(ago, sizeof ago, "%s", T1("{n}m ago", "n", n)); }
   else if (diff < 86400) { char n[12]; snprintf(n, sizeof n, "%lld", diff / 3600); snprintf(ago, sizeof ago, "%s", T1("{n}h ago", "n", n)); }
   else { char n[12]; snprintf(n, sizeof n, "%lld", diff / 86400); snprintf(ago, sizeof ago, "%s", T1("{n}d ago", "n", n)); }
-  snprintf(out, cap, "%s  \xc2\xb7  rev %d  \xc2\xb7  %s", bk, G.rev, ago);
+  snprintf(out, cap, "%s  \xc2\xb7  rev %d  \xc2\xb7  %s%s", bk, G.rev, ago, G.legacy ? "  \xc2\xb7  " : ""); if (G.legacy) { size_t l = strlen(out); snprintf(out + l, cap > l ? cap - l : 0, "%s", T("not encrypted (update server)")); }
 }

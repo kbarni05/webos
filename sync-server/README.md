@@ -82,3 +82,26 @@ A kapott `https://stremio-origin-sync.<neved>.workers.dev` URL-t + Sync Code-ot 
   - Vágólapról beilleszthető a **Google Drive / Cloudflare URL** (vagy egy koppintással kiválasztható a **GitHub Gist** mód!), generálható / másolható a **Sync Code**, és indítható **2-irányú szinkron**, **Feltöltés**, vagy **Visszaállítás felhőből**.
 - **LG webOS TV:** `Beállítások` → `Névjegy` → **Felhő szinkron beállítása**
   - Telefonnal beolvasható QR-kódos webes felületen adható meg a Google Drive URL / GitHub Gist / Cloudflare URL + a Sync Code, majd a háttérben automatikusan két irányban szinkronizál!
+
+---
+
+## v2: végpontok közötti titkosítás és rev-ellenőrzés (2026-12)
+
+A kliens és a szerver mostantól **v2** protokollt használ, ha a szerver azt tudja:
+
+- **E2E titkosítás:** a beállítások egyetlen, AES-256-GCM-mel lezárt blobban utaznak. A kulcs a Sync Code-ból **HKDF-SHA256**-tal készül (`stremio-origin-sync-v2` / `settings-blob`), a nonce 12 véletlen bájt, az AAD a vault ID (Gistnél a gist neve). A szerver **nem látja sem a kulcsneveket, sem az értékeket** — csak a titkosított bájtokat, a revíziót és az időt.
+- **CAS (compare-and-swap):** minden írás elküldi az `expectedRev`-et, amit a kliens olvasott. Ha közben másik eszköz írt, a szerver **409**-et ad vissza a jelenlegi blobbal; a kliens újraolvassa, összefésüli (mezőszintű LWW) és újraírja. Ez akár 3 körig.
+- **Gist:** a GitHub Gist API nem támogat feltételes PATCH-et, ezért írás után a kliens **visszaolvassa** a gistet, és ha a blob hash-e nem a sajátja (vagy újabb revízió van), összefésüli és még egyszer kiírja. Ez best-effort, de a gyakorlatban konvergál.
+- **Cloudflare KV megjegyzés:** a Worker a rev-ellenőrzést végzi, de a KV eventually konzisztens; két edge-régió egyidejű írásánál ritkán előfordulhat, hogy a 409 nem jelez. Erős garanciához Durable Object vagy D1 kellene; a mostani védelem a legjobb, ami plusz szolgáltatás nélkül adható.
+- **Visszafelé kompatibilitás:** a v1 (plaintext) vaultokat a kliens beolvassa és az első szinkronnál v2-re migrálja. Egy v2 vault **elutasítja a v1 írásokat** (409), így egy régi kliens nem tudja visszaállítani a titkosítatlan állapotot. Régi szerver esetén a kliens v1 módban marad (a státuszban „nincs titkosítás” jelzéssel).
+
+### A szerver frissítése (egyszeri)
+
+A titkosítás csak akkor kapcsol be, ha a szerver is ismeri a v2-t:
+
+- **Google Drive (Apps Script):** nyisd meg a script.google.com projektet, cseréld ki a `Code.gs` tartalmát a repó új `sync-server/google-drive/Code.gs` fájljára, majd **Deploy → Manage deployments → Edit → New version → Deploy**. A web app URL ugyanaz marad.
+- **Cloudflare Worker:** `cd sync-server/cloudflare-worker && npx wrangler deploy` (a KV namespace ugyanaz).
+- **GitHub Gist:** nincs teendő; a kliens automatikusan v2 dokumentumot ír.
+
+A kliens a következő **kézi szinkronnál** kérdezi le újra a szerver képességeit (az automatikus szinkron a gyorsítótárazott választ használja). Ha a státusz „nincs titkosítás (frissítsd a szervert)” szöveget mutat, a szerver még a régi.
+> **Tipp:** használj hosszú, generált Sync Code-ot (12 karakter). A titkosítás kulcsa a kódból készül; egy rövid, kitalálható kód gyengíti a védelmet, még akkor is, ha a szerver csak a titkosított blobot látja.

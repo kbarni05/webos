@@ -368,5 +368,8 @@
   "Mild": "Enyhe",
   "Moderate": "Közepes",
   "Severe": "Súlyos",
-  "Full": "Teljes"
+  "Full": "Teljes",
+  "not encrypted (update server)": "nincs titkosítva (frissítsd a szervert)",
+  "Wrong sync code, or the cloud copy was changed": "Hibás szinkronkód, vagy a felhőbeli másolat megváltozott",
+  "Sync conflict, try again": "Szinkronütközés, próbáld újra"
 }

@@ -105,6 +105,21 @@ function isNewer(aTs, aDev, bTs, bDev) {
   return aTs > bTs || (aTs === bTs && String(aDev || "") > String(bDev || ""));
 }
 
+var MAX_BLOB_BYTES = 128 * 1024;
+var B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+function validBlob(raw) {
+  return typeof raw === "string" && raw.length >= 32 && raw.length <= MAX_BLOB_BYTES && B64_RE.test(raw);
+}
+
+/* what a conflict hands back: the vault the server has now, so the client can merge and try again */
+function currentVault(existing) {
+  if (!existing) return { ok: false, code: 409, v: 2, rev: 0, updatedAt: 0, exists: false };
+  var base = { ok: false, code: 409, v: existing.v || 1, rev: existing.rev || 0, updatedAt: existing.updatedAt || 0, exists: true };
+  if ((existing.v || 1) >= 2) base.blob = existing.blob || "";
+  else base.keys = existing.keys || {};
+  return base;
+}
+
 /* Health check endpoint: GET https://script.google.com/macros/s/.../exec */
 function doGet(e) {
   return jsonOut({
@@ -117,6 +132,13 @@ function doGet(e) {
 
 /* Main two-way sync endpoint: POST JSON { op: "sync"|"push"|"pull"|"delete", vaultId, token, keys } */
 function doPost(e) {
+  const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : "{}";
+  let peek;
+  try { peek = JSON.parse(rawBody || "{}"); } catch (err) { return jsonOut({ ok: false, code: 400, error: "Malformed JSON" }); }
+  if (String(peek.op || "") === "caps") { /* (before the lock: a small answer, and no vault is touched) */
+    return jsonOut({ ok: true, service: "stremio-origin-sync", backend: "google-drive", version: 2, caps: ["v2"] });
+  }
+
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -125,16 +147,10 @@ function doPost(e) {
   }
 
   try {
-    const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : "{}";
-    if (rawBody.length > 128 * 1024) {
+    if (rawBody.length > 256 * 1024) {
       return jsonOut({ ok: false, code: 413, error: "Payload too large" });
     }
-    let body;
-    try {
-      body = JSON.parse(rawBody);
-    } catch (err) {
-      return jsonOut({ ok: false, code: 400, error: "Malformed JSON" });
-    }
+    const body = peek;
 
     const op = String(body.op || "sync");
     const vaultId = String(body.vaultId || "");
@@ -159,13 +175,10 @@ function doPost(e) {
       if (!existing) {
         return jsonOut({ ok: false, code: 404, error: "Vault not found" });
       }
-      return jsonOut({
-        ok: true,
-        v: 1,
-        rev: existing.rev || 1,
-        updatedAt: existing.updatedAt || 0,
-        keys: existing.keys || {},
-      });
+      const out = { ok: true, v: existing.v || 1, rev: existing.rev || 1, updatedAt: existing.updatedAt || 0 };
+      if ((existing.v || 1) >= 2) out.blob = existing.blob || "";
+      else out.keys = existing.keys || {};
+      return jsonOut(out);
     }
 
     if (op === "delete") {
@@ -175,6 +188,20 @@ function doPost(e) {
     }
 
     if (op === "push") {
+      const wantsV2 = Number(body.v) === 2 || typeof body.blob === "string";
+      if (existing && (existing.v || 1) >= 2 && !wantsV2) {
+        return jsonOut({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 });
+      }
+      if (wantsV2) {
+        if (!validBlob(body.blob)) return jsonOut({ ok: false, code: 400, error: "Invalid vault blob" });
+        const expected = Number(body.expectedRev);
+        const curRev = existing ? existing.rev || 0 : 0;
+        if (!isFinite(expected) || expected !== curRev) return jsonOut(currentVault(existing)); /* (compare-and-swap) */
+        const now = Math.floor(Date.now() / 1000);
+        const next = { v: 2, tokenHash: tokenHash, rev: curRev + 1, updatedAt: now, blob: body.blob };
+        writeVault(folder, vaultId, next);
+        return jsonOut({ ok: true, v: 2, rev: next.rev, updatedAt: now, pushed: 1, pulled: 0, blob: next.blob });
+      }
       const keys = sanitizeKeys(body.keys);
       const now = Math.floor(Date.now() / 1000);
       const next = {
@@ -197,6 +224,9 @@ function doPost(e) {
     }
 
     if (op === "sync") {
+      if (existing && (existing.v || 1) >= 2) {
+        return jsonOut({ ok: false, code: 409, error: "This vault is encrypted: update the client", v: 2, rev: existing.rev || 0 });
+      }
       const incoming = sanitizeKeys(body.keys);
       const merged = {};
       if (existing && existing.keys) {
