@@ -1,15 +1,20 @@
 {
-  "version": "1.2.13",
+  "version": "1.2.14",
   "items": [
     {
-      "icon": "info",
-      "title": "X-Ray Cast Without a TMDB Key",
-      "text": "The Overview & Cast tab now falls back to Cinemeta's cast, director and writer names when no TMDB key is set (or an answer fails), so the cast strip fills in with elegant monogram circles instead of saying no cast information is available."
+      "icon": "pf_lock",
+      "title": "Parents Guide 2.0",
+      "text": "A full Parents tab in X-Ray with the five standard categories, the community's votes, a 0-10 intensity meter, consensus percentages and the examples people wrote. Spoilers stay hidden until you reveal them, and the age and official certification are shown together."
     },
     {
-      "icon": "ps_seek",
-      "title": "Tidy Scenes Cards",
-      "text": "The playing tag inside a chapter card now stays within its own card on the bottom edge, never running over the neighbouring card or covering the time, whatever the language and label length."
+      "icon": "info",
+      "title": "A Viewer Notice That Fits You",
+      "text": "The startup notice can be a full card with the strongest reason and an example, a compact pill, or off entirely. The guide's meters can be segments, a bar or dots, in severity colours or your accent colour."
+    },
+    {
+      "icon": "set_net",
+      "title": "Steadier Network",
+      "text": "Transient GET failures (timeouts, 5xx, 429 with Retry-After) are retried twice with backoff, runaway responses are capped instead of exhausting memory, and the body buffer can no longer crash on allocation failure."
     },
     "And much more."
   ],

@@ -125,7 +125,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 18
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -425,6 +425,15 @@ static void build(void) {
     set_s(&subS[9], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
   /* a subtitle height kept as one of the old six steps carries over to the % the player and its studio use */
   if (!store_get("subsPosPct", "")[0]) { static const int OLD[6] = { 3, 8, 13, 18, 23, 28 }; int i = atoi(store_get("subsPosition", "1")); char b[8]; snprintf(b, sizeof b, "%d", OLD[i < 0 || i > 5 ? 1 : i]); store_set("subsPosPct", b); }
+  /* Parents guide (dedicated category: the notice, spoilers, the meter and its colours) */
+  { static const Opt PN[] = { { "full", "Full card" }, { "compact", "Compact pill" }, { "off", "Off" } };
+    set_s(&pgS[0], "pgNotice", "Startup viewer notice", "An age and the reasons as a film starts, or nothing", PN, 3, "full"); pgS[0].sec = "Notice"; }
+  { static const Opt SPO[] = { { "blur", "Blur until revealed" }, { "show", "Show" }, { "hide", "Hide" } };
+    set_s(&pgS[1], "pgSpoilers", "Spoiler examples", "What the guide does with examples marked as spoilers", SPO, 3, "blur"); }
+  { static const Opt MET[] = { { "segments", "Segments" }, { "bar", "Bar" }, { "dots", "Dots" } };
+    set_s(&pgS[2], "pgMeter", "Intensity meter", "How each category's level is drawn", MET, 3, "segments"); pgS[2].sec = "Look"; }
+  { static const Opt COL[] = { { "severity", "Severity colours" }, { "accent", "Accent colour" } };
+    set_s(&pgS[3], "pgColors", "Guide colours", "Green to red by what people voted, or the app's accent", COL, 2, "severity"); }
   /* Audio (dedicated category: Track & lip-sync + TV sounds) */
   { static Opt AUDO[NLANGOPTS]; AUDO[0].v = "orig"; AUDO[0].lb = "Original"; for (int i = 1; i < NLANGOPTS; i++) AUDO[i] = LANG_OPTS[i];
     if (!store_get("audOrigDone", NULL)) { if (strcmp(store_get("enableDefaultAudioTrack", "false"), "true")) store_set("defaultAudioTrack", "orig"); store_set("audOrigDone", "1"); }
@@ -450,9 +459,10 @@ static void build(void) {
   set_act(&acctS[0], "__logout", "Log out", ""); /* (who it is: the card above it) */
   int nab = about_opts(), nsy = sync_opts();
   /* grouped intuitively into 4 sections: Watch, Customize, Sync & Account, System; Log out separated at end */
-  Cat c[16] = {
+  Cat c[] = {
     { "Watch", "Playback", "set_play", "Best stream, preferred audio language, auto-play & binge", NULL, playS, 7, 0 },
     { "Watch", "Subtitles", "set_subs", "Languages, dual subtitles, HI/SDH filter, outline & delay step", NULL, subS, 10, 0 },
+    { "Watch", "Parents guide", "pf_lock", "IMDb votes, intensity meters, examples & spoilers", NULL, pgS, 4, 0 },
     { "Watch", "Audio", "set_aud", "Audio language, lip-sync delay, DTS & interface sounds", NULL, audS, 5, 0 },
     { "Watch", "Remote & Night", "wn_remote", "Sleep timer, night dimmer, warm filter, pointer & colour keys", NULL, remS, 9, 0 },
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
@@ -468,7 +478,7 @@ static void build(void) {
     { "System", "About", "info", "Version, updates, watch stats, logs & support", "about", supS, nab, 0 },
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } };
   int fullHome = home_edit_available() && !home_rows_only();
-  ncat = 0; for (int i = 0; i < 16; i++) if ((c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
+  ncat = 0; for (int i = 0; i < (int)(sizeof c / sizeof *c); i++) if ((c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
   play_layout(); S.dirty = 1;
   best_caps_probe(caps_known, NULL); /* (the Dolby Vision row, once the TV has said) */
 }

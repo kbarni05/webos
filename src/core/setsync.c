@@ -39,6 +39,7 @@ static const char *const SYNC_KEYS[] = {
   "subsLang", "subsMode", "subsDualLang", "subsTrayFilter", "subsStripHi", "subsHiPref", "subtitleSize", "subsFont",
   "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle", "subsBright", "subsPosPct",
   "subsPosition", "subsAssStyle", "subsOutlineW", "subsShadow", "subsAlign", "subDelayStep",
+  "pgNotice", "pgSpoilers", "pgMeter", "pgColors",
   /* Audio */
   "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode", "uiSoundVol",
   /* Appearance & UI */

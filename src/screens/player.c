@@ -128,7 +128,7 @@ static struct {
   /* the page's classes as motions: the title block, bar and buttons, the clock, the shades, the paused label, the spinner,
      the loading line, the seek pill, the knob, the prompt, the subtitles' lift */
   Mo in, artA, ttlA, ttlX, ttlY, barA, barY, btnA, btnY, topR, topY, dim, dimT, vig, pzA, bufA, lnA, skA, skS, knA, prA, prY, prB, subB, ccS, pgA, pgY, pwA, pwF;
-  struct { ParGuide g; int age, certAge, guideIn, certIn, asked; unsigned sess; double at, askAt; char cert[24], desc[120]; } pg; /* the viewer notice: an age and what for, as the picture comes, gone in 5 s */
+  struct { ParGuide g; int age, certAge, guideIn, certIn, asked; unsigned sess, reveal; double at, askAt; char cert[24], desc[120]; } pg; /* the viewer notice + the Parents Guide tab: an age, the community's votes and their examples */
   Mo posA; double posAt; int styK; /* the subtitle style card (mode 5): its showing, when the value last changed, which one (0 position, 1 size, 2 colour, 3 background, 4 brightness) */
   Mo dlyA, dlyR; int dlyF; double dlyAt; /* the delay card (mode 4): its showing, its focus ring's place, the focused button, when the value last changed */
   Mo xrayA, xrayX, xrayTabX; int xrayIdx, xrayN, xrayTab, xrayZone, xrayPersonOn, xrayPersonTid, xrayWorkIdx, xrayWorkN, xrayConfirm, xrayConfirmBtn; char xrayPName[96], xrayPRole[96], xrayPImg[300]; /* X-Ray 2.5 hub (mode 8): tabs, actor drill-down, title jump, chapters, stream */
@@ -2270,6 +2270,7 @@ static struct { float x[4], y, w[4], h; } DG; /* the card's buttons, for the poi
 static void dly_draw(void);
 static void pos_draw(void);
 static void xray_draw(void);
+static void pg_ask(void);
 static void live_card_draw(void);
 /* ---- the delay card: the subtitles' timing set while watching. A small card at the top with - and + (a quarter of a
    second each), the delay between them, play / pause and Done; the picture and the lines stay in view, so a change is
@@ -2312,7 +2313,18 @@ static void pos_key(int k) {
   if (k == K_UP) pos_change(1); else if (k == K_DOWN) pos_change(-1); else if (k == K_OK) pos_close(); else if (k == K_LEFT || k == K_RIGHT) nudge_start(&P.nudge, k); }
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
 static struct { float x, y, w, h, ox[16], ow[16], dx, dw; int ov[16], n; } STZ; /* (#95: style card hit rects for pointer) */
-static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[3], tabW[3], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH; int n, ntab; } XRZ; /* X-Ray 2.5 hit rects for pointer */
+static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[4], tabW[4], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH, spX, spY, spW, spH; int n, ntab; } XRZ; /* X-Ray 2.5 hit rects for pointer */
+/* ---- the parents guide's colours and meter (Settings: severity colours or the accent; segments, a bar or dots) ---- */
+static uint32_t pg_col(int lvl) {
+  if (!strcmp(store_get("pgColors", "severity"), "accent")) return lvl > 0 ? ACC2 : WHITE_A(120);
+  switch (lvl) { case PG_SEVERE: return RGB(0xf8, 0x71, 0x71); case PG_MODERATE: return RGB(0xfb, 0x92, 0x3c); case PG_MILD: return RGB(0xf5, 0xc5, 0x42); default: return RGB(0x6e, 0xe7, 0xb7); }
+}
+static void pg_meter(float x, float y, float w, int lvl, float score, uint32_t col) {
+  const char *m = store_get("pgMeter", "segments");
+  if (!strcmp(m, "dots")) { for (int d = 0; d < 4; d++) gfx_circle(x + 7 + d * 18, y + 4, 5, d < lvl ? col : WHITE_A(42)); return; }
+  if (!strcmp(m, "bar")) { gfx_rrect(x, y, w, 8, 4, WHITE_A(38)); float f = score / 10.0f; if (f > 0.02f) gfx_rrect(x, y, w * f, 8, 4, col); return; }
+  float seg = (w - 3 * 6) / 4.0f; for (int d = 0; d < 4; d++) gfx_rrect(x + d * (seg + 6), y, seg, 8, 4, d < lvl ? col : WHITE_A(38));
+}
 static char xrCNames[12][96], xrCRoles[12][96], xrCImgs[12][300]; static int xrCKinds[12], xrCTids[12];
 static double xrSTimes[32]; static char xrSNames[32][96]; static int xrSKinds[32], xrSN, xrSCur;
 static unsigned xrJumpTok;
@@ -2351,7 +2363,7 @@ static void xray_open_work(void) {
   toast(T1("Opening {title}\xe2\x80\xa6", "title", wk->title), 1800, NULL);
   credits_title_imdb(wk->tmdbId, wk->isSeries, on_xray_jump_imdb, r);
 }
-static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
+static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.pg.reveal = 0; if (!P.pg.asked) pg_ask(); mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
 static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; P.xrayConfirm = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
 static void xray_open_actor(int idx) {
   if (idx < 0 || idx >= P.xrayN || idx >= 12) return;
@@ -2386,12 +2398,12 @@ static void xray_key(int k) {
   if (k == K_BACK) { xray_close(); return; }
   if (P.xrayZone == 1) {
     if (k == K_LEFT) { if (P.xrayTab > 0) { P.xrayTab--; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
-    else if (k == K_RIGHT) { if (P.xrayTab < 2) { P.xrayTab++; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
+    else if (k == K_RIGHT) { if (P.xrayTab < 3) { P.xrayTab++; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
     else if (k == K_DOWN || k == K_OK) { if (P.xrayTab != 2) P.xrayZone = 0; }
     else if (k == K_UP) xray_close();
     return;
   }
-  int cnt = P.xrayTab == 0 ? P.xrayN : P.xrayTab == 1 ? xrSN : 0;
+  int cnt = P.xrayTab == 0 ? P.xrayN : P.xrayTab == 1 ? xrSN : P.xrayTab == 3 ? PG_CATS : 0;
   if (k == K_UP) { P.xrayZone = 1; return; }
   if (k == K_DOWN) { xray_close(); return; }
   if (k == K_LEFT) { if (P.xrayIdx > 0) P.xrayIdx--; else nudge_start(&P.nudge, k); }
@@ -2399,6 +2411,7 @@ static void xray_key(int k) {
   else if (k == K_OK) {
     if (P.xrayTab == 0 && P.xrayIdx >= 0 && P.xrayIdx < P.xrayN) xray_open_actor(P.xrayIdx);
     else if (P.xrayTab == 1 && P.xrayIdx >= 0 && P.xrayIdx < xrSN) xray_jump_scene(P.xrayIdx);
+    else if (P.xrayTab == 3 && P.xrayIdx >= 0 && P.xrayIdx < PG_CATS) P.pg.reveal ^= 1u << P.xrayIdx; /* (the examples behind a spoiler, shown or hidden) */
     else xray_close();
   }
 }
@@ -3063,11 +3076,10 @@ static int stalled(VidState vs) {
    nothing (or cannot be reached), the official rating's age alone (TMDB). Nothing usable within 5 s: no notice. */
 static void pg_decide(void) {
   if (P.pg.at || !P.pg.asked || now_() - P.pg.askAt > 5) return; /* (shown once; never late) */
-  if (P.pg.guideIn && P.pg.g.n) { int sev = 0, mod = 0; for (int i = 0; i < P.pg.g.n; i++) { sev += P.pg.g.lvl[i] == PG_SEVERE; mod += P.pg.g.lvl[i] == PG_MODERATE; }
-    P.pg.age = sev >= 3 ? 18 : sev ? 16 : mod ? 13 : 7; P.pg.at = now_(); return; }
+  if (P.pg.guideIn && P.pg.g.n) { P.pg.age = P.pg.g.age; P.pg.at = now_(); return; }
   if (P.pg.guideIn && P.pg.certIn && P.pg.certAge >= 0) { P.pg.age = P.pg.certAge; P.pg.at = now_(); } /* (the age alone, no reasons) */
 }
-static void on_pg(const ParGuide *g, void *ud) { if (!P.open || P.closing || (unsigned)(uintptr_t)ud != P.pg.sess) return; if (g) P.pg.g = *g; P.pg.guideIn = 1; fprintf(stderr, "[notice] guide: %d reasons\n", g ? g->n : -1); pg_decide(); }
+static void on_pg(const ParGuide *g, void *ud) { if (!P.open || P.closing || (unsigned)(uintptr_t)ud != P.pg.sess) return; if (g) P.pg.g = *g; P.pg.guideIn = 1; fprintf(stderr, "[notice] guide: %d votes, age %d\n", g ? g->votes : -1, g ? g->age : -1); pg_decide(); }
 static void on_age(const Rating *r, void *ud) { if (!P.open || P.closing || (unsigned)(uintptr_t)ud != P.pg.sess) return; P.pg.certAge = rating_age(r); P.pg.certIn = 1; snprintf(P.pg.cert, sizeof P.pg.cert, "%s", r ? r->rating : ""); P.pg.desc[0] = 0; for (int i = 0; r && i < r->ndesc && i < 3; i++) { size_t l = strlen(P.pg.desc); snprintf(P.pg.desc + l, sizeof P.pg.desc - l, "%s%s", l ? ", " : "", r->desc[i]); } /* (the rating's own reasons, when it gives them) */ fprintf(stderr, "[notice] rating \"%s\" -> age %d\n", r ? r->rating : "", P.pg.certAge); pg_decide(); }
 static void pg_ask(void) { if (P.pg.asked || P.isTrailer || strncmp(P.id, "tt", 2)) return; P.pg.asked = 1; P.pg.askAt = now_();
   parental_get(P.id, on_pg, (void *)(uintptr_t)P.pg.sess); rating_get(P.type, P.id, on_age, (void *)(uintptr_t)P.pg.sess); }
@@ -3106,7 +3118,7 @@ static void css(void) {
   { float rest = SB_H * pos_pct() / 100.0f; mo_to(&P.subB, (tr || xr) ? SB_H * 0.62f : P.osd ? fmaxf(420, rest) : P.skm ? fmaxf(200, rest) : rest, P.mode == 5 || P.mode == 7 ? .16f : .3f, C_EASE, 0); } /* (the chosen height, never under the controls) */
   mo_to(&P.hvA, P.hvOn ? 1 : 0, .15f, C_EASE, 0); mo_to(&P.ccS, strcmp(P.curSub, "off") ? 0 : 1, .26f, C_OUT, 0);
   mo_to(&P.p2pA, P.isP2p && P.p2pLine[0] && osd ? 1 : 0, .3f, C_EASE, 0); mo_to(&P.srcA, !P.isP2p && P.src[0] && osd ? 1 : 0, .3f, C_EASE, 0); /* (a link or the phone: said in the same place) */
-  { int on = P.pg.at > 0 && now_() - P.pg.at < 6.0; /* 6 s from when it comes, controls or not, then it fades; once only */
+  { const char *pm = store_get("pgNotice", "full"); double dur = !strcmp(pm, "full") ? 8.0 : 6.0; int on = strcmp(pm, "off") && P.pg.at > 0 && now_() - P.pg.at < dur; /* (the choice: full, compact, off) */
     mo_to(&P.pgA, on ? 1 : 0, on ? .5f : .55f, C_EASE, 0); mo_to(&P.pgY, on ? 0 : -14, on ? .6f : .55f, C_OUT, 0); }
   if (P.tray.kind > 0) { mo_to(&P.tray.open, 1, .38f, C_TRIN, 0); mo_to(&P.tray.openA, 1, .18f, C_EASE, 0); }
   else { mo_to(&P.tray.open, .12f, .26f, C_TROUT, 0); mo_to(&P.tray.openA, 0, .2f, C_EASE, .04f); }
@@ -3736,9 +3748,10 @@ static void draw_osd(void) {
      accent badge, then what for, each with three small dots for how much; the reasons come in one after the other */
   if (P.pgA.v > 0.001f) { float x = 72 + P.pgY.v, y = 52 + (46 + 14) * fmaxf(P.p2pA.v, P.srcA.v), h = 52, t = (float)(now_() - P.pg.at); char ag[40]; if (P.pg.age > 0) snprintf(ag, sizeof ag, "%d+", P.pg.age); else snprintf(ag, sizeof ag, "%s", T("All ages"));
     static float nw[PG_CATS]; static unsigned lg; if (lg != i18n_gen() || !nw[0]) { lg = i18n_gen(); for (int c = 0; c < PG_CATS; c++) nw[c] = text_width(parental_cat_name(c), 22, 600, 0); }
-    float bw = text_width(ag, 25, 800, 0) + 22, /* (the age a step above the rest) */ w = 9 + bw + 16; for (int i = 0; i < P.pg.g.n; i++) w += nw[P.pg.g.cat[i]] + 9 + 2 * 10 + 7 + (i + 1 < P.pg.g.n ? 20 : 18); if (!P.pg.g.n) w = 9 + bw + 9; /* (the age alone) */
+    int shown = 0, anyLvl = 0; for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) { shown++; anyLvl = 1; }
+    float bw = text_width(ag, 25, 800, 0) + 22, /* (the age a step above the rest) */ w = 9 + bw + 16; for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) w += nw[P.pg.g.c[i].cat] + 9 + 2 * 10 + 7 + (--shown ? 20 : 18); if (!anyLvl) w = 9 + bw + 9; /* (the age alone) */
     gfx_opacity_push(P.pgA.v);
-    if (!P.pg.g.n) { /* the age alone: one pill, the official rating beside it when there is one ("TV-MA · 16+") */
+    if (!anyLvl) { /* the age alone: one pill, the official rating beside it when there is one ("TV-MA · 16+") */
       char one[200]; int same = !P.pg.cert[0] || !strcmp(P.pg.cert, ag) || (atoi(P.pg.cert) == P.pg.age && strchr(P.pg.cert, '+')); snprintf(one, sizeof one, same ? "%s" : "%s  ·  %s", same ? ag : P.pg.cert, ag);
       if (P.pg.desc[0]) { size_t l = strlen(one); snprintf(one + l, sizeof one - l, "  ·  %s", P.pg.desc); } /* and what for, as the rating says */
       float ow = text_width(one, 25, 800, 0) + 48; lglass_shell(x, y, ow, h, h / 2, RGBA(10, 12, 22, 150), 1); text_draw(one, x + ow / 2, y + (h - text_line_height(25)) / 2, 25, 800, WHITE_A(250), 0, 0, ALIGN_CENTER);
@@ -3747,11 +3760,21 @@ static void draw_osd(void) {
     lglass_shell(x, y, w, h, h / 2, RGBA(10, 12, 22, 150), 1);
     float bx = x + 7, by = y + 7; gfx_rrect(bx, by, bw, h - 14, (h - 14) / 2, acc_a(0.35f)); text_draw(ag, bx + bw / 2, by + (h - 14 - text_line_height(25)) / 2, 25, 800, WHITE_A(255), 0, 0, ALIGN_CENTER);
     float rx = bx + bw + 16, ry = y + (h - text_line_height(22)) / 2, cy = y + h / 2;
-    for (int i = 0; i < P.pg.g.n; i++) { float k = (t - 0.25f - i * 0.12f) / 0.35f; k = k < 0 ? 0 : k > 1 ? 1 : k; k = 1 - (1 - k) * (1 - k); int c = P.pg.g.cat[i], lv = P.pg.g.lvl[i];
+    for (int i = 0; i < P.pg.g.n; i++) { const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl <= 0) continue; float k = (t - 0.25f - i * 0.12f) / 0.35f; k = k < 0 ? 0 : k > 1 ? 1 : k; k = 1 - (1 - k) * (1 - k); int c = pc->cat, lv = pc->lvl;
       if (k > 0.004f) { gfx_opacity_push(k); text_draw(parental_cat_name(c), rx, ry, 22, 600, WHITE_A(225), 0, 0, ALIGN_LEFT);
         for (int d = 0; d < 3; d++) gfx_circle(rx + nw[c] + 9 + 3.5f + d * 10, cy, 3.5f, d < lv ? (lv == PG_SEVERE ? RGB(0xf0, 0xb9, 0x4a) : WHITE_A(220)) : WHITE_A(55));
         gfx_opacity_pop(); }
       rx += nw[c] + 9 + 2 * 10 + 7 + 20; }
+    /* the full notice: one reason under the pill, the strongest category and what people wrote (a spoiler kept back) */
+    if (!strcmp(store_get("pgNotice", "full"), "full")) {
+      int top = -1; float bs = -1; for (int i = 0; i < P.pg.g.n; i++) { const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl > 0 && pc->score > bs) { bs = pc->score; top = i; } }
+      if (top >= 0) { const ParCat *pc = &P.pg.g.c[top]; const char *ex = "";
+        for (int e = 0; e < pc->nex; e++) if (!pc->ex[e].spoiler || !strcmp(store_get("pgSpoilers", "blur"), "show")) { ex = pc->ex[e].t; break; }
+        char ln[420]; if (ex[0]) snprintf(ln, sizeof ln, "%s  ·  %s: %s", parental_cat_name(pc->cat), parental_level_name(pc->lvl), ex);
+        else { char n[12]; snprintf(n, sizeof n, "%d", pc->total); snprintf(ln, sizeof ln, "%s  ·  %s  ·  %s", parental_cat_name(pc->cat), parental_level_name(pc->lvl), T1("Based on {n} votes", "n", n)); }
+        float lw = fminf(text_width(ln, 19, 500, 0) + 36, 900), ly = y + h + 9;
+        lglass_shell(x, ly, lw, 36, 18, RGBA(10, 12, 22, 135), 1);
+        text_draw(ln, x + 18, ly + (36 - text_line_height(19)) / 2, 19, 500, WHITE_A(215), 0, lw - 32, ALIGN_LEFT); } }
     gfx_opacity_pop(); } }
   /* top left, with the controls: a torrent's peers and speed */
   if (P.p2pA.v > 0.001f) { gfx_opacity_push(P.p2pA.v); static TMemo p2W; float tw = tm_width(&p2W, P.p2pLine, 24, 600, 0), w = 16 + 10 + 12 + tw + 20 + 4;
@@ -4531,7 +4554,7 @@ void player_ptr(int type, float x, float y) {
             if (P.xrayPersonOn) { P.xrayWorkIdx = i; if (down) { P.xrayConfirm = 1; P.xrayConfirmBtn = 0; } }
             else {
               P.xrayIdx = i;
-              if (down) { if (P.xrayTab == 0) xray_open_actor(i); else if (P.xrayTab == 1) xray_jump_scene(i); }
+              if (down) { if (P.xrayTab == 0) xray_open_actor(i); else if (P.xrayTab == 1) xray_jump_scene(i); else if (P.xrayTab == 3) P.pg.reveal ^= 1u << i; }
             }
             return;
           }
@@ -4878,13 +4901,13 @@ static void xray_draw(void) {
   gfx_ring(icx - 22, icy - 22, 44, 44, 22, 1.2f, col_alpha(ACC2, 0.58f));
   icon_draw("info", icx - 12, icy - 12, 24, ACC2);
   /* 3 gliding tabs right of center */
-  const char *tLbl[3] = { T("Overview & Cast"), T("Scenes"), T("Stream") };
-  float tW[3], tX[3], tabsTot = 0, tH = 44, tY = icy - tH / 2;
-  for (int i = 0; i < 3; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
+  const char *tLbl[4] = { T("Overview & Cast"), T("Scenes"), T("Stream"), T("Parents guide") };
+  float tW[4], tX[4], tabsTot = 0, tH = 44, tY = icy - tH / 2;
+  for (int i = 0; i < 4; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
   float tabsX0 = XRZ.cx - XRZ.cr - 24 - tabsTot;
   float txCur = tabsX0;
-  XRZ.ntab = 3; XRZ.tabY = tY; XRZ.tabH = tH;
-  for (int i = 0; i < 3; i++) { tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
+  XRZ.ntab = 4; XRZ.tabY = tY; XRZ.tabH = tH;
+  for (int i = 0; i < 4; i++) { tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
     gfx_rrect(txCur, tY, tW[i], tH, tH / 2, WHITE_A(12)); gfx_ring(txCur, tY, tW[i], tH, tH / 2, 1.2f, WHITE_A(28));
     txCur += tW[i] + 10; }
   { int tf = P.xrayZone == 1;
@@ -4894,7 +4917,7 @@ static void xray_draw(void) {
     gfx_rrect_v(px3, tY, pw3, tH, tH / 2, WHITE_A(tf ? 42 : 18), WHITE_A(0));
     gfx_ring(px3, tY, pw3, tH, tH / 2, 1.5f, tf ? WHITE_A(90) : col_alpha(ACC2, 0.72f));
   }
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     int on = i == P.xrayTab, tf = P.xrayZone == 1;
     text_draw(tLbl[i], tX[i] + tW[i] / 2, icy - text_line_height(21) / 2.0f, 21, 700, on ? (tf ? ACC_FG : WHITE_A(255)) : WHITE_A(210), 0, 0, ALIGN_CENTER);
   }
@@ -5084,6 +5107,63 @@ static void xray_draw(void) {
       if (P.xrayX.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 210), RGBA(14, 12, 22, 0));
       if (totW - P.xrayX.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
       gfx_clip_pop();
+    }
+  }
+  /* ---- TAB 3: Parents guide (IMDb's votes, the reasons and how much of each) ---- */
+  else if (P.xrayTab == 3) {
+    ParGuide *g = &P.pg.g;
+    float sy = divY + 16, ph2 = 38;
+    int age = g->n ? g->age : P.pg.certAge; if (age < 0) age = 0;
+    char ag[40]; if (age > 0) snprintf(ag, sizeof ag, "%d+", age); else snprintf(ag, sizeof ag, "%s", T("All ages"));
+    float aw = text_width(ag, 25, 800, 0) + 30;
+    gfx_rrect(x + pad, sy, aw, ph2, ph2 / 2, acc_a(0.35f)); gfx_ring(x + pad, sy, aw, ph2, ph2 / 2, 1.2f, col_alpha(ACC2, 0.7f));
+    text_draw(ag, x + pad + aw / 2, sy + (ph2 - text_line_height(25)) / 2, 25, 800, WHITE_A(255), 0, 0, ALIGN_CENTER);
+    float mx = x + pad + aw + 10;
+    if (P.pg.cert[0]) { float cw2 = text_width(P.pg.cert, 19, 700, 0) + 24; gfx_rrect(mx, sy, cw2, ph2, ph2 / 2, WHITE_A(14)); gfx_ring(mx, sy, cw2, ph2, ph2 / 2, 1, WHITE_A(28)); text_draw(P.pg.cert, mx + cw2 / 2, sy + (ph2 - text_line_height(19)) / 2, 19, 700, WHITE_A(230), 0, 0, ALIGN_CENTER); mx += cw2 + 10; }
+    if (g->votes > 0) { char n[16], vb[64]; snprintf(n, sizeof n, "%d", g->votes); snprintf(vb, sizeof vb, "%s", T1("Based on {n} votes", "n", n)); text_draw(vb, mx, sy + (ph2 - text_line_height(19)) / 2, 19, 500, WHITE_A(180), 0, 0, ALIGN_LEFT); }
+    if (age > 0) { const char *ex = T("Community guide, IMDb votes"); text_draw(ex, x + W - pad, sy + (ph2 - text_line_height(18)) / 2, 18, 500, WHITE_A(140), 0, 0, ALIGN_RIGHT); }
+    float rowY = sy + 62, cardW = 276, cardH = 330, gap = (W - 2 * pad - PG_CATS * cardW) / (PG_CATS - 1);
+    XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH; XRZ.n = 0;
+    if (!P.pg.guideIn) {
+      float cx2 = x + W / 2, cy2 = rowY + cardH / 2;
+      gfx_ring(cx2 - 18, cy2 - 18, 36, 36, 18, 3, WHITE_A(48));
+      float ph = clock_ph(0.9) * 6.2832f; for (int q = 0; q <= 10; q++) { float an = ph - 2.356f + 1.5708f * q / 10; gfx_circle(cx2 + cosf(an) * 16.5f, cy2 + sinf(an) * 16.5f, 2, ACC2); }
+    } else if (!g->n) {
+      text_draw(T("No parents guide votes yet"), x + pad, rowY + 40, 23, 500, WHITE_A(160), 0, W - 2 * pad, ALIGN_LEFT);
+      if (P.pg.desc[0]) text_draw(P.pg.desc, x + pad, rowY + 76, 20, 500, WHITE_A(135), 0, W - 2 * pad, ALIGN_LEFT);
+    } else {
+      for (int i = 0; i < PG_CATS && i < g->n; i++) {
+        ParCat *pc = &g->c[i];
+        float cx2 = x + pad + i * (cardW + gap), cy2 = rowY;
+        int foc = P.mode == 8 && P.xrayZone == 0 && i == P.xrayIdx; uint32_t col = pg_col(pc->lvl);
+        XRZ.cardX[i] = cx2; XRZ.n = i + 1;
+        gfx_rrect(cx2, cy2, cardW, cardH, 22, WHITE_A(foc ? 26 : 10));
+        if (foc) gfx_rrect_v(cx2, cy2, cardW, cardH, 22, WHITE_A(16), WHITE_A(0));
+        gfx_ring(cx2, cy2, cardW, cardH, 22, foc ? 1.8f : 1, foc ? col_alpha(col, 0.9f) : WHITE_A(24));
+        if (foc) gfx_rrect(cx2 + cardW * 0.25f, cy2 + cardH + 4, cardW * 0.5f, 4, 2, col);
+        if (pc->lvl > 0) gfx_rrect(cx2 + 18, cy2 + 18, cardW - 36, 4, 2, col_alpha(col, 0.9f));
+        text_draw_wrapped(parental_cat_name(pc->cat), cx2 + 18, cy2 + (pc->lvl > 0 ? 32 : 18), cardW - 36, 2, 22, 700, WHITE_A(250), 0, ALIGN_LEFT, 28);
+        if (pc->total > 0) {
+          const char *lv = parental_level_name(pc->lvl); float lw = text_width(lv, 18, 700, 0) + 20;
+          gfx_rrect(cx2 + 18, cy2 + 90, lw, 30, 15, col_alpha(col, pc->lvl > 0 ? 0.26f : 0.12f)); gfx_ring(cx2 + 18, cy2 + 90, lw, 30, 15, 1, col_alpha(col, pc->lvl > 0 ? 0.7f : 0.3f));
+          text_draw(lv, cx2 + 18 + lw / 2, cy2 + 90 + (30 - text_line_height(18)) / 2, 18, 700, pc->lvl > 0 ? col : WHITE_A(190), 0, 0, ALIGN_CENTER);
+          pg_meter(cx2 + 18, cy2 + 130, cardW - 36, pc->lvl, pc->score, col);
+          char sb[64]; snprintf(sb, sizeof sb, "%.1f/10", pc->score);
+          text_draw(sb, cx2 + 18, cy2 + 146, 16, 700, WHITE_A(190), 0, 0, ALIGN_LEFT);
+          int pct = pc->total > 0 ? (int)(100.0f * pc->votes[pc->lvl] / pc->total + 0.5f) : 0;
+          snprintf(sb, sizeof sb, "%d%%", pct); text_draw(sb, cx2 + cardW - 18, cy2 + 146, 16, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
+          float ey = cy2 + 174;
+          int shown = 0;
+          for (int e = 0; e < pc->nex && shown < 2 && ey < cy2 + cardH - 26; e++) {
+            if (pc->ex[e].spoiler && !(P.pg.reveal & (1u << i))) { if (e == 0) { gfx_rrect(cx2 + 18, ey, cardW - 36, 28, 14, WHITE_A(16)); text_draw(T("Spoiler · OK to show"), cx2 + 18 + 12, ey + (28 - text_line_height(16)) / 2, 16, 600, WHITE_A(150), 0, 0, ALIGN_LEFT); ey += 34; } continue; }
+            int nl = text_draw_wrapped(pc->ex[e].t, cx2 + 18, ey, cardW - 36, 2, 17, 500, WHITE_A(205), 0, ALIGN_LEFT, 23);
+            ey += nl * 23 + 8; shown++;
+          }
+          if (!pc->nex) text_draw(T("No examples yet"), cx2 + 18, cy2 + 174, 17, 500, WHITE_A(120), 0, cardW - 36, ALIGN_LEFT);
+        } else {
+          text_draw(T("No votes yet"), cx2 + 18, cy2 + 96, 19, 500, WHITE_A(130), 0, cardW - 36, ALIGN_LEFT);
+        }
+      }
     }
   }
   /* ---- TAB 2: Structured Liquid-Glass Stream Diagnostics ---- */
