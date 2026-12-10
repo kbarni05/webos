@@ -62,7 +62,7 @@ static Tween supK; static int supWant; /* the support row: which code shows (0 t
 #include "core/usb.h"
 
 typedef struct { const char *v, *lb; } Opt;
-typedef struct { char k[160]; char lb[96], ds[200]; const Opt *opts; int nopts; const char *d; int action, info, raw, off, sub, danger; Opt dyn[40]; char dynS[40][64]; } Setting; /* off: greyed, not selectable; danger: an ending (Disconnect), as Log out: under a line, in its red, with its mark */
+typedef struct { char k[160]; char lb[96], ds[200]; const char *sec; const Opt *opts; int nopts; const char *d; int action, info, raw, off, sub, danger; Opt dyn[40]; char dynS[40][64]; } Setting; /* off: greyed, not selectable; danger: an ending (Disconnect), as Log out: under a line, in its red, with its mark */
 typedef struct { const char *g, *lb, *ic, *ds; const char *prev; Setting *opts; int n; int out, go; } Cat; /* go: the tab is the button (1 the player's customising, 2 Home's), its page a big picture of it playing */
 static const Opt OO[] = { { "true", "On" }, { "false", "Off" } };
 static const Opt PWO[] = { { "false", "Off" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } }; /* (previews before playing: how much of the film first) */
@@ -97,15 +97,35 @@ const char *settings_look_default(const char *k) { return look_def(k); }
 static const Opt NC[] = { { "large", "Large" }, { "compact", "Compact" } }, BR[] = { { "100", "100%" }, { "80", "80%" }, { "60", "60%" }, { "40", "40%" } };
 /* the player's choices for one of its keys, as Settings lists them, and its default (the Player studio reads them here) */
 int settings_player_choices(const char *k, const char **v, const char **lb, int max, const char **def) {
-  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = { { "seekStep", SEEK, 5, "10" }, { "aspectMode", ASPECT, 3, "fit" }, { "skipIntro", SKIPO, 3, "auto" }, { "nextCard", NC, 2, "large" },
-    { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" }, { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsAssStyle", ASSO, 2, "styled" }, { "seekPreviews", OO, 2, "true" }, { "showChapters", OO, 2, "true" }, { "seekPreviewsWait", PWO, 7, "80" } };
+  static const Opt OWO[] = { { "1", "1 px" }, { "2", "2 px" }, { "3", "3 px" }, { "4", "4 px" } };
+  static const Opt SHO[] = { { "off", "Off" }, { "soft", "Soft" }, { "strong", "Strong" } };
+  static const Opt SA[] = { { "auto", "Auto" }, { "center", "Center" }, { "left", "Left" }, { "right", "Right" } };
+  static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } };
+  static const Opt DMO[] = { { "0", "Off" }, { "15", "15%" }, { "30", "30%" }, { "45", "45%" } };
+  static const Opt WNO[] = { { "off", "Off" }, { "warm", "Warm" }, { "candle", "Candle" } };
+  static const Opt SLPO[] = { { "0", "Off" }, { "15", "15 min" }, { "30", "30 min" }, { "60", "60 min" }, { "90", "90 min" }, { "ep", "End of episode" } };
+  static const Opt TZO[] = { { "off", "Off" }, { "UTC", "UTC" }, { "UTC-8", "UTC-8" }, { "UTC-5", "UTC-5" }, { "UTC-3", "UTC-3" }, { "UTC+1", "UTC+1" }, { "UTC+2", "UTC+2" }, { "UTC+3", "UTC+3" }, { "UTC+5:30", "UTC+5:30" }, { "UTC+8", "UTC+8" }, { "UTC+9", "UTC+9" }, { "UTC+10", "UTC+10" } };
+  static const Opt LSO[] = { { "0", "Auto" }, { "30", "30s" }, { "60", "60s" }, { "85", "85s" }, { "120", "120s" } };
+  static const Opt NCO[] = { { "3", "3 s" }, { "5", "5 s" }, { "10", "10 s" }, { "15", "15 s" }, { "0", "Manual only" } };
+  static const Opt BLO[] = { { "0", "Off" }, { "2", "2 episodes" }, { "3", "3 episodes" }, { "5", "5 episodes" } };
+  static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } };
+  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = {
+    { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "playerPtr", OO, 2, "false" },
+    { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "nextCard", NC, 2, "large" },
+    { "bingeWatch", OO, 2, "true" }, { "nextCountdown", NCO, 5, "10" }, { "bingeLimit", BLO, 4, "0" },
+    { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" },
+    { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsAssStyle", ASSO, 2, "styled" },
+    { "subsOutlineW", OWO, 4, "2" }, { "subsShadow", SHO, 3, "off" }, { "subsAlign", SA, 4, "auto" },
+    { "subsStripHi", OO, 2, "false" }, { "subDelayStep", DSO, 4, "0.25" },
+    { "oledDim", DMO, 4, "0" }, { "warmNight", WNO, 3, "off" }, { "sleepTimer", SLPO, 6, "0" }, { "secondClock", TZO, 12, "off" },
+    { "seekPreviews", OO, 2, "true" }, { "showChapters", OO, 2, "true" }, { "seekPreviewsWait", PWO, 7, "80" } };
   for (size_t i = 0; i < sizeof PL / sizeof PL[0]; i++) if (!strcmp(PL[i].k, k)) { int n = PL[i].n < max ? PL[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = PL[i].o[j].v; if (lb) lb[j] = PL[i].o[j].lb; } if (def) *def = PL[i].d; return n; }
   if (def) *def = ""; return 0; }
 static int lookList, openLookList; /* Appearance as the plain list (else two rows: Home Studio, All options as a list) */
-#define NCAT 12
+#define NCAT 18
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[34], audS[16], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[22];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -123,7 +143,10 @@ static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats
 #define PKY (WY + 98)        /* the choices under their heading */
 #define PKH (COLH - 98)
 #define ROWGAP 4.0f
-#define HEADH 46.0f          /* the heading of the panel: 38 px on a 46 px line, 18 under it */
+#define HEADH 46.0f          /* the heading of the panel: 38 px on a 46 px line */
+#define PIN_H 88.0f          /* pinned panel header: title (46) + live description (30) + breathing gap */
+#define BODY_Y (CLY + PIN_H)
+#define BODY_H (CLH - PIN_H)
 
 /* the focus highlight: one pill per column that glides between rows (rows of different heights) and fades its colour */
 typedef struct { Tween y, h, a, in; int on; uint32_t from, to; Timer1 ct, pr; } Hl;
@@ -135,7 +158,7 @@ static struct {
   double enterAt, optsAt, pickAt, keysAt; int optsDir, keysZone;
   /* the layout (measured when something changes, never per frame) */
   int dirty; float catY[NCAT], grpY[NCAT], catsH; int catK[NCAT], grpK[NCAT], gap[NCAT];
-  float optY[MAXROWS], optH[MAXROWS], optTot, prevH; int optN, optN0; RowA ra[MAXROWS]; int raShown;
+  float optY[MAXROWS], optH[MAXROWS], optSecY[MAXROWS], optTot, prevH; int optN, optN0; RowA ra[MAXROWS]; int raShown;
 } S;
 static void set_s(Setting *s, const char *k, const char *lb, const char *ds, const Opt *o, int n, const char *d) { memset(s, 0, sizeof *s); snprintf(s->k, sizeof s->k, "%s", k); snprintf(s->lb, sizeof s->lb, "%s", lb); snprintf(s->ds, sizeof s->ds, "%s", ds ? ds : ""); s->opts = o; s->nopts = n; s->d = d; }
 static void set_act(Setting *s, const char *k, const char *lb, const char *ds) { set_s(s, k, lb, ds, NULL, 0, ""); s->action = 1; }
@@ -226,27 +249,28 @@ static int prof_opts(void) { int n = 0;
   if (profiles_count() < PROF_MAX) set_act(&profS[n++], "__profAdd", "Add", "");
   if (profiles_on()) set_s(&profS[n++], "__profAsk", "Ask at start", "", OO, 2, "true");
   return n; }
+static int sync_opts(void) {
+  int n = 0; syncSeen = setsync_serial();
+  char ss[180]; setsync_status(ss, sizeof ss);
+  Setting *cs = &syncS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1; cs->sec = "Cloud settings sync";
+  if (setsync_configured()) {
+    set_act(&syncS[n++], "__syncQr", "Show pairing QR code", "Scan with your phone to pair another device in 1 tap");
+    set_act(&syncS[n++], "__syncNow", "Sync settings now", "Two-way merge with your other devices");
+    set_act(&syncS[n++], "__syncPull", "Restore settings from cloud", "Download your saved settings (useful after reinstall)");
+    set_act(&syncS[n++], "__syncPush", "Upload settings to cloud", "Overwrite cloud backup with this TV\xe2\x80\x99s settings");
+    set_s(&syncS[n++], "syncAuto", "Auto cloud sync", "Sync settings automatically in the background", OO, 2, "true");
+  } else {
+    set_act(&syncS[n++], "__syncGuide", "Google Drive setup QR", "60-second setup wizard & Code.gs for free Google Drive sync");
+  }
+  Setting *bk = &syncS[n++]; set_act(bk, "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); bk->sec = "Local backup";
+  return n;
+}
 static int about_opts(void) {
-  int n = 0; const char *av = update_avail(); int st = update_state(); aboutSeen = update_serial(); syncSeen = setsync_serial();
+  int n = 0; const char *av = update_avail(); int st = update_state(); aboutSeen = update_serial();
   /* the rows say what they do and no more: only the support row has words under it (an install says how it goes, while it goes) */
   if (welcome_support_url()[0]) set_act(&supS[n++], "__support", "Support the project / Request a feature", "Your support keeps it going, and feature requests are welcome there. A star helps others find it"); /* first (owner, 2026-11-25): its codes in view, the panel's room; the rows after it by scrolling */
   if (av) { Setting *s = &supS[n++]; set_act(s, "__upd", st == UPD_INSTALLING ? T1("Installing version {v}…", "v", av) : T1("Install version {v}", "v", av), update_msg()); s->raw = 1; }
   { Setting *s = &supS[n++]; set_act(s, "__check", T("Check for updates"), ""); s->raw = 1; } /* (its answer comes as a toast) */
-  set_act(&supS[n++], "__logs", "Report a bug / Share logs", "");
-  set_act(&supS[n++], "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); /* (#12) */
-  { /* Cloud Settings Sync (Google Drive / GitHub Gist / Cloudflare) */
-    char ss[180]; setsync_status(ss, sizeof ss);
-    Setting *cs = &supS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1;
-    if (setsync_configured()) {
-      set_act(&supS[n++], "__syncQr", "Show pairing QR code", "Scan with your phone to pair another device in 1 tap");
-      set_act(&supS[n++], "__syncNow", "Sync settings now", "Two-way merge with your other devices");
-      set_act(&supS[n++], "__syncPull", "Restore settings from cloud", "Download your saved settings (useful after reinstall)");
-      set_act(&supS[n++], "__syncPush", "Upload settings to cloud", "Overwrite cloud backup with this TV\xe2\x80\x99s settings");
-      set_s(&supS[n++], "syncAuto", "Auto cloud sync", "Sync settings automatically in the background", OO, 2, "true");
-    } else {
-      set_act(&supS[n++], "__syncGuide", "Google Drive setup QR", "60-second setup wizard & Code.gs for free Google Drive sync");
-    }
-  }
   { /* (v1.2.3: Watch stats summary computed locally from Library) */
     int mov = 0, ser = 0; double hrs = 0;
     cJSON *lib = store_node("lib"); const cJSON *it;
@@ -254,16 +278,17 @@ static int about_opts(void) {
       if (js_bool(it, "removed", 0)) continue;
       const char *ty = js_str(it, "type", "");
       if (!strcmp(ty, "movie")) mov++; else if (!strcmp(ty, "series")) ser++;
-      const cJSON *st = js_obj(it, "state");
-      double ow = js_num(st, "overallTimeWatched", 0); if (ow <= 0) ow = js_num(st, "timeWatched", 0);
+      const cJSON *st2 = js_obj(it, "state");
+      double ow = js_num(st2, "overallTimeWatched", 0); if (ow <= 0) ow = js_num(st2, "timeWatched", 0);
       if (ow > 0) hrs += ow / 3600000.0;
     }
     char ds[160]; snprintf(ds, sizeof ds, "%d %s  \xc2\xb7  %d %s  \xc2\xb7  %.0f h", mov, T("Movies"), ser, T("Series"), hrs);
     Setting *ws = &supS[n++]; set_act(ws, "__stats", T("Watch stats"), ds); ws->raw = 1;
   }
-  { extern int crashrep_available(void); if (crashrep_available()) { extern int crashrep_summaries_built(void); int sm = crashrep_summaries_built(); set_s(&supS[n++], "crashReports", sm ? "Send crash and device reports" : "Send crash reports", "", OO, 2, sm ? "true" : "false"); } /* (one switch for both: the owner, 2026-12-01) */ } /* (only a crash: sealed, kept 30 days; core/crashrep.c. Help improve playback: a short summary after a film, no title or address: crashrep_film_end. Both on by default, the owner 2026-12-01) */
-  set_act(&supS[n++], "__discord", "Join our Discord", ""); /* Discord's mark beside it; OK: a card with its code (before the support row: that one takes the room left) */
-  set_s(&supS[n++], "nerdStats", "Stats for nerds", "", OO, 2, "false"); /* under it: the list scrolls to it */
+  set_act(&supS[n++], "__logs", "Report a bug / Share logs", "");
+  { extern int crashrep_available(void); if (crashrep_available()) { extern int crashrep_summaries_built(void); int sm = crashrep_summaries_built(); set_s(&supS[n++], "crashReports", sm ? "Send crash and device reports" : "Send crash reports", "", OO, 2, sm ? "true" : "false"); } }
+  set_act(&supS[n++], "__discord", "Join our Discord", "");
+  set_s(&supS[n++], "nerdStats", "Stats for nerds", "", OO, 2, "false");
   return n;
 }
 /* Cache torrents on USB: a switch for the drive there (kept per drive), greyed with "No drive" when there is none */
@@ -279,13 +304,39 @@ static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_a
 static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
-  playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; playS[n++] = playBase[16]; /* (#95: pointer during playback) */ /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
-  playS[n++] = playBase[17]; playS[n++] = playBase[18]; playS[n++] = playBase[25]; playS[n++] = playBase[28]; playS[n++] = playBase[29]; playS[n++] = playBase[30]; playS[n++] = playBase[33]; playS[n++] = playBase[19]; playS[n++] = playBase[20]; playS[n++] = playBase[26]; playS[n++] = playBase[27]; playS[n++] = playBase[31]; playS[n++] = playBase[32]; /* (#1 sleepTimer, #4 seekLongStep, watchedPct, nextCountdown, bingeLimit, oledDim, warmNight, #13 addonTimeout, #7 upcomingDays, #137 hideAdult, #146 secondClock, metaSource, streamLangBoost) */
-  playS[n++] = playBase[21]; playS[n++] = playBase[22]; playS[n++] = playBase[23]; playS[n++] = playBase[24]; /* (#14 colour-key shortcuts) */
-  playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
-  ts_row(); playS[n++] = playBase[14];
-  iUsb = n; playS[n++] = playBase[5]; /* the USB cache, last */
+  /* Playback: Streams & quality + Binge & progress */
+  playS[n] = playBase[4]; playS[n++].sec = "Streams & quality";
+  if (best_on() && !home_rows_only()) { playS[n] = playBase[15]; playS[n++].sec = NULL; }
+  playS[n] = playBase[32]; playS[n++].sec = NULL;
+  { const TvCaps *tc = best_caps(); if (tc && tc->dv) { playS[n] = playBase[7]; playS[n++].sec = NULL; } }
+  playS[n] = playBase[1]; playS[n++].sec = "Binge & progress";
+  playS[n] = playBase[25]; playS[n++].sec = NULL;
+  playS[n] = playBase[28]; playS[n++].sec = NULL;
+  playS[n] = playBase[29]; playS[n++].sec = NULL;
   set_count(playS, n);
+  /* Remote & Night Mode: Night comfort + Remote & shortcuts */
+  n = 0;
+  remS[n] = playBase[17]; remS[n++].sec = "Night comfort";
+  remS[n] = playBase[30]; remS[n++].sec = NULL;
+  remS[n] = playBase[33]; remS[n++].sec = NULL;
+  remS[n] = playBase[16]; remS[n++].sec = "Remote & shortcuts";
+  remS[n] = playBase[18]; remS[n++].sec = NULL;
+  remS[n] = playBase[21]; remS[n++].sec = NULL;
+  remS[n] = playBase[22]; remS[n++].sec = NULL;
+  remS[n] = playBase[23]; remS[n++].sec = NULL;
+  remS[n] = playBase[24]; remS[n++].sec = NULL;
+  set_count(remS, n);
+  /* Content & Network: Catalogs & display + Addons & torrents */
+  n = 0;
+  netS[n] = playBase[31]; netS[n++].sec = "Catalogs & display";
+  netS[n] = playBase[26]; netS[n++].sec = NULL;
+  netS[n] = playBase[20]; netS[n++].sec = NULL;
+  netS[n] = playBase[27]; netS[n++].sec = NULL;
+  netS[n] = playBase[19]; netS[n++].sec = "Addons & torrents";
+  netS[n] = playBase[13]; netS[n++].sec = NULL;
+  ts_row(); netS[n] = playBase[14]; netS[n++].sec = NULL;
+  iUsb = n; netS[n] = playBase[5]; netS[n++].sec = NULL;
+  set_count(netS, n);
   if (home_edit_available() && !lookList) { /* two rows: the studio on Home (at its far end: Press [yellow] on Home), and every setting as a list (screen readers, an empty Home, a remote without colour keys) */
     n = 0; set_act(&lookS[n++], "__homeEdit", home_rows_only() ? "Arrange rows" : "Home Studio", home_rows_only() ? "" : "Change how Home looks, on Home itself"); set_act(&lookS[n++], "__lookList", "All options as a list", "");
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = NULL; set_count(lookS, n); }
@@ -293,8 +344,9 @@ static void play_layout(void) {
     lookS[n++] = playBase[3]; if (on) { if (!home_rows_only()) lookS[n++] = lookB[3]; lookS[n++] = playBase[6]; } /* (Where: the LG face's own; a rows-only face's trailer plays behind Home) */ /* (where they play and their volume, right under them while they are on) */
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = "look"; set_count(lookS, n); }
   set_count(traktS, trakt_opts());
+  set_count(syncS, sync_opts());
   set_count(supS, about_opts());
-  set_count(audS, strcmp(store_get("uiSound", "true"), "false") ? 15 : 14); /* the sound level: its last row, only while the sounds are on */
+  set_count(audS, strcmp(store_get("uiSound", "true"), "false") ? 5 : 4); /* the sound level: its last row, only while the sounds are on */
 }
 static void usb_row(void) {
   Setting *s = &playBase[5]; UsbDrive d; usbSeen = usb_serial();
@@ -353,37 +405,36 @@ static void build(void) {
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
-  /* the subtitle languages, beside the audio one (how subtitles look: Player Studio) */
-  set_s(&audS[1], "subsLang", "Default subtitles", "Chosen by itself when a film starts", LANG_OPTS, NLANGOPTS, "eng");
-  { static const Opt SM[] = { { "all", "All subtitles" }, { "forced", "Forced only" } }; /* (PR #50: forced tracks are the lines in another language and the signs) */
-    set_s(&audS[2], "subsMode", "Subtitle preference", "Forced only: just the lines in another language and the signs, from a forced track", SM, 2, "all"); }
-  { static const Opt SF[] = { { "all", "All" }, { "def", "Default language only" }, { "def+eng", "Default + English" }, { "eng", "English" }, { "eng,fre,gre", "English, French, Greek" }, { "eng,spa", "English, Spanish" }, { "eng,ara", "English, Arabic" }, { "eng,heb", "English, Hebrew" }, { "eng,ger", "English, German" }, { "eng,ita", "English, Italian" }, { "eng,por", "English, Portuguese" }, { "eng,tur", "English, Turkish" }, { "eng,dut", "English, Dutch" }, { "eng,pol", "English, Polish" }, { "eng,rum", "English, Romanian" }, { "eng,rus", "English, Russian" } }; /* (#162) */
-    set_s(&audS[3], "subsTrayFilter", "Subtitles shown", "Filter the subtitle tray to only chosen languages", SF, (int)(sizeof SF / sizeof SF[0]), "all"); }
-  { static const Opt SA[] = { { "auto", "Auto" }, { "center", "Center" }, { "left", "Left" }, { "right", "Right" } }; /* (#127) */
-    set_s(&audS[4], "subsAlign", "Subtitle alignment", "Auto right-aligns Hebrew, Arabic, Persian and Urdu; centers other languages", SA, 4, "auto"); }
-  set_s(&audS[5], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, ""); /* (#10) */
-  { static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } }; /* (#11) */
-    set_s(&audS[6], "subsHiPref", "Hearing-impaired (SDH/CC)", "Auto-selection preference for SDH / closed-caption tracks", HIO, 3, "any"); }
-  set_s(&audS[7], "subsStripHi", "Clean HI / SDH subtitles", "Strip [music], (sound effects) and speaker tags from text subtitles", OO, 2, "false");
-  { static const Opt OWO[] = { { "1", "1 px" }, { "2", "2 px" }, { "3", "3 px" }, { "4", "4 px" } }; /* (#5) */
-    set_s(&audS[8], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
-  { static const Opt SHO[] = { { "off", "Off" }, { "soft", "Soft" }, { "strong", "Strong" } }; /* (#5) */
-    set_s(&audS[9], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
-  { static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } }; /* (#3) */
-    set_s(&audS[10], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
-  { static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } }; /* (v1.2.3 QoL) */
-    set_s(&audS[11], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
+  /* Subtitles (dedicated category: Languages & filtering + Appearance & timing) */
+  set_s(&subS[0], "subsLang", "Default subtitles", "Chosen by itself when a film starts", LANG_OPTS, NLANGOPTS, "eng"); subS[0].sec = "Languages & filtering";
+  { static const Opt SM[] = { { "all", "All subtitles" }, { "forced", "Forced only" } };
+    set_s(&subS[1], "subsMode", "Subtitle preference", "Forced only: just the lines in another language and the signs, from a forced track", SM, 2, "all"); }
+  { static const Opt SF[] = { { "all", "All" }, { "def", "Default language only" }, { "def+eng", "Default + English" }, { "eng", "English" }, { "eng,fre,gre", "English, French, Greek" }, { "eng,spa", "English, Spanish" }, { "eng,ara", "English, Arabic" }, { "eng,heb", "English, Hebrew" }, { "eng,ger", "English, German" }, { "eng,ita", "English, Italian" }, { "eng,por", "English, Portuguese" }, { "eng,tur", "English, Turkish" }, { "eng,dut", "English, Dutch" }, { "eng,pol", "English, Polish" }, { "eng,rum", "English, Romanian" }, { "eng,rus", "English, Russian" } };
+    set_s(&subS[2], "subsTrayFilter", "Subtitles shown", "Filter the subtitle tray to only chosen languages", SF, (int)(sizeof SF / sizeof SF[0]), "all"); }
+  set_s(&subS[3], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, "");
+  { static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } };
+    set_s(&subS[4], "subsHiPref", "Hearing-impaired (SDH/CC)", "Auto-selection preference for SDH / closed-caption tracks", HIO, 3, "any"); }
+  set_s(&subS[5], "subsStripHi", "Clean HI / SDH subtitles", "Strip [music], (sound effects) and speaker tags from text subtitles", OO, 2, "false");
+  { static const Opt SA[] = { { "auto", "Auto" }, { "center", "Center" }, { "left", "Left" }, { "right", "Right" } };
+    set_s(&subS[6], "subsAlign", "Subtitle alignment", "Auto right-aligns Hebrew, Arabic, Persian and Urdu; centers other languages", SA, 4, "auto"); subS[6].sec = "Appearance & timing"; }
+  { static const Opt OWO[] = { { "1", "1 px" }, { "2", "2 px" }, { "3", "3 px" }, { "4", "4 px" } };
+    set_s(&subS[7], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
+  { static const Opt SHO[] = { { "off", "Off" }, { "soft", "Soft" }, { "strong", "Strong" } };
+    set_s(&subS[8], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
+  { static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } };
+    set_s(&subS[9], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
   /* a subtitle height kept as one of the old six steps carries over to the % the player and its studio use */
   if (!store_get("subsPosPct", "")[0]) { static const int OLD[6] = { 3, 8, 13, 18, 23, 28 }; int i = atoi(store_get("subsPosition", "1")); char b[8]; snprintf(b, sizeof b, "%d", OLD[i < 0 || i > 5 ? 1 : i]); store_set("subsPosPct", b); }
-  /* the audio language: Original (the film's own track, as it starts) first and by default, then a language, picked by
-     itself when a film has it (one row: the old "Auto audio track" switch is folded in: off was Original) */
+  /* Audio (dedicated category: Track & lip-sync + TV sounds) */
   { static Opt AUDO[NLANGOPTS]; AUDO[0].v = "orig"; AUDO[0].lb = "Original"; for (int i = 1; i < NLANGOPTS; i++) AUDO[i] = LANG_OPTS[i];
-    if (!store_get("audOrigDone", NULL)) { if (strcmp(store_get("enableDefaultAudioTrack", "false"), "true")) store_set("defaultAudioTrack", "orig"); store_set("audOrigDone", "1"); } /* (once: the switch off was the original track) */
-    set_s(&audS[0], "defaultAudioTrack", "Default audio language", "", AUDO, NLANGOPTS, "orig"); }
-  set_s(&audS[12], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
-  set_s(&audS[13], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true");
-  { int v = atoi(store_get("uiSoundVol", "10")); if (v > 40) store_set("uiSoundVol", "40"); else if (v % 5 || v < 5) { char b[8]; snprintf(b, sizeof b, "%d", v < 5 ? 5 : (v + 2) / 5 * 5); store_set("uiSoundVol", b); } } /* (a level from before, or a phone's: the nearest one here, 40 at most) */
-  set_s(&audS[14], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audS[14].sub = 1; /* (under the sounds, while they are on: play_layout) */
+    if (!store_get("audOrigDone", NULL)) { if (strcmp(store_get("enableDefaultAudioTrack", "false"), "true")) store_set("defaultAudioTrack", "orig"); store_set("audOrigDone", "1"); }
+    set_s(&audS[0], "defaultAudioTrack", "Default audio language", "Automatically pick this audio language, or Original for each film\xe2\x80\x99s own", AUDO, NLANGOPTS, "orig"); audS[0].sec = "Track & lip-sync"; }
+  { static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } };
+    set_s(&audS[1], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
+  set_s(&audS[2], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
+  set_s(&audS[3], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true"); audS[3].sec = "TV sounds";
+  { int v = atoi(store_get("uiSoundVol", "10")); if (v > 40) store_set("uiSoundVol", "40"); else if (v % 5 || v < 5) { char b[8]; snprintf(b, sizeof b, "%d", v < 5 ? 5 : (v + 2) / 5 * 5); store_set("uiSoundVol", b); } }
+  set_s(&audS[4], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audS[4].sub = 1;
   set_s(&lookAcc, "accent", "Accent colour", "Dynamic: the colours of the title you open", ACCENT_OPTS, 20, look_def("accent")); /* first, right under its picture */
   set_s(&lookB[1], "clockFormat", "Clock", "24-hour or 12-hour time, everywhere the app shows it", CLOCKO, 2, look_def("clockFormat"));
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
@@ -397,23 +448,27 @@ static void build(void) {
     s->opts = s->dyn; s->nopts = n; }
   int nl = lang_opts(), nk = keys_opts(), na = addon_opts();
   set_act(&acctS[0], "__logout", "Log out", ""); /* (who it is: the card above it) */
-  int nab = about_opts();
-  /* grouped by task: what you watch, what the screens look like, account and system; Log out on its own, last */
-  Cat c[NCAT] = {
-    { "General", "Playback", "set_play", "Best stream, next episode, torrents", NULL, playS, 6, 0 }, /* (the counts: play_layout) */
-    { "General", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "", "hdemo", NULL, 0, 0, 2 }, /* (the tab itself opens it, on Home; its page, the studio playing) */
-    { "General", "Player Studio", "ps_picture", "", "pdemo", NULL, 0, 0, 1 }, /* (the tab itself opens it; its page, the studio playing) */
-    { "General", "Audio and subtitles", "set_aud", "Audio and subtitle languages, DTS, interface sounds", NULL, audS, 15, 0 }, /* (how subtitles look: Player Studio) */
-    { "General", "Appearance", "set_look", "Accent colour, screensaver, clock, trailers", "look", lookS, 6, 0 }, /* (only where Home cannot be customised whole: Home Studio holds all of it) */
-    { "Account and system", "Language", "set_lang", "The language of the app", NULL, langS, nl, 0 },
-    { "Account and system", "Profiles", "wn_people", "", NULL, profS, prof_opts(), 0 },
-    { "Account and system", "Addons", "set_addon", "", NULL, addonS, na, 0 },
-    { "Account and system", "Trakt", "set_trakt", "Track what you watch", "trakt", traktS, 1, 0 },
-    { "Account and system", "Keys", "set_keys", "Titles in your language, ratings and reviews", "keys", keyS, nk, 0 },
-    { "Account and system", "About", "info", "Version, updates, logs and support", "about", supS, nab, 0 },
-    { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } }; /* (no row of its own: the category itself is the button, the page shows who is signed in) */
-  int fullHome = home_edit_available() && !home_rows_only(); /* (Home Studio holds every Appearance setting: no Appearance page) */
-  ncat = 0; for (int i = 0; i < NCAT; i++) if ((c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
+  int nab = about_opts(), nsy = sync_opts();
+  /* grouped intuitively into 4 sections: Watch, Customize, Sync & Account, System; Log out separated at end */
+  Cat c[16] = {
+    { "Watch", "Playback", "set_play", "Best stream, preferred audio language, auto-play & binge", NULL, playS, 7, 0 },
+    { "Watch", "Subtitles", "set_subs", "Languages, dual subtitles, HI/SDH filter, outline & delay step", NULL, subS, 10, 0 },
+    { "Watch", "Audio", "set_aud", "Audio language, lip-sync delay, DTS & interface sounds", NULL, audS, 5, 0 },
+    { "Watch", "Remote & Night", "wn_remote", "Sleep timer, night dimmer, warm filter, pointer & colour keys", NULL, remS, 9, 0 },
+    { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
+    { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
+    { "Customize", "Appearance", "set_look", "Accent colour, screensaver, clock & trailers", "look", lookS, 6, 0 },
+    { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
+    { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
+    { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },
+    { "Sync & Account", "Profiles", "wn_people", "Switch, add or PIN-lock viewer profiles", NULL, profS, prof_opts(), 0 },
+    { "Sync & Account", "Addons", "set_addon", "Sync and enable or disable installed Stremio addons", NULL, addonS, na, 0 },
+    { "Sync & Account", "Trakt", "set_trakt", "Track what you watch and sync Trakt lists", "trakt", traktS, 1, 0 },
+    { "Sync & Account", "Keys", "set_keys", "Titles in your language (TMDB), ratings & reviews (Trakt)", "keys", keyS, nk, 0 },
+    { "System", "About", "info", "Version, updates, watch stats, logs & support", "about", supS, nab, 0 },
+    { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } };
+  int fullHome = home_edit_available() && !home_rows_only();
+  ncat = 0; for (int i = 0; i < 16; i++) if ((c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
   play_layout(); S.dirty = 1;
   best_caps_probe(caps_known, NULL); /* (the Dolby Vision row, once the TV has said) */
 }
@@ -531,7 +586,7 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
 #define DS_PX 26     /* a setting's description: 26 px on 34 px lines, at most 3 lines */
 #define DS_LH 34.0f
 /* the words under a row: only About's rows and the best stream's (its connection measured) keep them */
-static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); } /* (Home Studio: its one line under it; an addon switched off: whose it is off for) */
+static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
 static int ds_lines(const Setting *o) { if (!o->ds[0] || !keep_ds(o)) return 0; int n = text_wrap_count(o->raw ? o->ds : T(o->ds), CLW - 48 - right_w(o, 0), 3, DS_PX, 400, 0); return n < 1 ? 1 : n; }
 static unsigned hash_s(const char *s, unsigned h) { while (*s) h = h * 31 + (unsigned char)*s++; return h; }
 /* what a row draws beside its words, measured once: again when the layout is redone, its value or the language
@@ -564,10 +619,11 @@ static void layout(void) {
   S.catsH = y - ROWGAP;
   /* the shown category's settings: the heading, a preview, then the rows (68 at least, 16 above and below the words) */
   const Cat *c = &cats[S.shown]; S.prevH = !c->prev ? 0 : !strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo") ? CLW * 9 / 16 + 14 : !strcmp(c->prev, "about") ? about_h() + 14 : !strcmp(c->prev, "look") ? LOOK_H + 6 : !strcmp(c->prev, "keys") ? KEYS_H + 14 : !strcmp(c->prev, "acct") ? ACCT_H + 14 : !strcmp(c->prev, "trakt") ? (trakt_st() == TRAKT_LINKED ? TRAKT_HC : TRAKT_H) + 18 : 210 + 14; /* (the colour's picture sits right on its row) */
-  y = HEADH + 18 + S.prevH; S.optN = c->n < MAXROWS ? c->n : MAXROWS;
+  y = 12 + S.prevH; S.optN = c->n < MAXROWS ? c->n : MAXROWS;
   int same = S.raShown == S.shown;
   static RowA old[MAXROWS]; static float oldY[MAXROWS]; int oldN = S.optN0; memcpy(old, S.ra, sizeof old); memcpy(oldY, S.optY, sizeof oldY);
   for (int i = 0; i < S.optN; i++) { const Setting *o = &c->opts[i]; int nl = ds_lines(o); float h = 16 + 34 + (nl ? 4 + nl * DS_LH : 0) + 16; if (h < 68) h = 68;
+    if (o->sec && o->sec[0]) { if (i > 0) y += 22; S.optSecY[i] = y; y += 34; } else S.optSecY[i] = -1;
     if (pv_kind(o) && h < PVR_H + 16) h = PVR_H + 16; /* (a preview row: room for its window, a little more than a row at most) */
     if (!strcmp(o->k, "__support")) h = SUP_H; /* the support row: brief, first in About */
     if (o->danger) y += 19; /* (under a line, as Log out) */
@@ -709,9 +765,9 @@ static int key(int k) {
 }
 static Tween catFk[32], catCk[32]; /* a category: focused / the one shown while the rows have the focus (eased) */
 static Tween pnH; /* the panel's height */
-#define GO_PNH ((CLY - WY) + HEADH + 18 + CLW * 9 / 16 + 30) /* (the picture, and as much under it as beside it) */
+#define GO_PNH ((CLY - WY) + PIN_H + 12 + CLW * 9 / 16 + 30) /* (the picture, and as much under it as beside it) */
 static void tick(float dt) {
-  { float want = ncat && cats[S.shown].go ? GO_PNH : fminf(COLH, (CLY - WY) + S.optTot); if (want < 200) want = 200;
+  { float want = ncat && cats[S.shown].go ? GO_PNH : fminf(COLH, (CLY - WY) + PIN_H + S.optTot); if (want < 240) want = 240;
     if (S.zone == 2 && S.cat < ncat && S.idx < cats[S.cat].n && cats[S.cat].opts) want = fminf(COLH, (PKY - WY) + cats[S.cat].opts[S.idx].nopts * 72.0f - 4 + 30); /* (choices open over it: the panel as tall as they are) */ /* (every page: the panel as tall as what it holds, the column's height at most: a longer page scrolls in it) */ tween_set(&pnH, want); (void)dt; } /* (at once: the panel is the page's size the moment it shows, never growing or shrinking in view) */
   { extern int welcome_covers(void); int g = ncat ? cats[S.shown].go : 0; if (!welcome_covers()) { if (g != 1) pstudio_demo_free(); if (g != 2) homeedit_demo_free(); } } /* (a big picture only while its page shows; the guide over Settings may be drawing them) */
   ab_tick();
@@ -727,7 +783,8 @@ static void tick(float dt) {
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }
       else toast(T("Invalid sync configuration"), 2400, NULL); } }
-  if (update_serial() != aboutSeen || setsync_serial() != syncSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; } /* the update or cloud sync moved on: its rows follow */
+  if (update_serial() != aboutSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
+  if (setsync_serial() != syncSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == syncS) { cats[i].n = sync_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
   { int fr = (S.zone == 1 || S.zone == 2) && S.cat == S.shown && S.idx < cats[S.shown].n && S.idx < MAXROWS && pv_kind(&cats[S.shown].opts[S.idx]) ? S.idx : -1; if (fr != pvFocusRow) { pvFocusRow = fr; pvFocusAt = app_now(); if (fr >= 0) pvKindFocusAt[pv_kind(&cats[S.shown].opts[fr])] = pvFocusAt; } } /* (a preview row focused: its scene plays from here) */
   if (S.dirty) layout();
   nudge_tick(&S.nudge, dt); tween_tick(&S.catsY, dt); tween_tick(&S.optsY, dt); tween_tick(&S.pickY, dt); tween_tick(&S.pkA, dt); tween_tick(&S.pkX, dt); tween_tick(&S.loA, dt);
@@ -740,7 +797,7 @@ static void tick(float dt) {
   hl_to(&S.hc, S.catY[S.cat], 64, 1, S.zone == 0 ? (cats[S.cat].out ? RGB(0xc7, 0x5a, 0x5a) : ACC) : WHITE_A(24)); /* the section you are in: a light glass mark, not a dark one */
   tween_to(&S.loA, 1, 0.22f, EASE_CSS_EASE); /* (Log out shows who is signed in, at full strength) */
   int oz = S.zone != 0 && S.cat == S.shown && S.idx < S.optN; float oy = 0;
-  if (oz) { float b = S.optY[S.idx] + S.optH[S.idx]; if (b > CLH - 72) { oy = b - CLH + 72; float mx = S.optTot - CLH; if (mx < 0) mx = 0; if (oy > mx) oy = mx; } }
+  if (oz) { float b = S.optY[S.idx] + S.optH[S.idx]; if (b > BODY_H - 64) { oy = b - BODY_H + 64; float mx = S.optTot - BODY_H; if (mx < 0) mx = 0; if (oy > mx) oy = mx; } }
   tween_to(&S.optsY, -oy, 0.22f, EASE_CSS_EASE);
   if (S.zone != 1) wnBtn = 0;
   hlIn = oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].sub ? SUBIN : 0; hl_to(&S.ho, oz ? S.optY[S.idx] : 0, oz ? S.optH[S.idx] : 68, oz && !wnBtn && !(S.idx < cats[S.cat].n && is_pcard(&cats[S.cat].opts[S.idx])), oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].off ? WHITE_A(34) : oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].danger ? RGB(0xc7, 0x5a, 0x5a) : ACC); /* a greyed row: a quiet glass highlight, not the accent */
@@ -1076,7 +1133,7 @@ static void preview_about(float x, float y, float w) {
     text_draw_wrapped(nt, rtl ? x + w - 30 - 24 : x + 30 + 24, ny + (34 - text_line_height(26)) / 2, lw, 3, 26, 400, WHITE_A(204), 0, al, 34); ny += k * 34 + 8; }
 }
 /* a USB notice: Playback, on the USB drive's row (there it is switched on) */
-void settings_open_usb(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == playS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = iUsb; if (S.idx >= cats[i].n) S.idx = cats[i].n - 1; show_cat(i, i >= c ? 1 : -1); return; } }
+void settings_open_usb(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == netS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = iUsb; if (S.idx >= cats[i].n) S.idx = cats[i].n - 1; show_cat(i, i >= c ? 1 : -1); return; } }
 void settings_open_keys(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = 0; show_cat(i, i >= c ? 1 : -1); return; } }
 void settings_dev_open(const char *spec) { /* (development: SB_OPEN="settings:<page>[:key=value;...]") */
   char b[300]; snprintf(b, sizeof b, "%s", spec); char *kv = strchr(b, ':'); if (kv) { *kv++ = 0; for (char *t = strtok(kv, ";"); t; t = strtok(NULL, ";")) { char *e = strchr(t, '='); if (e) { *e = 0; store_set(t, e + 1); } } }
@@ -1223,8 +1280,10 @@ static void draw(void) {
     uint32_t ic = c->out ? tc : col_mix(col_mix(WHITE_A(140), ACC3, cc2), ACC_FG, cf);
     gfx_opacity_push(e);
     icon_draw(c->ic, (rtl ? cx + CATW - 20 - 30 : cx + 20) + nx, y + 17 + ny, 30, ic);
-    line(T(c->lb), (rtl ? cx + CATW - 70 : cx + 70) + nx, y + ny, 64, 27, 600, tc, -0.2f, CATW - 90 - (c->opts == supS && update_avail() ? 30 : 0), al);
+    int hasDot = (c->opts == supS && update_avail()) || (c->opts == syncS && setsync_configured());
+    line(T(c->lb), (rtl ? cx + CATW - 70 : cx + 70) + nx, y + ny, 64, 27, 600, tc, -0.2f, CATW - 90 - (hasDot ? 30 : 0), al);
     if (c->opts == supS && update_avail()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 32 + ny, 5, f ? ACC_FG : ACC2); /* an update is waiting */
+    else if (c->opts == syncS && setsync_configured()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 32 + ny, 5, f ? ACC_FG : RGB(0x34, 0xd3, 0x99)); /* cloud sync active */
     gfx_opacity_pop(); }
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop();
   /* ---- the panel: see-through, the drifting light shows faintly ---- */
@@ -1233,18 +1292,36 @@ static void draw(void) {
   gfx_rrect(px, WY, PNW, pnh, 24, RGBA(21, 19, 28, 150)); gfx_rrect_v(px, WY, PNW, pnh, 24, WHITE_A(10), WHITE_A(0)); gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(22)); /* glassy: the glows show a little through it */
   float oa = fa * S.loA.v * (1 - S.pkA.v), ox = -56 * S.pkX.v * (rtl ? -1 : 1);
   if (oa > 0.001f) { const Cat *c = &cats[S.shown]; int inZ = S.zone != 0 && S.cat == S.shown;
-    /* the subtitles' preview stays in view (its heading too) while the rows under it scroll: what is set is seen as it changes */
-    gfx_offset_push(ox, fy); gfx_clip_push(clx, CLY, CLW, CLH); gfx_opacity_push(oa);
+    gfx_offset_push(ox, fy); gfx_opacity_push(oa);
+    /* Pinned panel header: category title + live contextual hint (shows focused setting description or category summary) */
+    { line(T(c->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
+      const char *hint = (c->ds && c->ds[0]) ? T(c->ds) : "";
+      int isFocusHint = 0;
+      if (inZ && !wnBtn && S.idx >= 0 && S.idx < S.optN) {
+        const Setting *fo = &c->opts[S.idx];
+        if (fo->ds[0] && !keep_ds(fo)) { hint = fo->raw ? fo->ds : T(fo->ds); isFocusHint = 1; }
+      }
+      if (hint[0]) line(hint, rtl ? clx + CLW - 24 : clx + 24, CLY + HEADH + 2, 28, 22, isFocusHint ? 500 : 400, isFocusHint ? WHITE_A(196) : WHITE_A(138), 0, CLW - 48, al);
+      gfx_rect(clx + 24, BODY_Y - 2, CLW - 48, 1, WHITE_A(22)); }
+    gfx_clip_push(clx, BODY_Y, CLW, BODY_H);
     float ot = since(S.optsAt), oe = ot < 0.24f ? ease_apply(EASE_SNAP, ot / 0.24f) : 1; /* the settings come in from the side the focus moved to */
-    gfx_offset_push(0, CLY + S.optsY.v);
+    gfx_offset_push(0, BODY_Y + S.optsY.v);
     { float in = S.ho.in.v; hl_draw(&S.ho, app_rtl() ? clx : clx + in, CLW - in, 0); }
     if (oe < 1) { gfx_opacity_push(oe); gfx_offset_push(0, 14 * S.optsDir * (1 - oe)); }
-    { line(T(c->lb), rtl ? clx + CLW - 24 : clx + 24, 0, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
-      float y = HEADH + 18;
+    { float y = 12;
       if (c->prev && (!strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo"))) go_preview(c, clx, y, CLW, CLW * 9 / 16);
       else if (c->prev) { if (!strcmp(c->prev, "about")) preview_about(clx, y, CLW); else if (!strcmp(c->prev, "acct")) preview_acct(clx, y, CLW); else if (!strcmp(c->prev, "trakt")) preview_trakt(clx, y, CLW); else if (!strcmp(c->prev, "keys")) preview_keys(clx, y, CLW, KEYS_H); else preview_look(clx, y, CLW, LOOK_H); } }
-    float vis0 = -S.optsY.v - 120, vis1 = -S.optsY.v + CLH + 20;
-    for (int i = 0; i < S.optN; i++) { if (S.optY[i] + S.optH[i] < vis0 || S.optY[i] > vis1) continue; /* only what can be seen */
+    float vis0 = -S.optsY.v - 120, vis1 = -S.optsY.v + BODY_H + 20;
+    for (int i = 0; i < S.optN; i++) {
+      if (S.optSecY[i] >= 0 && S.optSecY[i] + 34 >= vis0 && S.optSecY[i] <= vis1) {
+        const char *st = T(c->opts[i].sec);
+        float sy = S.optSecY[i], sx = rtl ? clx + CLW - 24 : clx + 24;
+        float sw = text_width(st, 20, 700, 0.5f);
+        line(st, sx, sy, 28, 20, 700, col_alpha(ACC3, 0.92f), 0.5f, CLW - 48, al);
+        float lx = rtl ? clx + 24 : clx + 24 + sw + 16, lw = CLW - 48 - sw - 16;
+        if (lw > 32) gfx_rect(lx, sy + 14, lw, 1, WHITE_A(20));
+      }
+      if (S.optY[i] + S.optH[i] < vis0 || S.optY[i] > vis1) continue; /* only what can be seen */
       float ry = S.optY[i] + S.ra[i].dy.v; int f = inZ && i == S.idx && !wnBtn; /* (What's new holding the focus: no row drawn focused, its highlight hidden, so none drawn in its colours) */
       if (is_pcard(&c->opts[i])) { float cx0 = pc_x(clx, i); if (S.zone != 2 && S.cat == S.shown) hit_add(cx0, ry, pc_w(), S.optH[i], opt_focus, NULL, i, 0);
         draw_pcard(&c->opts[i], i, cx0, ry, pc_w(), S.optH[i], f, f && S.zone == 1 ? nudge_x(&S.nudge) : 0, f && S.zone == 1 ? nudge_y(&S.nudge) : 0); continue; }
@@ -1253,8 +1330,8 @@ static void draw(void) {
       draw_row(&c->opts[i], i, clx, ry, S.optH[i], f, nx, ny); }
     if (oe < 1) { gfx_offset_pop(); gfx_opacity_pop(); }
     gfx_offset_pop();
-    edge_fades(clx, CLY, CLW, CLH, S.optsY.v < -0.5f, S.optTot + S.optsY.v > CLH + 2);
-    gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop(); }
+    edge_fades(clx, BODY_Y, CLW, BODY_H, S.optsY.v < -0.5f, S.optTot + S.optsY.v > BODY_H + 2);
+    gfx_clip_pop(); gfx_opacity_pop(); gfx_offset_pop(); }
   /* ---- the choices of one setting: drilled into, in the panel's place ---- */
   if (S.pkA.v > 0.001f && S.idx < cats[S.cat].n) { const Setting *o = &cats[S.cat].opts[S.idx]; float a = S.pkA.v, dx = 56 * (1 - S.pkX.v) * (rtl ? -1 : 1);
     float pkh = fminf(COLH, (PKY - WY) + o->nopts * 72.0f - 4 + 30); /* (the choices: as tall as they are, a long list scrolls) */

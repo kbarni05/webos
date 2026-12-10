@@ -4333,29 +4333,35 @@ static void demo_script(int ar, char *out, size_t cap) {
 static void demo_cue(int kind) {
   if (DM.cues && DM.lg == i18n_gen() && DM.kind == kind) return;
   subs_free(DM.cues, DM.ncues); DM.cues = NULL; DM.ncues = 0; DM.lg = i18n_gen(); DM.kind = kind; DM.px = 0; int ar = kind & 1; char f[2600];
-  if (kind >= 2) demo_script(ar, f, sizeof f); else snprintf(f, sizeof f, "1\n00:00:00,000 --> 09:00:00,000\n%s\n<i>%s</i>\n", ar ? DEMO_AR1 : T(DEMO_L1), ar ? DEMO_AR2 : T(DEMO_L2));
+  if (kind >= 4) snprintf(f, sizeof f, "1\n00:00:00,000 --> 09:00:00,000\n[dramatic music]\nJOHN: %s\n(whispering) %s\n", ar ? DEMO_AR1 : T(DEMO_L1), ar ? DEMO_AR2 : T(DEMO_L2));
+  else if (kind >= 2) demo_script(ar, f, sizeof f);
+  else snprintf(f, sizeof f, "1\n00:00:00,000 --> 09:00:00,000\n%s\n<i>%s</i>\n", ar ? DEMO_AR1 : T(DEMO_L1), ar ? DEMO_AR2 : T(DEMO_L2));
   DM.ncues = subs_parse_any(f, &DM.cues); if (DM.ncues < 0) DM.ncues = 0; }
 static void demo_cue_draw(float bottom, float a) {
   if (DM.ncues <= 0 || a <= 0.01f) return; const SubStyle *st = sub_style(); int px = st->px, fw = subw();
-  if (DM.px != px || DM.fw != fw) { DM.px = px; DM.fw = fw; DM.buf[0] = 0; /* (the cues showing, joined and split as draw_subs_lines does; measured once per size and font) */
-    for (int i = 0; i < DM.ncues && i < 2; i++) { size_t l = strlen(DM.buf); snprintf(DM.buf + l, sizeof DM.buf - l, "%s%s", i ? "\n" : "", DM.cues[i].t); }
+  int hi = !strcmp(store_get("subsStripHi", "false"), "true");
+  static int dmHi = -1;
+  if (DM.px != px || DM.fw != fw || dmHi != hi) { DM.px = px; DM.fw = fw; dmHi = hi; DM.buf[0] = 0; /* (the cues showing, joined and split as draw_subs_lines does; measured once per size and font) */
+    char raw[4096] = "";
+    for (int i = 0; i < DM.ncues && i < 2; i++) { size_t l = strlen(raw); snprintf(raw + l, sizeof raw - l, "%s%s", i ? "\n" : "", DM.cues[i].t); }
+    if (hi) strip_hi_text(raw, DM.buf, sizeof DM.buf); else snprintf(DM.buf, sizeof DM.buf, "%s", raw);
     DM.lines = 0; for (char *c = strtok(DM.buf, "\n"); c && DM.lines < 8; c = strtok(NULL, "\n")) DM.lp[DM.lines++] = c;
     DM.mw = 0; for (int i = 0; i < DM.lines; i++) DM.mw = fmaxf(DM.mw, text_width(DM.lp[i], px, fw, 0)); }
-  gfx_opacity_push(a); sub_lines_draw(DM.lp, DM.lines, DM.mw, SB_H - bottom - DM.lines * px * 1.35f, px, st->col, st->ol, st->bo); gfx_opacity_pop(); }
-/* the Subtitles stop (a: its showing; styledRow: the focus is on Styled subtitles) */
+  gfx_opacity_push(a); if (DM.lines > 0) sub_lines_draw(DM.lp, DM.lines, DM.mw, SB_H - bottom - DM.lines * px * 1.35f, px, st->col, st->ol, st->bo); gfx_opacity_pop(); }
+/* the Subtitles stop (a: its showing; styledRow: 1 = Styled subtitles focused, 2 = HI/SDH cleaner focused) */
 void player_studio_subs(float a, int styledRow) {
   int film = player_studio_film(), ar = player_studio_arabic(); float bottom;
   if (film) bottom = P.subB.v;
   else { float rest = SB_H * pos_pct() / 100.0f; if (!DM.subBSet) { mo_set(&DM.subB, rest); DM.subBSet = 1; } else mo_to(&DM.subB, rest, .16f, C_EASE, 0); mo_tick(&DM.subB, app_dt()); bottom = DM.subB.v; } /* (the height glides, as in the player) */
   /* the styled sample: while its row has the focus and the setting says Styled (never over a film's own styled lines) */
-  int styled = styledRow && a > 0.5f && !DM.assFail && strcmp(store_get("subsAssStyle", "styled"), "plain") && !(film && assReal);
+  int styled = styledRow == 1 && a > 0.5f && !DM.assFail && strcmp(store_get("subsAssStyle", "styled"), "plain") && !(film && assReal);
   if (styled && !demoAssOurs && !asssubs_on()) { char f[2600]; demo_script(ar, f, sizeof f); asssubs_open_script(f, ar ? "ar" : "en"); demoAssOurs = asssubs_on(); }
   else if (!styled && demoAssOurs) { asssubs_close(); demoAssOurs = 0; }
   if (demoAssOurs) { if (asssubs_too_slow()) { asssubs_close(); demoAssOurs = 0; DM.assFail = 1; }
     else { (void)sub_style(); asssubs_set_line(pos_pct() > 8 ? pos_pct() - 8 : 0); asssubs_tick(1.0, 1, 0, 24, 0, 0, SB_W, SB_H, 1920, 1080, SUB_SIZES[size_idx()] / 100.0f); } }
   if (film) { if (subDrew || player_sub_scope() == 2 || (asssubs_on() && !demoAssOurs)) return; } /* (the film's own lines show the style: drawn by draw_subs, under the studio) */
   else if (demoAssOurs && asssubs_visible()) { gfx_opacity_push(a); asssubs_draw(); gfx_opacity_pop(); return; }
-  demo_cue((styledRow ? 2 : 0) + ar); demo_cue_draw(bottom, a); } /* (styled and not rendered yet: the same words plain, a moment) */
+  demo_cue((styledRow == 2 ? 4 : styledRow == 1 ? 2 : 0) + ar); demo_cue_draw(bottom, a); } /* (styled and not rendered yet: the same words plain, a moment) */
 /* the Seek bar stop: the bar and a scrub (tex, asp: the still its sample previews are cut from, 0 none) */
 void player_studio_seek(float a, unsigned tex, float asp) {
   if (a <= 0.003f) { DM.seekOn = 0; return; }

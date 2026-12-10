@@ -1,30 +1,20 @@
 {
-  "version": "1.2.10",
+  "version": "1.2.11",
   "items": [
     {
-      "icon": "g_phone",
-      "title": "Google Drive Sync QR & 60s Wizard",
-      "text": "Scan a QR code to deploy Google Drive sync or pair your TV and Android Phone in 1 tap (your secret code never leaves your device)."
-    },
-    {
-      "icon": "ps_subs",
-      "title": "Clean HI / SDH Subtitles",
-      "text": "Strip [music], (sound effects), musical notes and ALL-CAPS speaker tags automatically in Settings › Audio and subtitles."
-    },
-    {
-      "icon": "set_play",
-      "title": "A–B Scene Loop & Previous Subtitle Jump",
-      "text": "Loop any scene between A and B or jump straight back to the previous spoken subtitle line via custom colour keys."
-    },
-    {
       "icon": "set_look",
-      "title": "Warm Night Blue-Light Filter",
-      "text": "Add a subtle Warm or Candle amber tint for comfortable late-night viewing, synced across your devices."
+      "title": "Redesigned Settings Menu",
+      "text": "Reorganized into 4 clear sidebar groups (Watch, Customize, Sync & Account, System) with dedicated Subtitles, Audio, Remote & Night, Content & Network, and Cloud Sync pages, section headers, and a live contextual hint bar."
     },
     {
-      "icon": "info",
-      "title": "X-Ray 2.5 & Preferred Stream Language",
-      "text": "Jump straight to filmography titles from X-Ray and boost HUN / DUAL preferred audio streams to the top."
+      "icon": "ps_picture",
+      "title": "Expanded Player Studio (8 Live Stops)",
+      "text": "Matched to the new accent liquid-glass Settings style and expanded with Subtitle Effects (outline, shadow, alignment & live HI/SDH preview), Night & Comfort (live dimmer + warm amber tint), auto-play countdown, pointer and watched %."
+    },
+    {
+      "icon": "g_sync",
+      "title": "Dedicated Cloud Sync & Backup Tab",
+      "text": "Google Drive QR pairing, 60s setup wizard, two-way sync and Wi-Fi JSON backup now live in their own top-level Sync & Account category."
     },
     "And much more."
   ],
