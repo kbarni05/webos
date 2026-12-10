@@ -3920,7 +3920,7 @@ static float item_w(TItem *it, int ak) {
   return it->ww = w < 240 ? 240 : w;
 }
 /* the "Playing" tag, upper-cased and measured once per language */
-static const char *playing_tag(float *nw) { static char now[32]; static float w; static unsigned lg; if (lg != i18n_gen()) { lg = i18n_gen(); snprintf(now, sizeof now, "%s", T("Playing")); text_upper(now, sizeof now); w = 26 + text_width(now, 20, 800, 1); } *nw = w; return now; }
+static const char *playing_tag(float *nw) { static char now[32]; static float w; static unsigned lg; if (lg != i18n_gen()) { lg = i18n_gen(); snprintf(now, sizeof now, "%s", T("Playing")); text_upper(now, sizeof now); w = 26 + text_width(now, 20, 800, 1); } if (nw) *nw = w; return now; }
 static float item_h(TItem *it) {
   if (it->k == 0) return 36 + text_line_height(24);
   if (it->k == 3) return 196;
@@ -5047,7 +5047,7 @@ static void xray_draw(void) {
     static UMemo xScU; const char *shd = um_upper(&xScU, T("Chapters & Scenes"));
     text_draw(shd, x + pad, cy0, 19, 800, ACC2, 1.8f, 400, ALIGN_LEFT);
     if (xrSN > 0) text_draw(T("Press OK to jump"), x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
-    float rowY = cy0 + 46, cardW = 300, cardH = 176, gap = 18, vw = W - 2 * pad;
+    float rowY = cy0 + 46, cardW = 300, cardH = 190, gap = 18, vw = W - 2 * pad; /* (room for the playing tag under a two-line name) */
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
     if (xrSN == 0) {
       text_draw(T("No chapters or bookmarks found for this stream"), x + pad, rowY + 40, 23, 500, WHITE_A(155), 0, vw, ALIGN_LEFT);
@@ -5071,11 +5071,13 @@ static void xray_draw(void) {
         float tw3 = text_width(ft, 20, 800, 0.4f) + 24, th3 = 34;
         gfx_rrect(cx2 + 20, rowY + 20, tw3, th3, th3 / 2, on ? ACC : col_alpha(ACC, 0.24f));
         text_draw(ft, cx2 + 20 + tw3 / 2, rowY + 20 + (th3 - text_line_height(20)) / 2, 20, 800, on ? ACC_FG : ACC2, 0.4f, 0, ALIGN_CENTER);
-        if (on) {
-          float nw; const char *now = playing_tag(&nw);
-          gfx_rrect(cx2 + cardW - 20 - nw, rowY + 22, nw, 30, 15, col_alpha(ACC, 0.32f));
-          gfx_ring(cx2 + cardW - 20 - nw, rowY + 22, nw, 30, 15, 1, col_alpha(ACC2, 0.7f));
-          text_draw(now, cx2 + cardW - 20 - nw / 2, rowY + 22 + (30 - text_line_height(17)) / 2, 17, 800, ACC2, 0.8f, 0, ALIGN_CENTER);
+        if (on) { /* the tag inside the card's own width, on its bottom edge: a long "Playing" never runs over the card beside it */
+          const char *now = playing_tag(NULL); int tpx = 18;
+          while (tpx > 13 && text_width(now, tpx, 800, 1) > cardW - 44) tpx--;
+          float bandH = text_line_height(tpx) + 12, bandY = rowY + cardH - bandH - 10;
+          gfx_rrect(cx2 + 10, bandY, cardW - 20, bandH, bandH / 2, col_alpha(ACC, 0.32f));
+          gfx_ring(cx2 + 10, bandY, cardW - 20, bandH, bandH / 2, 1, col_alpha(ACC2, 0.7f));
+          text_draw(now, cx2 + cardW / 2, bandY + (bandH - text_line_height(tpx)) / 2, tpx, 800, ACC2, 0.8f, cardW - 32, ALIGN_CENTER);
         }
         text_draw_wrapped(xrSNames[i], cx2 + 20, rowY + 74, cardW - 40, 2, 24, foc || on ? 800 : 700, WHITE_A(250), 0, ALIGN_LEFT, 32);
       }

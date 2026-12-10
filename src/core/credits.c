@@ -2,6 +2,7 @@
 #include "core/tmdb.h"
 #include "core/store.h"
 #include "core/json.h"
+#include "core/net.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +18,7 @@ unsigned credits_gen(void) { return gen; }
 static Title *find(const char *id) { for (int i = 0; i < KEEP; i++) if (titles[i].id[0] && !strcmp(titles[i].id, id)) return &titles[i]; return NULL; }
 static Title *slot(void) { Title *o = &titles[0]; for (int i = 0; i < KEEP; i++) { if (!titles[i].id[0]) return &titles[i]; if (titles[i].use < o->use) o = &titles[i]; } return o; }
 static void put(Title *t, const char *name, const char *role, const char *path, int tid, int kind) {
-  if (t->n >= MAXC || !name || !*name) return; for (int i = 0; i < t->n; i++) if (t->c[i].tid == tid && t->c[i].kind == kind) return;
+  if (t->n >= MAXC || !name || !*name) return; if (tid) for (int i = 0; i < t->n; i++) if (t->c[i].tid == tid && t->c[i].kind == kind) return; /* (a name with no TMDB id, from Cinemeta: no id to compare) */
   Credit *c = &t->c[t->n++]; memset(c, 0, sizeof *c); snprintf(c->name, sizeof c->name, "%s", name); snprintf(c->role, sizeof c->role, "%s", role ? role : "");
   if (path && *path) snprintf(c->img, sizeof c->img, "https://image.tmdb.org/t/p/w185%s", path); c->tid = tid; c->kind = kind; }
 /* a credits answer (a film's credits, a series' aggregate credits) into the title: directors and writers first (a film's), then the cast */
@@ -38,26 +39,46 @@ static void done(Title *t, const unsigned char *body, size_t len, int ok) {
 typedef struct { int i; char id[24]; } Req; /* a request's title, found again by its id (the slot may have gone to another) */
 static Title *req_title(Req *q) { Title *t = &titles[q->i]; return strcmp(t->id, q->id) || t->state ? NULL : t; }
 static Req *req_new(Title *t) { Req *q = malloc(sizeof *q); if (q) { q->i = (int)(t - titles); snprintf(q->id, sizeof q->id, "%s", t->id); } return q; }
+static void cine_start(Title *t); /* (no TMDB key, or it failed: Cinemeta's names, a monogram and no photo) */
 static void on_credits(int st, const unsigned char *b, size_t n, void *ud) {
   Req *q = ud; Title *t = req_title(q); free(q); if (!t) return; cJSON *j = st == 200 ? net_json(b) : NULL;
-  if (j) take(t, j); done(t, b, n, j != NULL); net_json_free(j);
+  if (j) take(t, j);
+  if (t->n > 0) done(t, b, n, j != NULL); else cine_start(t); /* (a broken answer: the names beside it, not an empty panel) */
+  net_json_free(j);
 }
 static void on_find(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; Req *q = ud; Title *t = req_title(q); if (!t) { free(q); return; } cJSON *j = st == 200 ? net_json(b) : NULL; int series = !strcmp(t->type, "series");
   const cJSON *r = cJSON_GetArrayItem(js_arr(j, series ? "tv_results" : "movie_results"), 0); if (!r) r = cJSON_GetArrayItem(js_arr(j, series ? "movie_results" : "tv_results"), 0);
   int tid = (int)js_num(r, "id", 0); net_json_free(j);
-  if (!tid) { free(q); done(t, NULL, 0, 0); return; }
+  if (!tid) { free(q); cine_start(t); return; }
   char p[96]; snprintf(p, sizeof p, series ? "/tv/%d/aggregate_credits" : "/movie/%d/credits", tid);
-  if (!tmdb_request(p, on_credits, q)) { free(q); done(t, NULL, 0, 0); }
+  if (!tmdb_request(p, on_credits, q)) { free(q); cine_start(t); }
+}
+static void on_cine(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; Req *q = ud; Title *t = req_title(q); free(q); if (!t) return;
+  cJSON *root = st == 200 ? net_json(b) : NULL; const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "meta");
+  if (cJSON_IsObject(m)) {
+    const cJSON *e; int nd = 0, nw = 0;
+    cJSON_ArrayForEach(e, js_arr(m, "director")) { if (nd >= 2 || !cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_DIRECTOR); nd++; }
+    cJSON_ArrayForEach(e, js_arr(m, "writer")) { if (nw >= 2 || !cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_WRITER); nw++; }
+    cJSON_ArrayForEach(e, js_arr(m, "cast")) { if (!cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_CAST); }
+  }
+  net_json_free(root); t->state = 1; gen++; fprintf(stderr, "[credits] %s: %d people from Cinemeta\n", t->id, t->n);
+}
+static void cine_start(Title *t) {
+  char u[192]; snprintf(u, sizeof u, "https://v3-cinemeta.strem.io/meta/%s/%s.json", !strcmp(t->type, "series") ? "series" : "movie", t->id);
+  Req *q = req_new(t);
+  if (!q || !net_get(u, on_cine, q)) { free(q); t->state = 1; gen++; }
 }
 int credits_get(const char *type, const char *imdbId, const Credit **out) {
-  *out = NULL; if (!imdbId || strncmp(imdbId, "tt", 2) || !tmdb_has_key()) return 0;
+  *out = NULL; if (!imdbId || strncmp(imdbId, "tt", 2) || !type || !*type) return 0;
   Title *t = find(imdbId); if (t) { t->use = ++useN; if (!t->state) return -1; *out = t->c; return t->n; }
-  t = slot(); memset(t, 0, sizeof *t); snprintf(t->id, sizeof t->id, "%s", imdbId); snprintf(t->type, sizeof t->type, "%s", type && !strcmp(type, "series") ? "series" : "movie"); t->use = ++useN;
+  t = slot(); memset(t, 0, sizeof *t); snprintf(t->id, sizeof t->id, "%s", imdbId); snprintf(t->type, sizeof t->type, "%s", !strcmp(type, "series") ? "series" : "movie"); t->use = ++useN;
+  if (!tmdb_has_key()) { cine_start(t); return -1; }
   char k[64]; snprintf(k, sizeof k, "cred1:%s", imdbId); size_t len = 0; unsigned char *d = cache_read(k, DISK_AGE, &len);
-  if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); if (j) { take(t, j); cJSON_Delete(j); t->state = 1; *out = t->c; return t->n; } }
+  if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); if (j) { take(t, j); cJSON_Delete(j); if (t->n > 0) { t->state = 1; *out = t->c; return t->n; } } }
   char p[96]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", imdbId);
-  Req *q = req_new(t); if (!q || !tmdb_request(p, on_find, q)) { free(q); t->state = 1; return 0; }
+  Req *q = req_new(t); if (!q || !tmdb_request(p, on_find, q)) { free(q); cine_start(t); }
   return -1;
 }
 typedef struct { void (*cb)(const char *, void *); void *ud; } Ask;
