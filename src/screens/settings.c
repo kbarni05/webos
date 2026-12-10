@@ -122,10 +122,10 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   for (size_t i = 0; i < sizeof PL / sizeof PL[0]; i++) if (!strcmp(PL[i].k, k)) { int n = PL[i].n < max ? PL[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = PL[i].o[j].v; if (lb) lb[j] = PL[i].o[j].lb; } if (def) *def = PL[i].d; return n; }
   if (def) *def = ""; return 0; }
 static int lookList, openLookList; /* Appearance as the plain list (else two rows: Home Studio, All options as a list) */
-#define NCAT 18
+#define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[4], remS[14], netS[12], syncS[10], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -340,7 +340,7 @@ static void play_layout(void) {
   if (home_edit_available() && !lookList) { /* two rows: the studio on Home (at its far end: Press [yellow] on Home), and every setting as a list (screen readers, an empty Home, a remote without colour keys) */
     n = 0; set_act(&lookS[n++], "__homeEdit", home_rows_only() ? "Arrange rows" : "Home Studio", home_rows_only() ? "" : "Change how Home looks, on Home itself"); set_act(&lookS[n++], "__lookList", "All options as a list", "");
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = NULL; set_count(lookS, n); }
-  else { n = 1; lookS[0] = lookAcc; for (int i = 0; i < 3; i++) lookS[n++] = lookB[i];
+  else { n = 1; lookS[0] = lookAcc; lookS[n++] = lookB[2]; /* (accent, spoilers; the clock and screensaver live in Display) */
     lookS[n++] = playBase[3]; if (on) { if (!home_rows_only()) lookS[n++] = lookB[3]; lookS[n++] = playBase[6]; } /* (Where: the LG face's own; a rows-only face's trailer plays behind Home) */ /* (where they play and their volume, right under them while they are on) */
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = "look"; set_count(lookS, n); }
   set_count(traktS, trakt_opts());
@@ -448,6 +448,12 @@ static void build(void) {
   set_s(&lookB[1], "clockFormat", "Clock", "24-hour or 12-hour time, everywhere the app shows it", CLOCKO, 2, look_def("clockFormat"));
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
   set_s(&lookB[0], "ssDelay", "Screensaver", "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, look_def("ssDelay"));
+  /* Display: the app's motion, the glass, the clock and the screensaver (the panels that are about how it shows) */
+  { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
+    set_s(&dispS[0], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); dispS[0].sec = "Motion"; }
+  { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
+    set_s(&dispS[1], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
+  dispS[2] = lookB[1]; dispS[2].sec = "Clock & screensaver"; dispS[3] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -467,7 +473,8 @@ static void build(void) {
     { "Watch", "Remote & Night", "wn_remote", "Sleep timer, night dimmer, warm filter, pointer & colour keys", NULL, remS, 9, 0 },
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
-    { "Customize", "Appearance", "set_look", "Accent colour, screensaver, clock & trailers", "look", lookS, 6, 0 },
+    { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
+    { "Customize", "Display", "st_clock", "Animations, glass, clock & screensaver", NULL, dispS, 4, 0 },
     { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
     { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },

@@ -1,5 +1,6 @@
 #include "ui/glass.h"
 #include "core/app.h"
+#include "core/store.h"
 #include <math.h>
 #include <string.h>
 
@@ -85,8 +86,14 @@ void lglass_rim(float x, float y, float w, float h, float r, float a0, float a1,
   (void)a0; if (!topLeft || a1 <= 0.004f) return; gfx_glare_at(x, y, w, h, r, -2.0f, WHITE_A((int)(fminf(a1, 1) * 255)), lightAt); }
 float lightAt; /* where the light on the next pieces of glass is, along their top (0 the top-left corner) */
 void lglass_light(float at) { lightAt = at; }
+int ui_solid_glass(void) { static unsigned seen = ~0u; static int solid; unsigned s = store_serial();
+  if (s != seen) { seen = s; solid = !strcmp(store_get("uiGlass", "glass"), "solid"); } return solid; }
 void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, float k) {
   if (k <= 0.004f) return;
+  if (ui_solid_glass()) { /* a solid pane: the same layout, no sheen or blur (older TVs, and a clearer look) */
+    gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), BLACK_A((int)(80 * fminf(k, 1))));
+    uint32_t c = (body & 0xffffffu) | ((uint32_t)(245 * fminf(k, 1)) << 24); if (!(body >> 24)) c = RGBA(16, 14, 24, (int)(245 * fminf(k, 1)));
+    gfx_rrect(x, y, w, h, r, c); gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(48 * k, 90)))); return; }
   gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), BLACK_A((int)(70 * fminf(k, 1))));
   if (body >> 24) gfx_rrect(x, y, w, h, r, col_alpha(body, fminf(k, 1)));
   gfx_rrect(x, y, w, h, r, acc_a(0.07f * fminf(k, 1.4f))); /* the accent's tint */
@@ -107,7 +114,9 @@ void lglass_accent(float x, float y, float w, float h, float r, float a) { /* th
 /* a selection in glass of any colour (body col): its sheen crossing it from the top-left corner to the bottom-right,
    the lower edge a touch deeper, a thin glassy outline in a lighter shade of the colour and a faint inner line */
 void lglass_tint(float x, float y, float w, float h, float r, uint32_t col, float a) {
-  if (a <= 0.004f) return; uint32_t c = col | 0xff000000u; float ca = ((col >> 24) & 255) / 255.0f * a;
+  if (a <= 0.004f) return;
+  if (ui_solid_glass()) { float ca2 = ((col >> 24) & 255) / 255.0f * a; uint32_t c2 = (col & 0xffffffu) | ((uint32_t)(fminf(1, ca2 * 1.1f) * 245) << 24); gfx_rrect(x, y, w, h, r, c2); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(90 * a))); return; }
+  uint32_t c = col | 0xff000000u; float ca = ((col >> 24) & 255) / 255.0f * a;
   gfx_rrect(x, y, w, h, r, col_alpha(c, ca));
   gfx_rrect_h(x, y, w, h, r, WHITE_A((int)(40 * a)), WHITE_A(0)); gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(34 * a)), WHITE_A(0));
   gfx_rrect_v(x, y + h * 0.5f, w, h * 0.5f, r, BLACK_A(0), BLACK_A((int)(26 * ca)));
@@ -135,6 +144,7 @@ void lglass_switch(float x, float y, float w, float h, float k, float c, int lit
 static float lgSoft = 1; void lglass_soft(float k) { lgSoft = k; }
 void lglass_liquid(GLuint t, float x, float y, float w, float h, float r, float u0, float v0, float u1, float v1, float k, float dark, int seed, int small) {
   if (k <= 0.004f) return;
+  if (ui_solid_glass()) { (void)t; (void)u0; (void)v0; (void)u1; (void)v1; (void)dark; (void)seed; (void)small; lglass_shell(x, y, w, h, r, RGBA(14, 14, 22, 235), k); return; }
   float n = (float)seed, tm = (float)app_now() * (1 + 0.13f * n) + 17.0f * n, p = 2.39f * n; /* (as the bar's pieces: each its own pace and phase) */
   float su = 0.5f + 0.4f * (0.55f * sinf(tm * 0.27f + p) + 0.3f * sinf(tm * 0.43f + 2.0f + 1.7f * p) + 0.15f * sinf(tm * 0.71f + 4.4f + 2.3f * p)), sv = 0.32f + 0.1f * sinf(tm * 0.33f + 1.0f + p);
   lglass_light(su - 0.12f);

@@ -1,20 +1,20 @@
 {
-  "version": "1.2.16",
+  "version": "1.2.17",
   "items": [
     {
-      "icon": "g_sync",
-      "title": "End-to-End Encrypted Cloud Sync",
-      "text": "Your settings now travel as one AES-256-GCM sealed blob; the key is derived from your Sync Code (HKDF-SHA256) and never leaves the devices. Google Drive, Cloudflare and the server only see ciphertext, a revision and a time — no setting names or values."
+      "icon": "wn_people",
+      "title": "Profiles 2.0",
+      "text": "A Kids profile switch (adult-flagged catalogs and addons stay out, with a KIDS badge on the face), a profile order row to move faces earlier or later, and a tappable editor: tap a row to change the face, colour, kids mode or lock on the phone."
     },
     {
-      "icon": "st_sync",
-      "title": "Safe Concurrent Writes (CAS)",
-      "text": "Every write carries the revision it read. If another device wrote meanwhile, the server answers 409 with the current vault, and the app merges both and retries. GitHub Gist writes are read back and merged again when needed. Older plaintext vaults are migrated on the first sync."
+      "icon": "st_clock",
+      "title": "Display & Motion",
+      "text": "A new Display page: Animations (Full, Calm, Fast or Off) applied to every transition and player motion, liquid glass or solid panes for older TVs, plus the clock and screensaver in one place. On the phone: UI scale and text size move here too."
     },
     {
-      "icon": "info",
-      "title": "Update the Sync Server Once",
-      "text": "Encryption turns on when the server knows v2. Redeploy Code.gs (Drive) or worker.js (Cloudflare); Gist needs nothing. Until then sync still works in the old plaintext mode, and the status line says it is not encrypted."
+      "icon": "set_look",
+      "title": "Calmer, Clearer UI",
+      "text": "Animations off lands everything at once; the calm pace softens every glide; solid panes remove the glass blur while keeping the layout. The Display page syncs the same look across the app."
     },
     "And much more."
   ],

@@ -101,11 +101,12 @@ typedef struct { float from, to, v, t, dur; const float *c; int on; } Mo;
 static void mo_set(Mo *m, float v) { m->from = m->to = m->v = v; m->on = 0; }
 static void mo_to(Mo *m, float to, float dur, const float *c, float delay) {
   if (m->to == to && (m->on || m->v == to)) return;
-  m->from = m->v; m->to = to; dur *= ANIM_SPEED; delay *= ANIM_SPEED; m->t = -delay; m->dur = dur > 0 ? dur : 1e-4f; m->c = c; m->on = 1; if (dur <= 0 && delay <= 0) { m->v = to; m->on = 0; }
+  float f = motion_factor(); if (f <= 0.00001f) { m->from = m->to = m->v = to; m->on = 0; m->t = 0; return; } /* (Animations off: in place at once) */
+  m->from = m->v; m->to = to; dur *= f; delay *= f; m->t = -delay; m->dur = dur > 0 ? dur : 1e-4f; m->c = c; m->on = 1; if (dur <= 0 && delay <= 0) { m->v = to; m->on = 0; }
 }
 static void mo_tick(Mo *m, float dt) { if (!m->on) return; m->t += dt; if (m->t < 0) return; float x = m->t / m->dur; if (x >= 1) { m->v = m->to; m->on = 0; return; } m->v = m->from + (m->to - m->from) * bez(m->c, x); }
 /* a keyframe entrance started at `at` (0 = none running): 0..1 */
-static float kf(double at, float dur, const float *c, float delay) { if (!at) return 1; return bez(c, (float)((app_now() - at - delay * ANIM_SPEED) / (dur * ANIM_SPEED))); }
+static float kf(double at, float dur, const float *c, float delay) { if (!at) return 1; float f = motion_factor(); if (f <= 0.00001f) return 1; return bez(c, (float)((app_now() - at - delay * f) / (dur * f))); }
 
 /* ---- state ---- */
 #define MAXBTN 12

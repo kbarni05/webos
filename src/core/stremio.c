@@ -244,7 +244,8 @@ int sb_disc_defs(CatalogDef *out, int max) {
 }
 /* Discover's filters: a type ("" films and series, "movie", "series") and a genre ("" any). With a genre: every
    installed catalog of that type that offers it and can be asked with it alone, asked with it (Cinemeta's when none) */
-static int adult_skip(const cJSON *ad, const cJSON *cat) { /* (#137: hide adult-flagged addons/catalogs when hideAdult is enabled) */
+static int adult_skip(const cJSON *ad, const cJSON *cat) { /* (#137: hide adult-flagged addons/catalogs when hideAdult is enabled, and always for a child's profile) */
+  if (profiles_kids_active()) return 1;
   if (!strcmp(store_get("hideAdult", "true"), "false")) return 0;
   const cJSON *m = ad ? js_obj(ad, "manifest") : NULL;
   if (m && js_bool(js_obj(m, "behaviorHints"), "adult", 0)) return 1;
