@@ -16,16 +16,16 @@
       "fullDescriptionUrl": "api/apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "1.2.25",
+        "version": "1.2.26",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.25 with bug fixes and 14 new features.",
+        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.26 with bug fixes and 14 new features.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.25/tv.stremioorigin.app_1.2.25_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.26/tv.stremioorigin.app_1.2.26_arm.ipk",
         "ipkHash": {
-          "sha256": "49880fc5346ac126f9708c96926de2dc38badf1537f25a3626d17c7c0f9df2af"
+          "sha256": "46651e8957c278008da1dd232563ae616d6f77b3e77200cfaccb21a37577c44a"
         }
       }
     }
