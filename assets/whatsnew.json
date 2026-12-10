@@ -1,10 +1,10 @@
 {
-  "version": "1.2.22",
+  "version": "1.2.23",
   "items": [
     {
       "icon": "set_look",
-      "title": "HeroUI Design Language",
-      "text": "Choose HeroUI alongside Liquid glass and Solid panes in Settings › Display › UI style: elevated zinc dark surfaces, crisp 1px borders, glowing shadow-variant accents, and clean modern switches (synced via Cloud Sync)."
+      "title": "Snappier, HeroUI-Infused Liquid Glass",
+      "text": "HeroUI’s signature colored ambient accent glow, crisp 1px borders, and glowing switches are now built straight into Liquid Glass—paired with faster EASE_SNAP focus glides, lifts, and rings across the entire UI."
     },
     {
       "icon": "set_play",

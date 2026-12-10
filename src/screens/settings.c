@@ -460,8 +460,8 @@ static void build(void) {
   /* Display: the app's motion, the glass, the clock and the screensaver (the panels that are about how it shows) */
   { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
     set_s(&dispS[0], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); dispS[0].sec = "Motion"; }
-  { static const Opt GL[] = { { "glass", "Liquid glass" }, { "heroui", "HeroUI" }, { "solid", "Solid panes" } };
-    set_s(&dispS[1], "uiGlass", "UI style", "Liquid glass, HeroUI (modern zinc surfaces & glowing accents), or solid panes", GL, 3, "glass"); }
+  { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
+    set_s(&dispS[1], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
   dispS[2] = lookB[1]; dispS[2].sec = "Clock & screensaver"; dispS[3] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");

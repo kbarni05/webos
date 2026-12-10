@@ -6,12 +6,12 @@
 #include <string.h>
 
 float motion_factor(void) {
-  static unsigned seen = ~0u; static float f = 0.83f;
+  static unsigned seen = ~0u; static float f = 0.72f;
   unsigned s = store_serial();
   if (s != seen) {
     seen = s;
     const char *m = store_get("uiMotion", "full");
-    f = !strcmp(m, "calm") ? 1.15f : !strcmp(m, "fast") ? 0.55f : !strcmp(m, "off") ? 0.0f : 0.83f;
+    f = !strcmp(m, "calm") ? 1.10f : !strcmp(m, "fast") ? 0.45f : !strcmp(m, "off") ? 0.0f : 0.72f;
   }
   return f;
 }

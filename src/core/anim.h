@@ -71,6 +71,6 @@ static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 /* one glide for every highlight, pill and ring that moves with the focus (sheets, menu, seasons, Library, top bar,
    episodes, faces): the same curve and time everywhere, so nothing moves differently */
-#define GLIDE_EASE EASE_ROW
-#define GLIDE_DUR 0.28f
+#define GLIDE_EASE EASE_SNAP
+#define GLIDE_DUR 0.19f
 #endif
