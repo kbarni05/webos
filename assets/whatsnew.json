@@ -1,15 +1,15 @@
 {
-  "version": "1.2.24",
+  "version": "1.2.25",
   "items": [
+    {
+      "icon": "pf_lock",
+      "title": "High-Contrast Colour-Coded Parents Guide",
+      "text": "Larger, crisp startup viewer notice with deep smoked-glass contrast and clear intensity colour coding: emerald for Mild, amber for Moderate, and crimson for Severe."
+    },
     {
       "icon": "set_subs",
       "title": "1-Click Subtitle Auto-Sync",
       "text": "Auto-sync now sits right at the top of the Subtitles tab (no tab switching), plus a synced Auto-sync on pick toggle in Style/Delay and Settings › Subtitles that automatically lines up any downloaded subtitle you choose."
-    },
-    {
-      "icon": "set_look",
-      "title": "Snappier, HeroUI-Infused Liquid Glass",
-      "text": "HeroUI’s signature colored ambient accent glow, crisp 1px borders, and glowing switches are now built straight into Liquid Glass—paired with faster EASE_SNAP focus glides, lifts, and rings across the entire UI."
     },
     "And much more."
   ],

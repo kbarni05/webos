@@ -3754,38 +3754,99 @@ static void draw_osd(void) {
       text_draw(netLine, px2 + 38, py2 + (ph2 - text_line_height(22)) / 2, 22, 700, WHITE_A(240), 0, 0, ALIGN_LEFT);
     }
     gfx_opacity_pop(); }
-  /* top left, as the film starts, for 6 s (under the peers chip while the controls show it): one glass pill like the peers chip, the age in a small
-     accent badge, then what for, each with three small dots for how much; the reasons come in one after the other */
-  if (P.pgA.v > 0.001f) { float x = 72 + P.pgY.v, y = 52 + (46 + 14) * fmaxf(P.p2pA.v, P.srcA.v), h = 52, t = (float)(now_() - P.pg.at); char ag[40]; if (P.pg.age > 0) snprintf(ag, sizeof ag, "%d+", P.pg.age); else snprintf(ag, sizeof ag, "%s", T("All ages"));
-    static float nw[PG_CATS]; static unsigned lg; if (lg != i18n_gen() || !nw[0]) { lg = i18n_gen(); for (int c = 0; c < PG_CATS; c++) nw[c] = text_width(parental_cat_name(c), 22, 600, 0); }
-    int shown = 0, anyLvl = 0; for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) { shown++; anyLvl = 1; }
-    float bw = text_width(ag, 25, 800, 0) + 22, /* (the age a step above the rest) */ w = 9 + bw + 16; for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) w += nw[P.pg.g.c[i].cat] + 9 + 2 * 10 + 7 + (--shown ? 20 : 18); if (!anyLvl) w = 9 + bw + 9; /* (the age alone) */
+  /* top left, as the film starts, for 6-8 s: bold high-contrast Parents Guide pill with intensity color-coding
+     (Mild = emerald, Moderate = amber, Severe = crimson) so it stays crisp even over bright HDR scenes */
+  if (P.pgA.v > 0.001f) {
+    float x = 72 + P.pgY.v, y = 52 + (46 + 14) * fmaxf(P.p2pA.v, P.srcA.v), h = 64, t = (float)(now_() - P.pg.at);
+    char ag[40]; if (P.pg.age > 0) snprintf(ag, sizeof ag, "%d+", P.pg.age); else snprintf(ag, sizeof ag, "%s", T("All ages"));
+    static float nw[PG_CATS]; static unsigned lg; if (lg != i18n_gen() || !nw[0]) { lg = i18n_gen(); for (int c = 0; c < PG_CATS; c++) nw[c] = text_width(parental_cat_name(c), 25, 700, 0); }
+    int shown = 0, anyLvl = 0, maxLvl = 0;
+    for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) { shown++; anyLvl = 1; if (P.pg.g.c[i].lvl > maxLvl) maxLvl = P.pg.g.c[i].lvl; }
+    uint32_t topCol = maxLvl >= PG_SEVERE ? RGB(0xef, 0x44, 0x44) : maxLvl == PG_MODERATE ? RGB(0xf5, 0x9e, 0x0b) : RGB(0x22, 0xc5, 0x5e);
+    if (!anyLvl && P.pg.age >= 17) topCol = RGB(0xef, 0x44, 0x44);
+    else if (!anyLvl && P.pg.age >= 13) topCol = RGB(0xf5, 0x9e, 0x0b);
+    float bw = text_width(ag, 28, 800, 0) + 28, w = 10 + bw + 14;
+    for (int i = 0; i < P.pg.g.n; i++) if (P.pg.g.c[i].lvl > 0) w += (16 + nw[P.pg.g.c[i].cat] + 12 + 3 * 13 + 10) + (--shown ? 10 : 12);
+    if (!anyLvl) w = 10 + bw + 10;
+    float fitK = w > SB_W - 144 ? (SB_W - 144) / w : 1.0f;
     gfx_opacity_push(P.pgA.v);
-    if (!anyLvl) { /* the age alone: one pill, the official rating beside it when there is one ("TV-MA · 16+") */
+    if (!anyLvl) {
       char one[200]; int same = !P.pg.cert[0] || !strcmp(P.pg.cert, ag) || (atoi(P.pg.cert) == P.pg.age && strchr(P.pg.cert, '+')); snprintf(one, sizeof one, same ? "%s" : "%s  ·  %s", same ? ag : P.pg.cert, ag);
-      if (P.pg.desc[0]) { size_t l = strlen(one); snprintf(one + l, sizeof one - l, "  ·  %s", P.pg.desc); } /* and what for, as the rating says */
-      float ow = text_width(one, 25, 800, 0) + 48; lglass_shell(x, y, ow, h, h / 2, RGBA(10, 12, 22, 150), 1); text_draw(one, x + ow / 2, y + (h - text_line_height(25)) / 2, 25, 800, WHITE_A(250), 0, 0, ALIGN_CENTER);
-      gfx_opacity_pop(); }
-    else {
-    lglass_shell(x, y, w, h, h / 2, RGBA(10, 12, 22, 150), 1);
-    float bx = x + 7, by = y + 7; gfx_rrect(bx, by, bw, h - 14, (h - 14) / 2, acc_a(0.35f)); text_draw(ag, bx + bw / 2, by + (h - 14 - text_line_height(25)) / 2, 25, 800, WHITE_A(255), 0, 0, ALIGN_CENTER);
-    float rx = bx + bw + 16, ry = y + (h - text_line_height(22)) / 2, cy = y + h / 2;
-    for (int i = 0; i < P.pg.g.n; i++) { const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl <= 0) continue; float k = (t - 0.25f - i * 0.12f) / 0.35f; k = k < 0 ? 0 : k > 1 ? 1 : k; k = 1 - (1 - k) * (1 - k); int c = pc->cat, lv = pc->lvl;
-      if (k > 0.004f) { gfx_opacity_push(k); text_draw(parental_cat_name(c), rx, ry, 22, 600, WHITE_A(225), 0, 0, ALIGN_LEFT);
-        for (int d = 0; d < 3; d++) gfx_circle(rx + nw[c] + 9 + 3.5f + d * 10, cy, 3.5f, d < lv ? (lv == PG_SEVERE ? RGB(0xf0, 0xb9, 0x4a) : WHITE_A(220)) : WHITE_A(55));
-        gfx_opacity_pop(); }
-      rx += nw[c] + 9 + 2 * 10 + 7 + 20; }
-    /* the full notice: one reason under the pill, the strongest category and what people wrote (a spoiler kept back) */
-    if (!strcmp(store_get("pgNotice", "full"), "full")) {
-      int top = -1; float bs = -1; for (int i = 0; i < P.pg.g.n; i++) { const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl > 0 && pc->score > bs) { bs = pc->score; top = i; } }
-      if (top >= 0) { const ParCat *pc = &P.pg.g.c[top]; const char *ex = "";
-        for (int e = 0; e < pc->nex; e++) if (!pc->ex[e].spoiler || !strcmp(store_get("pgSpoilers", "blur"), "show")) { ex = pc->ex[e].t; break; }
-        char ln[420]; if (ex[0]) snprintf(ln, sizeof ln, "%s  ·  %s: %s", parental_cat_name(pc->cat), parental_level_name(pc->lvl), ex);
-        else { char n[12]; snprintf(n, sizeof n, "%d", pc->total); snprintf(ln, sizeof ln, "%s  ·  %s  ·  %s", parental_cat_name(pc->cat), parental_level_name(pc->lvl), T1("Based on {n} votes", "n", n)); }
-        float lw = fminf(text_width(ln, 19, 500, 0) + 36, 900), ly = y + h + 9;
-        lglass_shell(x, ly, lw, 36, 18, RGBA(10, 12, 22, 135), 1);
-        text_draw(ln, x + 18, ly + (36 - text_line_height(19)) / 2, 19, 500, WHITE_A(215), 0, lw - 32, ALIGN_LEFT); } }
-    gfx_opacity_pop(); } }
+      if (P.pg.desc[0]) { size_t l = strlen(one); snprintf(one + l, sizeof one - l, "  ·  %s", P.pg.desc); }
+      float ow = fminf(text_width(one, 27, 800, 0) + 56, SB_W - 144);
+      gfx_shadow(x, y + 8, ow, h, h / 2, 28, BLACK_A(140));
+      gfx_rrect_v(x, y, ow, h, h / 2, RGBA(14, 15, 24, 232), RGBA(8, 9, 15, 238));
+      gfx_ring(x, y, ow, h, h / 2, 1.5f, col_alpha(topCol, 0.72f));
+      txt_sh(one, x + ow / 2, y + (h - text_line_height(27)) / 2, 27, 800, WHITE_A(255), 0, ow - 32, ALIGN_CENTER, 180);
+      gfx_opacity_pop();
+    } else {
+      gfx_scale_push(fitK, fitK, x, y);
+      gfx_shadow(x, y + 8, w, h, h / 2, 30, BLACK_A(145));
+      gfx_shadow(x, y + 4, w, h, h / 2, 20, col_alpha(topCol, 0.24f));
+      gfx_rrect_v(x, y, w, h, h / 2, RGBA(14, 15, 24, 230), RGBA(8, 9, 15, 238));
+      gfx_rrect_v(x, y, w, h * 0.42f, h / 2, WHITE_A(16), WHITE_A(0));
+      gfx_ring(x, y, w, h, h / 2, 1.5f, col_alpha(topCol, 0.65f));
+      /* bold severity-colored age badge */
+      float bx = x + 8, by = y + 8, bh = h - 16;
+      gfx_shadow(bx, by + 3, bw, bh, bh / 2, 14, col_alpha(topCol, 0.45f));
+      gfx_rrect_v(bx, by, bw, bh, bh / 2, col_mix(topCol, WHITE_A(255), 0.14f), topCol);
+      gfx_ring(bx, by, bw, bh, bh / 2, 1.2f, WHITE_A(90));
+      txt_sh(ag, bx + bw / 2, by + (bh - text_line_height(28)) / 2, 28, 800, WHITE_A(255), 0, 0, ALIGN_CENTER, 150);
+      /* intensity-colored category chips */
+      float rx = bx + bw + 14, cy = y + h / 2, ch = h - 18, cby = y + 9;
+      for (int i = 0; i < P.pg.g.n; i++) {
+        const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl <= 0) continue;
+        float k = (t - 0.18f - i * 0.10f) / 0.28f; k = k < 0 ? 0 : k > 1 ? 1 : k; k = 1 - (1 - k) * (1 - k);
+        int c = pc->cat, lv = pc->lvl;
+        uint32_t sc = lv >= PG_SEVERE ? RGB(0xef, 0x44, 0x44) : lv == PG_MODERATE ? RGB(0xf5, 0x9e, 0x0b) : RGB(0x22, 0xc5, 0x5e);
+        float cw = 16 + nw[c] + 12 + 3 * 13 + 10;
+        if (k > 0.004f) {
+          gfx_opacity_push(k);
+          gfx_rrect(rx, cby, cw, ch, ch / 2, col_alpha(sc, 0.20f));
+          gfx_ring(rx, cby, cw, ch, ch / 2, 1.2f, col_alpha(sc, 0.62f));
+          txt_sh(parental_cat_name(c), rx + 16, cby + (ch - text_line_height(25)) / 2, 25, 700, WHITE_A(255), 0, 0, ALIGN_LEFT, 170);
+          float dx0 = rx + 16 + nw[c] + 12 + 5;
+          for (int d = 0; d < 3; d++) {
+            float dx = dx0 + d * 13;
+            if (d < lv) {
+              gfx_circle(dx, cy, 7.5f, col_alpha(sc, 0.35f));
+              gfx_circle(dx, cy, 5.0f, sc);
+            } else {
+              gfx_circle(dx, cy, 4.0f, WHITE_A(52));
+            }
+          }
+          gfx_opacity_pop();
+        }
+        rx += cw + 10;
+      }
+      /* the full notice: bold high-contrast detail pill with severity badge + crisp readable text */
+      if (!strcmp(store_get("pgNotice", "full"), "full")) {
+        int top = -1; float bs = -1; for (int i = 0; i < P.pg.g.n; i++) { const ParCat *pc = &P.pg.g.c[i]; if (pc->lvl > 0 && pc->score > bs) { bs = pc->score; top = i; } }
+        if (top >= 0) {
+          const ParCat *pc = &P.pg.g.c[top]; const char *ex = "";
+          for (int e = 0; e < pc->nex; e++) if (!pc->ex[e].spoiler || !strcmp(store_get("pgSpoilers", "blur"), "show")) { ex = pc->ex[e].t; break; }
+          uint32_t dc = pc->lvl >= PG_SEVERE ? RGB(0xef, 0x44, 0x44) : pc->lvl == PG_MODERATE ? RGB(0xf5, 0x9e, 0x0b) : RGB(0x22, 0xc5, 0x5e);
+          char pref[128], body[360];
+          snprintf(pref, sizeof pref, "%s · %s", parental_cat_name(pc->cat), parental_level_name(pc->lvl));
+          if (ex[0]) snprintf(body, sizeof body, "%s", ex);
+          else { char n[12]; snprintf(n, sizeof n, "%d", pc->total); snprintf(body, sizeof body, "%s", T1("Based on {n} votes", "n", n)); }
+          float pw = text_width(pref, 22, 800, 0), bw2 = text_width(body, 22, 600, 0);
+          float lw = fminf(20 + 12 + 10 + pw + 14 + bw2 + 24, 1120.0f / fitK), ly = y + h + 10, lh2 = 46;
+          gfx_shadow(x, ly + 6, lw, lh2, lh2 / 2, 22, BLACK_A(135));
+          gfx_rrect_v(x, ly, lw, lh2, lh2 / 2, RGBA(12, 13, 21, 228), RGBA(8, 9, 15, 236));
+          gfx_ring(x, ly, lw, lh2, lh2 / 2, 1.3f, col_alpha(dc, 0.55f));
+          gfx_circle(x + 22, ly + lh2 / 2, 8.0f, col_alpha(dc, 0.32f));
+          gfx_circle(x + 22, ly + lh2 / 2, 5.0f, dc);
+          float tx = x + 38, ty = ly + (lh2 - text_line_height(22)) / 2;
+          txt_sh(pref, tx, ty, 22, 800, col_mix(dc, WHITE_A(255), 0.25f), 0, 0, ALIGN_LEFT, 160);
+          tx += pw + 14;
+          txt_sh(body, tx, ty, 22, 600, WHITE_A(250), 0, lw - (tx - x) - 20, ALIGN_LEFT, 170);
+        }
+      }
+      gfx_scale_pop();
+      gfx_opacity_pop();
+    }
+  }
   /* top left, with the controls: a torrent's peers and speed */
   if (P.p2pA.v > 0.001f) { gfx_opacity_push(P.p2pA.v); static TMemo p2W; float tw = tm_width(&p2W, P.p2pLine, 24, 600, 0), w = 16 + 10 + 12 + tw + 20 + 4;
     lglass_shell(72, 52, w, 46, 23, RGBA(10, 12, 22, 150), 1); gfx_circle(72 + 2 + 16 + 5, 52 + 23, 5, RGB(0x4a, 0xde, 0x80));
