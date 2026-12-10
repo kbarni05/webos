@@ -1,20 +1,15 @@
 {
-  "version": "1.2.17",
+  "version": "1.2.18",
   "items": [
     {
-      "icon": "wn_people",
-      "title": "Profiles 2.0",
-      "text": "A Kids profile switch (adult-flagged catalogs and addons stay out, with a KIDS badge on the face), a profile order row to move faces earlier or later, and a tappable editor: tap a row to change the face, colour, kids mode or lock on the phone."
+      "icon": "set_play",
+      "title": "Smart Stream Filters & Sort",
+      "text": "Filter streams in one click by 4K, 1080p, Instant/Cached, or your preferred audio language — and sort by Best Quality or Smallest size."
     },
     {
-      "icon": "st_clock",
-      "title": "Display & Motion",
-      "text": "A new Display page: Animations (Full, Calm, Fast or Off) applied to every transition and player motion, liquid glass or solid panes for older TVs, plus the clock and screensaver in one place. On the phone: UI scale and text size move here too."
-    },
-    {
-      "icon": "set_look",
-      "title": "Calmer, Clearer UI",
-      "text": "Animations off lands everything at once; the calm pace softens every glide; solid panes remove the glass blur while keeping the layout. The Display page syncs the same look across the app."
+      "icon": "search_box",
+      "title": "Recent Searches & Type Filter",
+      "text": "Search now remembers your recent queries per profile with one-click clear, plus instant All / Movies / Series filtering."
     },
     "And much more."
   ],
@@ -22,6 +17,6 @@
     "title": "Thank you",
     "message": "Thank you!",
     "url": "https://ko-fi.com/simussu",
-    "github": "https://github.com/stremio-origin/webos"
+    "github": "https://github.com/kbarni05/webos"
   }
 }

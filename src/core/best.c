@@ -281,6 +281,22 @@ int best_lang_match(const Stream *s, char *badge, size_t cap) {
   }
   return res;
 }
+int best_stream_res(const Stream *s) {
+  if (!s) return 0;
+  char t[2048]; best_stream_info(s, t, sizeof t);
+  return res_n(best_res_of(t));
+}
+int best_stream_cached(const Stream *s) {
+  if (!s || s->p2p || !s->url[0]) return 0;
+  char raw[1100], nt[1100]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt);
+  if (strstr(nt, "download]") || strstr(nt, "uncached") || strstr(nt, "needs to download") || strstr(nt, "\xe2\x8f\xb3")) return 0;
+  return 1;
+}
+double best_stream_mb(const Stream *s) {
+  if (!s) return 0;
+  char t[2048]; best_stream_info(s, t, sizeof t);
+  return size_mb(t);
+}
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {
   char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
   int p2p = s->p2p;

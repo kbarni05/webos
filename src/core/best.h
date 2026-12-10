@@ -81,6 +81,10 @@ enum { BEST_LM_PREF = 1, BEST_LM_DUAL = 2 };
 const char *best_pref_lang_code(char *out, size_t cap);
 const char *best_pref_lang_tag(char *out, size_t cap);
 int  best_lang_match(const Stream *s, char *badge, size_t cap);
+/* Quick stream metadata for smart filter chips & sorting */
+int    best_stream_res(const Stream *s);     /* 2160, 1440, 1080, 720, 480, or 0 */
+int    best_stream_cached(const Stream *s);  /* 1 if direct HTTP or cached debrid (not P2P / uncached) */
+double best_stream_mb(const Stream *s);      /* parsed file size in MB (0 if unknown) */
 unsigned best_choose(const char *type, const char *vid, int durMin, BestStatusCb status, BestDoneCb done, void *ud);
 void best_choose_cancel(unsigned tok);
 void best_skip(const char *url);       /* a stream that failed to play: left out of the next choices (until the app restarts) */
