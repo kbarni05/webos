@@ -3735,7 +3735,15 @@ static void bar_draw(const BarV *b) {
       gfx_rrect(tx + tw * pa - 2, ty - 7, 4, th + 14, 2, RGB(251, 191, 36));
     }
     float kx = tx + roundf(tw * p);
-    if (b->knA > 0.001f && !lv) { gfx_opacity_push(b->knA); if (f || sk) gfx_circle(kx, trkC, 15, WHITE_A(255)); else gfx_circle(kx, trkC, 9, WHITE_A(255)); gfx_opacity_pop(); }
+    if (b->knA > 0.001f && !lv) {
+      static LgSpring knPress = { 0, 0 }; static float knLastX, knStr; static double knT;
+      double now = now_(); float dt = knT > 0 ? (float)(now - knT) : 0.016f; knT = now; if (dt > 0.05f) dt = 0.016f;
+      lg_spring_step(&knPress, (f || sk) ? 1.0f : 0.0f, LG_PRESS_W, LG_PRESS_Z, dt);
+      lglass_stretch(&knStr, &knLastX, kx, dt);
+      gfx_opacity_push(b->knA);
+      lglass_lens_thumb(kx, trkC, 10.0f, knPress.x, knStr);
+      gfx_opacity_pop();
+    }
     if (b->hvA > 0.001f && d > 0) { char ht[16]; fmt_time(b->hvP * d, ht, sizeof ht); float bw = text_width(ht, 24, 700, 0) + 28, bh = 14 + text_line_height(24), bx2 = tx + roundf(tw * b->hvP) - bw / 2, by2 = ty + th - 26 - bh;
       gfx_opacity_push(b->hvA); gfx_rrect(bx2, by2, bw, bh, 12, RGBA(14, 12, 22, 219)); gfx_ring(bx2, by2, bw, bh, 12, 1, WHITE_A(36)); text_draw(ht, bx2 + 14, by2 + 7, 24, 700, WHITE_A(255), 0, 0, ALIGN_LEFT); gfx_opacity_pop();
       if (b->hvPic) prev_pic(b->hvP * d, bx2 + bw / 2, by2, b->hvA); } /* (its picture over it) */

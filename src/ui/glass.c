@@ -100,9 +100,10 @@ void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, fl
   if (body >> 24) gfx_rrect(x, y, w, h, r, col_alpha(body, fminf(k, 1)));
   gfx_rrect(x, y, w, h, r, acc_a(0.075f * fminf(k, 1.4f))); /* the accent's tint */
   gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(34 * k, 78))), WHITE_A(0)); /* primary top-left optical sheen */
-  gfx_rrect_v(x, y + h * 0.65f, w, h * 0.35f, r, RGBA(186, 148, 255, 0), RGBA(186, 148, 255, (int)(fminf(18 * k, 32)))); /* bottom counter-bounce */
-  gfx_ring(x, y, w, h, r, fminf(h * 0.12f, 5), RGBA(140, 210, 255, (int)(fminf(18 * k, 32)))); /* prism bevel dispersion */
-  gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(fminf(52 * k, 118)))); /* crisp Fresnel rim */
+  gfx_rrect_v(x, y + h * 0.68f, w, h * 0.32f, r, RGBA(255, 235, 219, 0), RGBA(255, 235, 219, (int)(fminf(20 * k, 34)))); /* warm bottom caustic (runtime.ts) */
+  gfx_ring(x + 1.5f, y + 1.5f, w - 3, h - 3, r > 1.5f ? r - 1.5f : 0, 1.4f, BLACK_A((int)(fminf(24 * k, 38)))); /* inner bevel depth band */
+  gfx_ring(x, y, w, h, r, fminf(h * 0.11f, 4.5f), RGBA(31, 153, 255, (int)(fminf(20 * k, 36)))); /* cool cyan prism bounce */
+  gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(fminf(54 * k, 122)))); /* crisp studio Fresnel rim */
   lglass_rim(x, y, w, h, r, 0.10f * k, 0.55f * fminf(k, 1.4f), 1); lglass_rim(x, y, w, h, r, 0.05f * k, 0.30f * fminf(k, 1.4f), 0);
 }
 void lglass_accent(float x, float y, float w, float h, float r, float a) { /* liquid glass + HeroUI variant="shadow" colored ambient glow */
@@ -133,18 +134,81 @@ float lglass_stretch(float *s, float *last, float x, float dt) { float v = dt > 
 /* a switch in glass: the track glass, turning to accent glass as it comes on (white glass on a lit row), the knob a glass
    bead that stretches into a capsule as it travels and rounds again as it lands; k where the knob is (0 off, 1 on), c
    how far its colours have turned, lit a focused (accent) row */
+/* Liquid Glass v3.4 analytical damped spring (ported directly from physics.ts stepSpring) */
+int lg_spring_step(LgSpring *s, float target, float omega, float zeta, float dt) {
+  if (dt <= 0) return 0;
+  if (dt > 0.05f) dt = 0.05f;
+  float d = s->x - target;
+  if (zeta > 0.9995f) {
+    float b = s->v + omega * d, e = expf(-omega * dt);
+    s->x = target + (d + b * dt) * e;
+    s->v = (s->v - omega * b * dt) * e;
+  } else {
+    float wd = omega * sqrtf(1.0f - zeta * zeta);
+    float b = (s->v + zeta * omega * d) / wd;
+    float e = expf(-zeta * omega * dt);
+    float cs = cosf(wd * dt), sn = sinf(wd * dt);
+    float x = (d * cs + b * sn) * e;
+    s->x = target + x;
+    s->v = e * wd * (b * cs - d * sn) - zeta * omega * x;
+  }
+  float lim = 5e-4f * fmaxf(1.0f, fabsf(target));
+  if (fabsf(s->x - target) < lim && fabsf(s->v) < 0.005f) { s->x = target; s->v = 0; return 0; }
+  return 1;
+}
+/* Liquid Glass v3.4 Switch (ported from Switch.tsx + pressedLens):
+   knob swells into a crystal-clear refracting glass droplet while crossing, then settles opaque white on land */
 void lglass_switch(float x, float y, float w, float h, float k, float c, int lit) {
   float r = h / 2;
-  if (c > 0.05f && !lit) gfx_shadow(x, y + 2, w, h, r, 14, col_alpha(ACC | 0xff000000u, 0.32f * c));
-  lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(20, 20, 28, 120), 0.9f);
+  if (c > 0.05f && !lit) gfx_shadow(x, y + 2, w, h, r, 14, col_alpha(ACC | 0xff000000u, 0.34f * c));
+  lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(20, 20, 28, 120), 0.92f);
   if (c > 0.004f) { if (lit) { gfx_rrect(x, y, w, h, r, WHITE_A((int)(235 * c))); gfx_rrect_v(x, y, w, h, r, WHITE_A(0), BLACK_A((int)(24 * c))); } else lglass_accent(x, y, w, h, r, c); }
-  float kd = h - 8, st = sinf(3.14159f * fminf(fmaxf(k, 0), 1)), kw = kd * (1 + 0.45f * st), kx = x + 4 + (w - 8 - kd) * k - (kw - kd) / 2, ky = y + 4; /* the bead, stretched mid-way */
+  float ck = fminf(fmaxf(k, 0), 1);
+  float st = sinf(3.14159265f * ck); /* 0 at rest, 1 mid-crossing */
+  float clear = st * st * (3.0f - 2.0f * st); /* smooth clear-glass droplet transition */
+  float kd = h - 8;
+  float kw = kd * (1.0f + 0.56f * st), kh = kd * (1.0f + 0.26f * st);
+  float kx = x + 4 + (w - 8 - kd) * ck - (kw - kd) * 0.5f;
+  float ky = y + h * 0.5f - kh * 0.5f;
+  float kr = kh * 0.5f;
   uint32_t kc = lit ? col_mix(WHITE_A(255), ACC | 0xff000000u, c) : WHITE_A(255);
-  gfx_shadow(kx, ky + 2, kw, kd, kd / 2, 6, BLACK_A(90));
-  gfx_rrect(kx, ky, kw, kd, kd / 2, kc);
-  gfx_rrect_v(kx, ky, kw, kd, kd / 2, WHITE_A(lit && c > 0.5f ? 60 : 0), BLACK_A(28)); /* rounded: a little shade at its foot */
-  gfx_rrect_v(kx + kw * 0.18f, ky + 2, kw * 0.64f, kd * 0.42f, kd * 0.21f, WHITE_A(150), WHITE_A(0)); /* its highlight */
-  gfx_ring(kx, ky, kw, kd, kd / 2, 1, WHITE_A(lit && c > 0.5f ? 120 : 200));
+  /* Clear glass casts a deeper elevated shadow; frosted resting pill sits flat */
+  gfx_shadow(kx, ky + 2 + 4 * clear, kw, kh, kr, 6 + 10 * clear, BLACK_A((int)(85 + 65 * clear)));
+  /* Frost fades out while crossing so the track colour refracts right through the droplet */
+  float frost = 1.0f - 0.72f * clear;
+  gfx_rrect(kx, ky, kw, kh, kr, col_alpha(kc, frost));
+  if (clear > 0.02f) {
+    gfx_rrect_v(kx, ky, kw, kh, kr, WHITE_A((int)(62 * clear)), RGBA(255, 235, 219, (int)(38 * clear))); /* top sheen + warm caustic */
+    gfx_ring(kx, ky, kw, kh, kr, 2.2f, RGBA(31, 153, 255, (int)(85 * clear))); /* cyan prism bevel bounce */
+  }
+  gfx_rrect_v(kx, ky, kw, kh, kr, WHITE_A(lit && c > 0.5f ? 60 : 0), BLACK_A((int)(28 * frost)));
+  gfx_rrect_v(kx + kw * 0.16f, ky + 2, kw * 0.68f, kh * 0.42f, kh * 0.21f, WHITE_A((int)(155 + 65 * clear)), WHITE_A(0));
+  gfx_ring(kx, ky, kw, kh, kr, 1.0f + 0.4f * clear, WHITE_A((int)((lit && c > 0.5f ? 130 : 210) + 45 * clear)));
+}
+/* Liquid Glass v3.4 Slider Lens Thumb (ported from RangeSlider.tsx + pressedLens):
+   opens from a crisp frosted bead into a wide crystal-clear refracting lens that stretches with velocity */
+void lglass_lens_thumb(float cx, float cy, float restR, float press, float stretch) {
+  float p = fmaxf(-0.12f, fminf(1.15f, press));
+  float pc = fmaxf(0.0f, fminf(1.0f, press));
+  float sv = fmaxf(0.0f, fminf(1.0f, stretch));
+  float rx = restR * (1.0f + 0.92f * p + 0.34f * sv);
+  float ry = restR * (1.0f + 0.44f * p - 0.08f * sv);
+  if (rx < restR * 0.75f) rx = restR * 0.75f;
+  if (ry < restR * 0.75f) ry = restR * 0.75f;
+  float x = cx - rx, y = cy - ry, w = rx * 2.0f, h = ry * 2.0f, r = fminf(rx, ry);
+  float clear = pc * pc * (3.0f - 2.0f * pc);
+  float frost = 1.0f - 0.78f * clear;
+  gfx_shadow(x, y + 2 + 6 * clear, w, h, r, 8 + 16 * clear, BLACK_A((int)(75 + 75 * clear)));
+  gfx_rrect(x, y, w, h, r, WHITE_A((int)(255 * frost)));
+  if (clear > 0.02f) {
+    gfx_rrect(x, y, w, h, r, col_alpha(ACC | 0xff000000u, 0.14f * clear)); /* subtle refracted track tint */
+    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(68 * clear)), WHITE_A(0)); /* upper lens reflection */
+    gfx_rrect_v(x, y + h * 0.62f, w, h * 0.38f, r, RGBA(255, 235, 219, 0), RGBA(255, 235, 219, (int)(54 * clear))); /* warm bottom caustic */
+    gfx_ring(x + 1.5f, y + 1.5f, w - 3, h - 3, r > 1.5f ? r - 1.5f : 0, 1.4f, BLACK_A((int)(34 * clear))); /* inner glass wall */
+    gfx_ring(x, y, w, h, r, 2.2f, RGBA(31, 153, 255, (int)(92 * clear))); /* cyan prism bevel bounce */
+  }
+  gfx_rrect_v(x + w * 0.18f, y + 2, w * 0.64f, h * 0.36f, h * 0.18f, WHITE_A((int)(120 + 115 * clear)), WHITE_A(0)); /* specular arc */
+  gfx_ring(x, y, w, h, r, 1.2f + 0.5f * clear, WHITE_A((int)(205 + 50 * clear))); /* bright studio rim */
 }
 
 static float lgSoft = 1; void lglass_soft(float k) { lgSoft = k; }
