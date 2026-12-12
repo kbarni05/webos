@@ -1,15 +1,35 @@
 {
-  "version": "1.2.28",
+  "version": "1.2.0",
   "items": [
     {
-      "icon": "set_look",
-      "title": "Physical Liquid Glass Optics",
-      "text": "Upgraded OpenGL Liquid Glass shader with curved SDF bevel refraction, RGB chromatic prism dispersion, Fresnel rim reflectance, and dual-light specular highlights."
+      "icon": "wn_people",
+      "title": "Profiles",
+      "text": "Who's watching? Each person has their own library, Continue Watching and Trakt."
     },
     {
-      "icon": "info",
-      "title": "X-Ray 3.0 + Real Actor Photos (No TMDB Key Needed)",
-      "text": "Automatic Wikipedia portrait & biography enrichment for cast members even without a TMDB key, gold Awards pill, Jump-to-Quote subtitle search (Yellow key in Scenes), and a live OpenGL Buffer Sparkline graph."
+      "icon": "pf_edit",
+      "title": "Home Studio",
+      "text": "Three layouts, your colours, trailers and the rows you want, seen on Home as you choose."
+    },
+    {
+      "icon": "ps_picture",
+      "title": "Player Studio",
+      "text": "Subtitles, seek bar, picture size and skips, tried out on a film."
+    },
+    {
+      "icon": "wn_av",
+      "title": "Play from Home",
+      "text": "OK on a poster plays the best stream at once; hold OK for its page."
+    },
+    {
+      "icon": "g_phone",
+      "title": "Play a link",
+      "text": "Paste a video link in Search or on your phone, and it plays on the TV."
+    },
+    {
+      "icon": "g_bug",
+      "title": "Share logs",
+      "text": "Sent in one click from Settings › About, with a note if you like."
     },
     "And much more."
   ],
@@ -17,6 +37,6 @@
     "title": "Thank you",
     "message": "Thank you!",
     "url": "https://ko-fi.com/simussu",
-    "github": "https://github.com/kbarni05/webos"
+    "github": "https://github.com/stremio-origin/webos"
   }
 }
