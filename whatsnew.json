@@ -1,15 +1,20 @@
 {
-  "version": "1.2.30",
+  "version": "1.2.31",
   "items": [
     {
-      "icon": "set_subs",
-      "title": "Smart Forced Subtitles & Strict Priority",
-      "text": "Automatically selects Forced subtitles when active audio matches your subtitle language (or stays off if none exists), and Normal subtitles otherwise — strictly prioritizing File → Addons → OpenSubtitles (last resort), with instant re-evaluation on audio track switch."
+      "icon": "star",
+      "title": "Post-Credit Scene Alert & Auto-Next Guard",
+      "text": "Detects mid- and post-credits scenes from TMDB, displays a glowing alert during credits and inside X-Ray Overview, and pauses auto-advance so bonus scenes are never skipped."
     },
     {
-      "icon": "set_look",
-      "title": "Complete Hungarian Translation Audit & Liquid Glass v3.4",
-      "text": "Translated every new setting, tool, and player string into natural Hungarian across both platforms, alongside full Liquid Glass v3.4 shader & spring physics."
+      "icon": "p_src",
+      "title": "Binge Release Affinity (Same Release)",
+      "text": "Remembers your preferred release group, addon, resolution, and language per series — tagging matching streams with a Same release badge and prioritizing them for seamless binge watching."
+    },
+    {
+      "icon": "lib_new",
+      "title": "Upcoming Episode Calendar in Library",
+      "text": "New Upcoming filter in Library lists episodes airing today, just aired, and over the next 14 days chronologically with live color-coded countdown pills."
     },
     "And much more."
   ],
