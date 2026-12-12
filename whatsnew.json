@@ -1,20 +1,20 @@
 {
-  "version": "1.2.32",
+  "version": "1.2.33",
   "items": [
     {
       "icon": "set_look",
-      "title": "True Cinema Ambient Mode & Player Studio Control",
-      "text": "Rebuilt Ambient Mode to glow strictly inside exact 4:3 pillarbox and 2.39:1 letterbox bars using each title's live artwork palette and soft radial blooms — zero fog over 16:9 video, OLED-safe breathing, and live toggle in Player Studio."
+      "title": "Frosted Description Cards Across Catalogs & Details",
+      "text": "Placed movie and series descriptions inside dark frosted-glass containers with crisp high-contrast typography and accent edge bars across Home (Cinema & Classic), Discover, Library, and Title Details."
+    },
+    {
+      "icon": "set_general",
+      "title": "24h / 12h Clock Topbar Width Fix",
+      "text": "Fixed the topbar Search & Settings pill widening past the magnifying glass when toggling between 24-hour and 12-hour clock formats, and made clock format changes refresh the topbar layout immediately."
     },
     {
       "icon": "lib_seen",
-      "title": "OLED Screensaver, Relaunch & Continue Watching Fixes",
-      "text": "Fixed LG OLED native screensaver on pause/idle (#173), webOS relaunch deep links while running (#168), midway movies in Continue Watching (#166), and Kids profile adult-filter over-blocking (#137)."
-    },
-    {
-      "icon": "p_src",
-      "title": "HUN Quick Filter, Stall-Switch Hint & Sync Upgrades",
-      "text": "Improved preferred-language stream filter detection, added buffering stall stream-switch hint, wired Upcoming Calendar to upcomingDays with direct episode jump, and expanded Cloud Sync."
+      "title": "Crisper Episode Overviews & Unfold Readability",
+      "text": "Upgraded episode overview text contrast and Home Unfold synopsis legibility over bright artwork backdrops."
     },
     "And much more."
   ],
