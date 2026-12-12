@@ -1,0 +1,22 @@
+{
+  "version": "1.2.29",
+  "items": [
+    {
+      "icon": "set_look",
+      "title": "Liquid Glass v3.4 Physics & Shaders",
+      "text": "Ported the exact Liquid Glass v3.4 optical shader (analytical SDF gradient, bevel height field, inner thickness bands, cyan prism bounce, warm bottom caustic) plus damped springs (ζ 0.42), clear-glass crossing switches, magnifying topbar tab lens, and a stretching clear-glass player seekbar lens."
+    },
+    {
+      "icon": "info",
+      "title": "X-Ray 3.0 + Real Actor Photos (No TMDB Key Needed)",
+      "text": "Automatic Wikipedia portrait & biography enrichment for cast members even without a TMDB key, gold Awards pill, Jump-to-Quote subtitle search (Yellow key in Scenes), and a live OpenGL Buffer Sparkline graph."
+    },
+    "And much more."
+  ],
+  "support": {
+    "title": "Thank you",
+    "message": "Thank you!",
+    "url": "https://ko-fi.com/simussu",
+    "github": "https://github.com/kbarni05/webos"
+  }
+}
