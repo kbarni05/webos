@@ -1,20 +1,20 @@
 {
-  "version": "1.2.31",
+  "version": "1.2.32",
   "items": [
     {
-      "icon": "star",
-      "title": "Post-Credit Scene Alert & Auto-Next Guard",
-      "text": "Detects mid- and post-credits scenes from TMDB, displays a glowing alert during credits and inside X-Ray Overview, and pauses auto-advance so bonus scenes are never skipped."
+      "icon": "set_look",
+      "title": "True Cinema Ambient Mode & Player Studio Control",
+      "text": "Rebuilt Ambient Mode to glow strictly inside exact 4:3 pillarbox and 2.39:1 letterbox bars using each title's live artwork palette and soft radial blooms — zero fog over 16:9 video, OLED-safe breathing, and live toggle in Player Studio."
+    },
+    {
+      "icon": "lib_seen",
+      "title": "OLED Screensaver, Relaunch & Continue Watching Fixes",
+      "text": "Fixed LG OLED native screensaver on pause/idle (#173), webOS relaunch deep links while running (#168), midway movies in Continue Watching (#166), and Kids profile adult-filter over-blocking (#137)."
     },
     {
       "icon": "p_src",
-      "title": "Binge Release Affinity (Same Release)",
-      "text": "Remembers your preferred release group, addon, resolution, and language per series — tagging matching streams with a Same release badge and prioritizing them for seamless binge watching."
-    },
-    {
-      "icon": "lib_new",
-      "title": "Upcoming Episode Calendar in Library",
-      "text": "New Upcoming filter in Library lists episodes airing today, just aired, and over the next 14 days chronologically with live color-coded countdown pills."
+      "title": "HUN Quick Filter, Stall-Switch Hint & Sync Upgrades",
+      "text": "Improved preferred-language stream filter detection, added buffering stall stream-switch hint, wired Upcoming Calendar to upcomingDays with direct episode jump, and expanded Cloud Sync."
     },
     "And much more."
   ],
