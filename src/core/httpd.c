@@ -49,7 +49,7 @@ static const char *PK[] = { "Search on TV", "Search on your TV", "What you type 
   "AI assistant", "AI companion, recaps and mood discovery", "Paste your provider's API key. It stays on your TV.",
   "Provider", "Model (optional)", "Endpoint (optional)", "Ollama: your computer's address (http://192.168.1.10:11434)",
   "That provider needs a key.", "Saved. You can close this page.", "Gemini", "OpenAI-compatible", "Ollama (local)",
-  "Gemini 4 Hydrogen is the default. Leave the model empty to use it." };
+  "Gemini 4 Hydrogen is the default. Leave the model empty to use it.", "Preset", "Custom" };
 #define NPK (int)(sizeof PK / sizeof PK[0])
 static struct { char lang[8]; int rtl; char *t[NPK]; } str;
 
@@ -135,6 +135,13 @@ static void tmdb_page(Buf *b) {
 static void ai_page(Buf *b) {
   head(b, pt("AI assistant")); b_s(b, "<h1>"); hx(b, pt("AI companion, recaps and mood discovery")); b_s(b, "</h1><p>"); hx(b, pt("Paste your provider's API key. It stays on your TV.")); b_s(b, "</p>");
   b_s(b, "<style>select{width:100%;max-width:520px;box-sizing:border-box;font-size:19px;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none;margin-bottom:10px}</style>");
+  /* a preset is a whole setup: the service, its model and its endpoint in one pick; the fields below stay editable */
+  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Preset")); b_s(b, "</small><select id=\"pre\"><option value=\"\">"); hx(b, pt("Custom")); b_s(b, "</option>"
+    "<option value=\"g4h\">Gemini 4 Hydrogen</option><option value=\"g4n\">Gemini 4 Neon</option><option value=\"g31\">Gemini 3.1 Pro</option>"
+    "<option value=\"oai\">OpenAI (GPT-4o mini)</option><option value=\"or\">OpenRouter</option><option value=\"groq\">Groq</option>"
+    "<option value=\"mis\">Mistral</option><option value=\"ds\">DeepSeek</option><option value=\"xai\">xAI (Grok)</option>"
+    "<option value=\"lms\">LM Studio (local)</option><option value=\"oll\">Ollama (local)</option></select>");
+  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Provider")); b_s(b, "</small>");
   b_s(b, "<select id=\"p\"><option value=\"gemini\">"); hx(b, pt("Gemini")); b_s(b, "</option><option value=\"openai\">"); hx(b, pt("OpenAI-compatible")); b_s(b, "</option><option value=\"ollama\">"); hx(b, pt("Ollama (local)")); b_s(b, "</option></select>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\">");
   b_s(b, "<input id=\"m\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Model (optional)")); b_s(b, "\">");
@@ -142,6 +149,13 @@ static void ai_page(Buf *b) {
   b_s(b, "<small>"); hx(b, pt("Gemini 4 Hydrogen is the default. Leave the model empty to use it.")); b_s(b, "</small><small style=\"display:block;margin-top:-6px\">"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
   b_s(b, "<button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
     "var p=document.getElementById(\"p\"),k=document.getElementById(\"k\"),m=document.getElementById(\"m\"),u=document.getElementById(\"u\"),s=document.getElementById(\"s\");"
+    "var PR={g4h:[\"gemini\",\"gemini-4-hydrogen\",\"\"],g4n:[\"gemini\",\"gemini-4-neon\",\"\"],g31:[\"gemini\",\"gemini-3.1-pro-preview\",\"\"],"
+    "oai:[\"openai\",\"gpt-4o-mini\",\"\"],or:[\"openai\",\"openai/gpt-4o-mini\",\"https://openrouter.ai/api/v1/chat/completions\"],"
+    "groq:[\"openai\",\"llama-3.3-70b-versatile\",\"https://api.groq.com/openai/v1/chat/completions\"],mis:[\"openai\",\"mistral-small-latest\",\"https://api.mistral.ai/v1/chat/completions\"],"
+    "ds:[\"openai\",\"deepseek-chat\",\"https://api.deepseek.com/v1/chat/completions\"],xai:[\"openai\",\"grok-4\",\"https://api.x.ai/v1/chat/completions\"],"
+    "lms:[\"openai\",\"local-model\",\"http://127.0.0.1:1234/v1/chat/completions\"],oll:[\"ollama\",\"llama3.2\",\"http://127.0.0.1:11434/v1/chat/completions\"]};"
+    "var lastP=p.value;p.onchange=function(){if(p.value!==lastP)k.value=\"\";lastP=p.value;};"
+    "var ps=document.getElementById(\"pre\");if(ps)ps.onchange=function(){var r=PR[ps.value];if(!r)return;if(r[0]!==lastP)k.value=\"\";lastP=r[0];p.value=r[0];m.value=r[1];u.value=r[2];};"
     "document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?provider=\"+encodeURIComponent(p.value)+\"&key=\"+encodeURIComponent(k.value.trim())+\"&model=\"+encodeURIComponent(m.value.trim())+\"&url=\"+encodeURIComponent(u.value.trim()));"
     "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"

@@ -1,30 +1,30 @@
 {
-  "version": "1.2.35",
+  "version": "1.2.36",
   "items": [
     {
       "icon": "info",
-      "title": "Gemini 4 Hydrogen, tuned for the TV",
-      "text": "The built-in AI now defaults to Google's Gemini 4 Hydrogen (1M context, four thinking levels): tighter answers in fewer tokens. The key travels in a header, safety is tuned for fiction, and rate limits, blocked answers and unavailable models now say exactly what happened."
+      "title": "AI service presets",
+      "text": "Pick a whole setup in one go: Gemini 4 Hydrogen, Gemini 4 Neon or Gemini 3.1 Pro, plus OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama. The provider, model and endpoint fill in together; the key is still yours, and every field stays editable."
     },
     {
       "icon": "info",
-      "title": "AI Companion (your own key)",
-      "text": "Bring your own key: Google Gemini, any OpenAI-compatible service, or a local Ollama. Add it under Settings > Keys by scanning a QR with your phone, or on the phone itself. Nothing runs until you ask, and it stays on your TV."
+      "title": "Gemini 4 Hydrogen, tuned for the TV",
+      "text": "The built-in AI defaults to Gemini 4 Hydrogen (1M context, four thinking levels): tighter answers in fewer tokens. The key travels in a header, safety is tuned for fiction, and rate limits, blocked answers and unavailable models now say exactly what happened."
     },
     {
       "icon": "reviews",
       "title": "Spoiler-free \u201cPreviously on\u2026\u201d",
-      "text": "Series now have a quiet Previously on button on the title page, and an AI tab in X-Ray. Recaps are built only from what aired before the episode you are about to watch, plus the show's own description."
+      "text": "A quiet Previously on button on a series' page, and an AI tab in X-Ray. Recaps use only what aired before the episode you are about to watch, plus the show's own description."
     },
     {
       "icon": "similar",
       "title": "Mood discovery on Discover",
-      "text": "A new Mood pill on Discover: pick short & intense, mind-bending, cozy & funny and more, and the AI finds films and shows from your Library and taste marks. Every pick opens its real title page."
+      "text": "A Mood pill on Discover: pick short & intense, mind-bending, cozy & funny and more, and the AI finds films and shows from your Library and taste marks."
     },
     {
       "icon": "info",
       "title": "X-Ray AI, while paused",
-      "text": "Characters so far, catch me up, trivia and themes: asked only when you tap one, anchored to the exact season, episode and minute. It sees nothing past where you are."
+      "text": "Characters so far, catch me up, trivia and themes, anchored to the exact season, episode and minute, in a larger, couch-readable type."
     },
     "And much more."
   ],
