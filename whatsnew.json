@@ -1,15 +1,15 @@
 {
-  "version": "1.2.29",
+  "version": "1.2.30",
   "items": [
     {
-      "icon": "set_look",
-      "title": "Liquid Glass v3.4 Physics & Shaders",
-      "text": "Ported the exact Liquid Glass v3.4 optical shader (analytical SDF gradient, bevel height field, inner thickness bands, cyan prism bounce, warm bottom caustic) plus damped springs (ζ 0.42), clear-glass crossing switches, magnifying topbar tab lens, and a stretching clear-glass player seekbar lens."
+      "icon": "set_subs",
+      "title": "Smart Forced Subtitles & Strict Priority",
+      "text": "Automatically selects Forced subtitles when active audio matches your subtitle language (or stays off if none exists), and Normal subtitles otherwise — strictly prioritizing File → Addons → OpenSubtitles (last resort), with instant re-evaluation on audio track switch."
     },
     {
-      "icon": "info",
-      "title": "X-Ray 3.0 + Real Actor Photos (No TMDB Key Needed)",
-      "text": "Automatic Wikipedia portrait & biography enrichment for cast members even without a TMDB key, gold Awards pill, Jump-to-Quote subtitle search (Yellow key in Scenes), and a live OpenGL Buffer Sparkline graph."
+      "icon": "set_look",
+      "title": "Complete Hungarian Translation Audit & Liquid Glass v3.4",
+      "text": "Translated every new setting, tool, and player string into natural Hungarian across both platforms, alongside full Liquid Glass v3.4 shader & spring physics."
     },
     "And much more."
   ],
