@@ -99,9 +99,10 @@ void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, fl
   gfx_shadow(x, y + h * 0.16f, w, h, r, fminf(h * 0.55f, 36), BLACK_A((int)(78 * fminf(k, 1))));
   if (body >> 24) gfx_rrect(x, y, w, h, r, col_alpha(body, fminf(k, 1)));
   gfx_rrect(x, y, w, h, r, acc_a(0.075f * fminf(k, 1.4f))); /* the accent's tint */
-  gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(32 * k, 74))), WHITE_A(0)); /* the sheen from the top */
-  gfx_ring(x, y, w, h, r, fminf(h * 0.12f, 5), RGBA(176, 128, 255, (int)(fminf(16 * k, 28)))); /* the edge bending the light violet, as the liquid glass's does */
-  gfx_ring(x, y, w, h, r, 1.1f, WHITE_A((int)(fminf(44 * k, 102)))); /* crisp HeroUI-style structural rim */
+  gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(34 * k, 78))), WHITE_A(0)); /* primary top-left optical sheen */
+  gfx_rrect_v(x, y + h * 0.65f, w, h * 0.35f, r, RGBA(186, 148, 255, 0), RGBA(186, 148, 255, (int)(fminf(18 * k, 32)))); /* bottom counter-bounce */
+  gfx_ring(x, y, w, h, r, fminf(h * 0.12f, 5), RGBA(140, 210, 255, (int)(fminf(18 * k, 32)))); /* prism bevel dispersion */
+  gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(fminf(52 * k, 118)))); /* crisp Fresnel rim */
   lglass_rim(x, y, w, h, r, 0.10f * k, 0.55f * fminf(k, 1.4f), 1); lglass_rim(x, y, w, h, r, 0.05f * k, 0.30f * fminf(k, 1.4f), 0);
 }
 void lglass_accent(float x, float y, float w, float h, float r, float a) { /* liquid glass + HeroUI variant="shadow" colored ambient glow */

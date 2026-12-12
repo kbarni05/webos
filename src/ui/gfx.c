@@ -89,21 +89,30 @@ static const char *FS_GLARE =
   "  float glint = exp(-dot(cg * vec2(9.0, 22.0), cg * vec2(9.0, 22.0))) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.3, abs(p - 0.12))));\n"
   "  float b = clamp((0.6 * wide + thin) * top + 1.1 * rim + 0.9 * glint, 0.0, 1.0);\n"
   "  gl_FragColor = vec4(vCol.rgb, vCol.a * a * b); }\n";
-/* liquid glass over a blurred picture of what is behind it: towards the edge the picture is drawn in as by a lens (the
-   pull grows as the square of the nearness to the edge), red pulled more and blue less (a wide fringe), the bent edge leaning violet,
-   the colours made 60% richer and a little lighter; a moving spot of light (vCol.rg where on the box, vCol.b how strong, half of it: 0..2) bends the picture under it as a small lens, with its own fringe. vPar = radius, uv per unit down, pull in units, uv per unit across */
+/* Physical Liquid Glass (inspired by liquidglass.onemorethink.dev): curved SDF bevel refraction, RGB chromatic
+   dispersion along the lens normal, Fresnel rim reflectance, dual-light specular arcs, and rich optical clarity.
+   vPar = radius, uv per unit down, pull in units, uv per unit across */
 static const char *FS_LIQUID =
   "uniform sampler2D uTex;\n"
   "void main(){ float d = sdf(); float a = cover(d, 0.6 / uScale);\n"
-  "  vec2 rel = vPos - vRect.xy; float band = min(vRect.z, vRect.w);\n"
-  "  float e = clamp(1.0 + d / (band * 0.95), 0.0, 1.0); e = e * e * (3.0 - 2.0 * e); e *= e;\n" /* (the edge ramp: one clamp, no smoothstep call) */
+  "  vec2 rel = vPos - vRect.xy; float band = max(min(vRect.z, vRect.w), 1.0);\n"
+  "  float bev = clamp(1.0 + d / (band * 0.52), 0.0, 1.0); float e = bev * bev * (3.0 - 2.0 * bev); float e3 = e * e * bev;\n"
   "  vec2 n = rel / max(vRect.zw, vec2(1.0)); n *= inversesqrt(dot(n, n) + 0.0001);\n"
-  "  vec2 off = n * (vPar.z * e) * vec2(vPar.w, vPar.y);\n"
-  "  vec2 sp = (vRect.xy - vRect.zw) + vCol.rg * 2.0 * vRect.zw; vec2 ds = vPos - sp; float sr = max(vRect.w, 1.0) * 1.5;\n"
-  "  float q = clamp(1.0 - dot(ds, ds) / (sr * sr) * 0.25, 0.0, 1.0); q *= q; float lens = vCol.b * 2.0 * q * q; off += ds * lens * 0.75 * vec2(vPar.w, vPar.y);\n" /* (the spot: (1 - t/4)^4 for exp(-t), no exp on this GPU) */
-  "  vec3 c = vec3(texture2D(uTex, vUv - off * 1.4).r, texture2D(uTex, vUv - off).g, texture2D(uTex, vUv - off * 0.6).b);\n"
-  "  float l = dot(c, vec3(0.299, 0.587, 0.114)); c = clamp(mix(vec3(l), c, 1.6 + 0.5 * lens) * (1.08 + 0.15 * lens) + 0.025 + 0.02 * lens, 0.0, 1.0);\n"
-  "  c = mix(c, c * vec3(1.03, 0.94, 1.1) + vec3(0.012, 0.0, 0.03), e * 0.45);\n"
+  "  vec2 off = n * (vPar.z * (0.28 * e + 1.05 * e3)) * vec2(vPar.w, vPar.y);\n"
+  "  vec2 sp = (vRect.xy - vRect.zw) + vCol.rg * 2.0 * vRect.zw; vec2 ds = vPos - sp; float sr = max(vRect.w, 1.0) * 1.45;\n"
+  "  float q = clamp(1.0 - dot(ds, ds) / (sr * sr) * 0.25, 0.0, 1.0); q *= q; float lens = vCol.b * 2.0 * q * q;\n"
+  "  off += ds * lens * 0.72 * vec2(vPar.w, vPar.y);\n"
+  "  /* RGB chromatic dispersion (prism fringing near curved bevel) */\n"
+  "  vec3 c = vec3(texture2D(uTex, vUv - off * 1.38).r, texture2D(uTex, vUv - off).g, texture2D(uTex, vUv - off * 0.62).b);\n"
+  "  float l = dot(c, vec3(0.299, 0.587, 0.114));\n"
+  "  c = clamp(mix(vec3(l), c, 1.55 + 0.45 * lens) * (1.06 + 0.14 * lens) + 0.02 + 0.02 * lens, 0.0, 1.0);\n"
+  "  /* Fresnel rim reflectance + dual-light specular (top-left primary + bottom-right bounce) */\n"
+  "  float fres = e3 * e;\n"
+  "  float spec1 = clamp(dot(n, vec2(-0.707, -0.707)), 0.0, 1.0);\n"
+  "  float spec2 = clamp(dot(n, vec2(0.707, 0.707)), 0.0, 1.0);\n"
+  "  vec3 prism = vec3(0.72, 0.88, 1.0) * spec1 + vec3(0.92, 0.76, 1.0) * spec2 * 0.55;\n"
+  "  c = mix(c, c * 0.86, e * (1.0 - e) * 0.42);\n"
+  "  c = clamp(c + prism * fres * 0.48 + vec3(1.0) * fres * (0.14 + 0.28 * spec1 * spec1), 0.0, 1.0);\n"
   "  gl_FragColor = vec4(c, vCol.a * a); }\n";
 static const char *FS_ALPHA =
   "uniform sampler2D uTex;\n"

@@ -1,15 +1,15 @@
 {
-  "version": "1.2.26",
+  "version": "1.2.28",
   "items": [
+    {
+      "icon": "set_look",
+      "title": "Physical Liquid Glass Optics",
+      "text": "Upgraded OpenGL Liquid Glass shader with curved SDF bevel refraction, RGB chromatic prism dispersion, Fresnel rim reflectance, and dual-light specular highlights."
+    },
     {
       "icon": "info",
       "title": "X-Ray 3.0 + Real Actor Photos (No TMDB Key Needed)",
       "text": "Automatic Wikipedia portrait & biography enrichment for cast members even without a TMDB key, gold Awards pill, Jump-to-Quote subtitle search (Yellow key in Scenes), and a live OpenGL Buffer Sparkline graph."
-    },
-    {
-      "icon": "set_look",
-      "title": "Ambient Cinema Glow & Time-Budget Library Picker",
-      "text": "Soft ambient letterbox glow during playback (Settings › Display) + Library <=90m / <=120m / <=150m time-budget filters with live finish time."
     },
     "And much more."
   ],
