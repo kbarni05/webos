@@ -48,7 +48,8 @@ static const char *PK[] = { "Search on TV", "Search on your TV", "What you type 
   "Report a bug / Share logs", "Add a note (optional)",
   "AI assistant", "AI companion, recaps and mood discovery", "Paste your provider's API key. It stays on your TV.",
   "Provider", "Model (optional)", "Endpoint (optional)", "Ollama: your computer's address (http://192.168.1.10:11434)",
-  "That provider needs a key.", "Saved. You can close this page.", "Gemini", "OpenAI-compatible", "Ollama (local)" };
+  "That provider needs a key.", "Saved. You can close this page.", "Gemini", "OpenAI-compatible", "Ollama (local)",
+  "Gemini 4 Hydrogen is the default. Leave the model empty to use it." };
 #define NPK (int)(sizeof PK / sizeof PK[0])
 static struct { char lang[8]; int rtl; char *t[NPK]; } str;
 
@@ -138,7 +139,7 @@ static void ai_page(Buf *b) {
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\">");
   b_s(b, "<input id=\"m\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Model (optional)")); b_s(b, "\">");
   b_s(b, "<input id=\"u\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\""); hx(b, pt("Endpoint (optional)")); b_s(b, "\">");
-  b_s(b, "<small>"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
+  b_s(b, "<small>"); hx(b, pt("Gemini 4 Hydrogen is the default. Leave the model empty to use it.")); b_s(b, "</small><small style=\"display:block;margin-top:-6px\">"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
   b_s(b, "<button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
     "var p=document.getElementById(\"p\"),k=document.getElementById(\"k\"),m=document.getElementById(\"m\"),u=document.getElementById(\"u\"),s=document.getElementById(\"s\");"
     "document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"

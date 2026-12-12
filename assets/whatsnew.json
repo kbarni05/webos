@@ -1,6 +1,11 @@
 {
-  "version": "1.2.34",
+  "version": "1.2.35",
   "items": [
+    {
+      "icon": "info",
+      "title": "Gemini 4 Hydrogen, tuned for the TV",
+      "text": "The built-in AI now defaults to Google's Gemini 4 Hydrogen (1M context, four thinking levels): tighter answers in fewer tokens. The key travels in a header, safety is tuned for fiction, and rate limits, blocked answers and unavailable models now say exactly what happened."
+    },
     {
       "icon": "info",
       "title": "AI Companion (your own key)",

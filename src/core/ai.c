@@ -41,7 +41,7 @@ const char *ai_model(void) {
   const char *p = ai_provider();
   if (!strcmp(p, "openai")) return "gpt-4o-mini";
   if (!strcmp(p, "ollama")) return "llama3.2";
-  return "gemini-2.5-flash";
+  return "gemini-4-hydrogen"; /* (Google's Gemini 4 workhorse: 1M context, thinking levels) */
 }
 
 const char *ai_url(void) {
@@ -274,6 +274,15 @@ void ai_cancel(unsigned tok) {
   }
 }
 
+/* Gemini's finish reasons say why an answer is missing: worded for a viewer, not an API dump */
+static const char *finish_msg(const char *r) {
+  if (!r || !*r) return NULL;
+  if (!strcasecmp(r, "SAFETY") || !strcasecmp(r, "RECITATION") || !strcasecmp(r, "PROHIBITED_CONTENT") ||
+      !strcasecmp(r, "BLOCKLIST") || !strcasecmp(r, "SPII")) return T("The AI blocked this answer");
+  if (!strcasecmp(r, "MAX_TOKENS")) return T("The AI ran out of room. Try again");
+  if (!strcasecmp(r, "MALFORMED_FUNCTION_CALL") || !strcasecmp(r, "UNEXPECTED_TOOL_CALL")) return T("Invalid AI response");
+  return NULL;
+}
 /* Extract assistant text from Gemini or OpenAI-compatible JSON answer */
 static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, size_t ecap) {
   out[0] = 0; err[0] = 0;
@@ -281,13 +290,23 @@ static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, siz
   const cJSON *er = js_obj(j, "error");
   if (er) {
     const char *msg = js_str(er, "message", "");
-    snprintf(err, ecap, "%s", *msg ? msg : T("AI request failed"));
+    int st = (int)js_num(er, "code", 0);
+    if (st == 429 || strcasestr(msg, "quota") || strcasestr(msg, "rate limit")) snprintf(err, ecap, "%s", T("AI rate limit reached. Try again soon"));
+    else if (strcasestr(msg, "API key") || strcasestr(msg, "API_KEY_INVALID") || strcasestr(msg, "permission")) snprintf(err, ecap, "%s", T("Invalid API key"));
+    else if (strcasestr(msg, "not found") || strcasestr(msg, "not supported") || strcasestr(msg, "does not exist")) snprintf(err, ecap, "%s", T("AI model not available. Check the model name"));
+    else snprintf(err, ecap, "%s", *msg ? msg : T("AI request failed"));
     return 0;
   }
+  /* Gemini: a whole prompt can be refused before anything is generated */
+  const cJSON *pf = js_obj(j, "promptFeedback");
+  const char *block = js_str(pf, "blockReason", "");
+  if (*block) { snprintf(err, ecap, "%s", T("The AI blocked this request")); return 0; }
   /* Gemini: candidates[0].content.parts[*].text */
+  const char *finish = "";
   const cJSON *cands = js_arr(j, "candidates");
   if (cands && cJSON_GetArraySize(cands) > 0) {
     const cJSON *c0 = cJSON_GetArrayItem(cands, 0);
+    finish = js_str(c0, "finishReason", "");
     const cJSON *parts = js_arr(js_obj(c0, "content"), "parts");
     const cJSON *pt;
     size_t o = 0;
@@ -303,11 +322,13 @@ static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, siz
     const cJSON *ch0 = cJSON_GetArrayItem(choices, 0);
     const char *t = js_str(js_obj(ch0, "message"), "content", "");
     if (*t) { snprintf(out, cap, "%s", t); return 1; }
+    finish = js_str(ch0, "finish_reason", finish);
   }
   /* Ollama native /api/chat fallback: message.content */
   const char *om = js_str(js_obj(j, "message"), "content", "");
   if (*om) { snprintf(out, cap, "%s", om); return 1; }
-  snprintf(err, ecap, "%s", T("Empty AI response"));
+  const char *fm = finish_msg(finish);
+  snprintf(err, ecap, "%s", fm ? fm : T("Empty AI response"));
   return 0;
 }
 
@@ -467,10 +488,13 @@ static void on_ai_http(int status, const unsigned char *body, size_t len, void *
       extract_ai_text(root, dummy, sizeof dummy, err, sizeof err);
     }
     if (!err[0]) {
-      if (status == 401 || status == 403) snprintf(err, sizeof err, "%s", T("Invalid API key"));
+      if (status == 400) snprintf(err, sizeof err, "%s", T("AI request failed"));
+      else if (status == 401 || status == 403) snprintf(err, sizeof err, "%s", T("Invalid API key"));
+      else if (status == 404) snprintf(err, sizeof err, "%s", T("AI model not available. Check the model name"));
       else if (status == 429) snprintf(err, sizeof err, "%s", T("AI rate limit reached. Try again soon"));
       else if (status == 0) snprintf(err, sizeof err, "%s", T("Couldn\xe2\x80\x99t reach AI service"));
-      else snprintf(err, sizeof err, "HTTP %d", status);
+      else if (status >= 500) snprintf(err, sizeof err, "%s", T("The AI service is busy. Try again in a moment"));
+      else snprintf(err, sizeof err, "%s", T("AI request failed"));
     }
   }
   net_json_free(root);
@@ -499,8 +523,10 @@ static void on_ai_http(int status, const unsigned char *body, size_t len, void *
   job_unlink(j); free(j);
 }
 
-/* Dispatch chat completion against Gemini, OpenAI-compatible, or Ollama */
-static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTokens, int jsonMode,
+/* Dispatch chat completion against Gemini, OpenAI-compatible, or Ollama.
+   effort (Gemini 4 only): 0 low, 1 medium, 2 high: thinking tokens count toward maxTokens */
+enum { AI_THINK_LOW = 0, AI_THINK_MED = 1, AI_THINK_HIGH = 2 };
+static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTokens, int effort, int jsonMode,
                         const char *cacheKey, int isPick, AiTextCb textCb, AiPickCb pickCb, void *ud) {
   if (!ai_enabled()) {
     if (isPick && pickCb) { AiPickList er; memset(&er, 0, sizeof er); snprintf(er.err, sizeof er.err, "%s", T("Add an AI key in Settings")); pickCb(0, &er, ud); }
@@ -519,8 +545,8 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     snprintf(base, sizeof base, "%s", ai_url());
     size_t bl = strlen(base);
     while (bl > 0 && base[bl - 1] == '/') base[--bl] = 0;
-    char ek[420]; url_enc(key, ek, sizeof ek);
-    snprintf(url, sizeof url, "%s/%s:generateContent?key=%s", base, model, ek);
+    snprintf(url, sizeof url, "%s/%s:generateContent", base, model);
+    if (key && *key) snprintf(hdr, sizeof hdr, "x-goog-api-key: %s", key); /* (the key in a header, never in the address) */
 
     cJSON *root = cJSON_CreateObject();
     cJSON *sys = cJSON_CreateObject();
@@ -536,9 +562,17 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     cJSON_AddItemToArray(contents, u0);
 
     cJSON *gc = cJSON_AddObjectToObject(root, "generationConfig");
-    cJSON_AddNumberToObject(gc, "temperature", jsonMode ? 0.65 : 0.45);
     cJSON_AddNumberToObject(gc, "maxOutputTokens", maxTokens);
     if (jsonMode) cJSON_AddStringToObject(gc, "responseMimeType", "application/json");
+    /* Gemini 4: no sampling knobs; the thinking level is the quality/latency control (and its tokens share the cap) */
+    if (!strncmp(model, "gemini-4", 8)) {
+      cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
+      cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_HIGH ? "HIGH" : effort >= AI_THINK_MED ? "MEDIUM" : "LOW");
+    }
+    /* fiction is full of violence and scares: let the answer through unless it is truly severe */
+    cJSON *ss = cJSON_AddArrayToObject(root, "safetySettings");
+    static const char *const CATS[4] = { "HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT" };
+    for (int i = 0; i < 4; i++) { cJSON *s = cJSON_CreateObject(); cJSON_AddStringToObject(s, "category", CATS[i]); cJSON_AddStringToObject(s, "threshold", "BLOCK_ONLY_HIGH"); cJSON_AddItemToArray(ss, s); }
 
     payload = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -588,7 +622,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
 unsigned ai_test(AiTextCb cb, void *ud) {
   char sys[160];
   snprintf(sys, sizeof sys, "Reply with exactly one short sentence confirming connection in %s.", lang_directive());
-  return ai_send(sys, "Say OK.", 48, 0, NULL, 0, cb, NULL, ud);
+  return ai_send(sys, "Say OK.", 512, AI_THINK_LOW, 0, NULL, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 2: Spoiler-Free "Previously On..." Recap ---- */
@@ -648,7 +682,7 @@ unsigned ai_recap(const char *title, const char *id, int sn, int ep, AiTextCb cb
              title, ctx);
   }
   (void)kept;
-  return ai_send(sys, usr, 360, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 1536, AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 4: X-Ray AI Companion ---- */
@@ -699,7 +733,7 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
     snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Highlight 3-4 notable themes, visual motifs, or soundtrack/cinematography details without spoiling the ending.",
              isSeries ? "the series" : "the film", title, where);
   }
-  return ai_send(sys, usr, 380, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 2048, mode == AI_XR_STORY || mode == AI_XR_THEMES ? AI_THINK_MED : AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 3: Mood / Natural-Language Discovery ---- */
@@ -814,5 +848,5 @@ unsigned ai_discover(const char *prompt, AiPickCb cb, void *ud) {
            lang_directive(), lang_directive());
   snprintf(usr, sizeof usr, "Request: %s\n%s", prompt, tasteBuf[0] ? tasteBuf : "Suggest a great diverse mix.");
 
-  return ai_send(sys, usr, 900, 1, ck, 1, NULL, cb, ud);
+  return ai_send(sys, usr, 3072, AI_THINK_MED, 1, ck, 1, NULL, cb, ud);
 }
