@@ -2408,7 +2408,7 @@ static void pos_key(int k) {
   if (k == K_UP) pos_change(1); else if (k == K_DOWN) pos_change(-1); else if (k == K_OK) pos_close(); else if (k == K_LEFT || k == K_RIGHT) nudge_start(&P.nudge, k); }
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
 static struct { float x, y, w, h, ox[16], ow[16], dx, dw; int ov[16], n; } STZ; /* (#95: style card hit rects for pointer) */
-static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[5], tabW[5], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH, spX, spY, spW, spH; int n, ntab; } XRZ; /* X-Ray hit rects for pointer */
+static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[5], tabW[5], tabY, tabH, cardX[16], chipY[16], chipW[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH, spX, spY, spW, spH; int n, ntab; } XRZ; /* X-Ray hit rects for pointer (chipY: a chip row that wraps, one line each) */
 /* ---- the parents guide's colours and meter (Settings: severity colours or the accent; segments, a bar or dots) ---- */
 static uint32_t pg_col(int lvl) {
   if (!strcmp(store_get("pgColors", "severity"), "accent")) return lvl > 0 ? ACC2 : WHITE_A(120);
@@ -4907,7 +4907,11 @@ void player_ptr(int type, float x, float y) {
           }
         }
         if (y >= XRZ.cardY && y <= XRZ.cardY + XRZ.cardH) {
-          for (int i = 0; i < XRZ.n; i++) if (x >= XRZ.cardX[i] && x <= XRZ.cardX[i] + XRZ.cardW) {
+          for (int i = 0; i < XRZ.n; i++) { /* (the AI's chips wrap: each has its own line and width) */
+            float cw2 = (P.xrayTab == 4 && XRZ.chipW[i] > 0) ? XRZ.chipW[i] : XRZ.cardW;
+            float cy2 = (P.xrayTab == 4 && XRZ.chipY[i] > 0) ? XRZ.chipY[i] : XRZ.cardY;
+            float ch2 = P.xrayTab == 4 ? 46 : XRZ.cardH;
+            if (x < XRZ.cardX[i] || x > XRZ.cardX[i] + cw2 || y < cy2 || y > cy2 + ch2) continue;
             P.xrayZone = 0;
             if (P.xrayPersonOn) { P.xrayWorkIdx = i; if (down) { P.xrayConfirm = 1; P.xrayConfirmBtn = 0; } }
             else {
@@ -5522,37 +5526,54 @@ static void xray_draw(void) {
   /* ---- TAB 4: AI companion (BYOK; nothing runs unless asked) ---- */
   else if (P.xrayTab == 4) {
     char buf[2048];
-    float sy = divY + 16, ch = 46, gap = 12, cw[AI_XR_N], tot = 0, mx = 0;
-    for (int i = 0; i < AI_XR_N; i++) { cw[i] = text_width(ai_xray_label(i), 20, 700, 0) + 34; if (cw[i] > mx) mx = cw[i]; }
-    for (int i = 0; i < AI_XR_N; i++) { cw[i] = mx; tot += cw[i] + (i ? gap : 0); }
-    float x0 = x + (W - tot) / 2, cx2 = x0;
-    XRZ.cardY = sy; XRZ.cardH = ch; XRZ.n = AI_XR_N;
-    for (int i = 0; i < AI_XR_N; i++) {
-      int sel = i == P.xrayIdx, foc = P.xrayZone == 0 && sel;
-      XRZ.cardX[i] = cx2; XRZ.cardW = cw[i];
-      gfx_rrect(cx2, sy, cw[i], ch, ch / 2, sel ? acc_a(foc ? 0.95f : 0.6f) : WHITE_A(foc ? 26 : 12));
-      gfx_ring(cx2, sy, cw[i], ch, ch / 2, 1.2f, sel ? col_alpha(ACC2, 0.75f) : WHITE_A(30));
-      text_draw(ai_xray_label(i), cx2 + cw[i] / 2, sy + (ch - text_line_height(20)) / 2, 20, 700, sel ? ACC_FG : WHITE_A(220), 0, cw[i] - 12, ALIGN_CENTER);
-      cx2 += cw[i] + gap;
+    float sy = divY + 16, ch = 46, gap = 12, rgap = 10, cw[AI_XR_N], tot = 0;
+    float aw = W - 2 * pad - 8; /* (inside the card, with a little air at both ends) */
+    for (int i = 0; i < AI_XR_N; i++) { cw[i] = text_width(ai_xray_label(i), 20, 700, 0) + 30; tot += cw[i] + (i ? gap : 0); }
+    int rows = 1, split = AI_XR_N;
+    if (tot > aw) { /* a long language wraps onto a second line instead of running off the card */
+      rows = 2; float best = 1e9f;
+      for (int k = 1; k < AI_XR_N; k++) { float w1 = 0, w2 = 0;
+        for (int i = 0; i < k; i++) w1 += cw[i] + (i ? gap : 0);
+        for (int i = k; i < AI_XR_N; i++) w2 += cw[i] + (i > k ? gap : 0);
+        float m = w1 > w2 ? w1 : w2; if (m < best) { best = m; split = k; } }
     }
-    float py = sy + ch + 18, ph = y + H - 34 - py;
+    XRZ.cardY = sy; XRZ.cardH = rows * ch + (rows - 1) * rgap; XRZ.n = AI_XR_N; XRZ.cardW = 0;
+    for (int r = 0; r < rows; r++) {
+      int a0 = r == 0 ? 0 : split, a1 = r == 0 ? split : AI_XR_N; float rw = 0;
+      for (int i = a0; i < a1; i++) rw += cw[i] + (i > a0 ? gap : 0);
+      float cx2 = x + (W - rw) / 2, ry = sy + r * (ch + rgap);
+      for (int i = a0; i < a1; i++) {
+        int sel = i == P.xrayIdx, foc = P.xrayZone == 0 && sel;
+        XRZ.cardX[i] = cx2; XRZ.chipY[i] = ry; XRZ.chipW[i] = cw[i]; if (cw[i] > XRZ.cardW) XRZ.cardW = cw[i];
+        gfx_rrect(cx2, ry, cw[i], ch, ch / 2, sel ? acc_a(foc ? 0.95f : 0.6f) : WHITE_A(foc ? 26 : 12));
+        gfx_ring(cx2, ry, cw[i], ch, ch / 2, 1.2f, sel ? col_alpha(ACC2, 0.75f) : WHITE_A(30));
+        text_draw(ai_xray_label(i), cx2 + cw[i] / 2, ry + (ch - text_line_height(20)) / 2, 20, 700, sel ? ACC_FG : WHITE_A(220), 0, cw[i] - 10, ALIGN_CENTER);
+        cx2 += cw[i] + gap;
+      }
+    }
+    float py = sy + XRZ.cardH + 18, ph = y + H - 34 - py;
     gfx_rrect(x + pad, py, W - 2 * pad, ph, 24, WHITE_A(10)); gfx_ring(x + pad, py, W - 2 * pad, ph, 24, 1, WHITE_A(24));
     if (!ai_enabled()) {
-      text_draw(T("Add an AI key in Settings"), x + pad + 24, py + 24, 23, 500, WHITE_A(160), 0, W - 2 * pad - 48, ALIGN_LEFT);
-      text_draw(T("Gemini, OpenAI-compatible or a local Ollama: Settings › AI assistant"), x + pad + 24, py + 60, 19, 500, WHITE_A(125), 0, W - 2 * pad - 48, ALIGN_LEFT);
+      text_draw(T("Add an AI key in Settings"), x + pad + 28, py + 26, 25, 600, WHITE_A(175), 0, W - 2 * pad - 56, ALIGN_LEFT);
+      text_draw(T("Gemini, OpenAI-compatible or a local Ollama: Settings › AI assistant"), x + pad + 28, py + 66, 20, 500, WHITE_A(135), 0, W - 2 * pad - 56, ALIGN_LEFT);
     } else if (P.ai.busy && P.ai.mode == P.xrayIdx) {
       float ccx = x + W / 2, ccy = py + ph / 2;
       gfx_ring(ccx - 18, ccy - 18, 36, 36, 18, 3, WHITE_A(48));
       float pp = clock_ph(0.9) * 6.2832f; for (int q = 0; q <= 10; q++) { float an = pp - 2.356f + 1.5708f * q / 10; gfx_circle(ccx + cosf(an) * 16.5f, ccy + sinf(an) * 16.5f, 2, ACC2); }
-      text_draw(T("Asking the AI…"), x + W / 2, ccy + 34, 19, 500, WHITE_A(150), 0, 0, ALIGN_CENTER);
+      text_draw(T("Asking the AI…"), x + W / 2, ccy + 34, 21, 500, WHITE_A(160), 0, 0, ALIGN_CENTER);
     } else if (P.ai.on && P.ai.mode == P.xrayIdx && P.ai.text[0]) {
       snprintf(buf, sizeof buf, "%s", P.ai.text);
-      text_draw_wrapped(buf, x + pad + 26, py + 20, W - 2 * pad - 52, 10, 21, 500, WHITE_A(225), 0, ALIGN_LEFT, 31);
+      float tw = W - 2 * pad - 60, room = ph - 56; int fs = 27, lh = 38; /* (readable from the couch: as large as the panel holds) */
+      int nl = text_wrap_count(buf, tw, 40, fs, 500, 0);
+      if (nl * lh > room) { fs = 24; lh = 34; nl = text_wrap_count(buf, tw, 40, fs, 500, 0); }
+      if (nl * lh > room) { fs = 21; lh = 30; nl = text_wrap_count(buf, tw, 40, fs, 500, 0); }
+      int maxL = (int)(room / lh); if (maxL < 2) maxL = 2;
+      text_draw_wrapped(buf, x + pad + 30, py + 24, tw, maxL, fs, 500, WHITE_A(232), 0, ALIGN_LEFT, lh);
     } else {
-      text_draw(T("Press OK to ask the AI about this moment"), x + pad + 24, py + 24, 22, 500, WHITE_A(170), 0, W - 2 * pad - 48, ALIGN_LEFT);
-      text_draw(T("Spoiler-free: it only sees what you have watched so far"), x + pad + 24, py + 58, 19, 500, WHITE_A(125), 0, W - 2 * pad - 48, ALIGN_LEFT);
+      text_draw(T("Press OK to ask the AI about this moment"), x + pad + 28, py + 26, 24, 500, WHITE_A(180), 0, W - 2 * pad - 56, ALIGN_LEFT);
+      text_draw(T("Spoiler-free: it only sees what you have watched so far"), x + pad + 28, py + 64, 20, 500, WHITE_A(135), 0, W - 2 * pad - 56, ALIGN_LEFT);
     }
-    text_draw(T("AI can be wrong — check what matters"), x + W - pad - 20, py + ph - 26, 16, 500, WHITE_A(95), 0, 0, ALIGN_RIGHT);
+    text_draw(T("AI can be wrong — check what matters"), x + W - pad - 22, py + ph - 28, 17, 500, WHITE_A(100), 0, 0, ALIGN_RIGHT);
   }
   /* ---- TAB 3: Parents guide (IMDb's votes, the reasons and how much of each) ---- */
   else if (P.xrayTab == 3) {
