@@ -339,13 +339,16 @@ void exit_ask(void) { if (NOW - exitAt < 2.5) { app_quit(); return; } exitAt = N
 
 /* ---- the clock ---- */
 static char clockTxt[16], clockOld[16]; static Timer1 clockAnim; static double clockAt, clockFlashAt = -10; static int clockQuick;
-void app_clock_refresh(void) { clockAt = 0; clockQuick = 1; } /* its format changed: the time again now, crossfaded in 0.12 s */
+void app_clock_refresh(void) { clockAt = 0; clockQuick = 1; topNav.laidOut = 0; } /* its format changed: refresh time and topbar layout immediately */
 void app_clock_flash(void) { clockFlashAt = NOW; } /* the bar's clock pill brightens once (0.4 s): the Appearance studio's Clock */
 int app_clock_12(void) { return !strcmp(store_get("clockFormat", "24"), "12"); }
 void app_fmt_hm(int h, int m, char *out, size_t cap) {
   if (app_clock_12()) snprintf(out, cap, "%d:%02d %s", h % 12 ? h % 12 : 12, m, h < 12 ? "AM" : "PM"); else snprintf(out, cap, "%02d:%02d", h, m); }
 static void clock_tick(void) {
   timer_tick(&clockAnim, DT);
+  static int last12 = -1; int c12 = app_clock_12();
+  if (last12 >= 0 && c12 != last12) { clockAt = 0; clockQuick = 1; topNav.laidOut = 0; }
+  last12 = c12;
   if (NOW - clockAt < 1) return; clockAt = NOW;
   time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm); char s[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, s, sizeof s);
   if (strcmp(s, clockTxt)) { int first = !clockTxt[0]; snprintf(clockOld, sizeof clockOld, "%s", clockTxt); snprintf(clockTxt, sizeof clockTxt, "%s", s); if (!first) timer_start(&clockAnim, clockQuick ? 0.12f : 0.6f); } clockQuick = 0;
@@ -371,7 +374,7 @@ void app_clock_face_next(void) { clockFaceAsk = 1; }
 static int clock_face_on(void) { return (clockLiquid || clockFaceAsk) && profiles_on() && SCR != SCR_LOGIN; }
 static float clockW(void) { return text_width(app_clock_12() ? "00:00 PM" : "00:00", CLOCK_PX, 600, -0.6f); }
 static float clockNameW; /* the name's room as the glass opens (focused) */
-void app_clock_face_slot(float *cx, float *cy, float *d) { float W0 = text_width("00:00", CLOCK_PX, 600, -0.6f), right = app_rtl() ? CLOCK_R + W0 : SB_W - CLOCK_R, W = clockW(), ph = CLOCK_PH, py = 50 - ph / 2;
+void app_clock_face_slot(float *cx, float *cy, float *d) { float W = clockW(), right = app_rtl() ? CLOCK_R + W : SB_W - CLOCK_R, ph = CLOCK_PH, py = 50 - ph / 2;
   *d = CLOCK_FACE; *cy = py + ph / 2; *cx = app_rtl() ? right + CLOCK_PAD + clockNameW + CLOCK_FACE / 2 : right - W - CLOCK_PAD - clockNameW - CLOCK_FACE / 2; } /* (as app_clock_draw puts it) */
 static void face_focus(int i, int b);
 static void face_act(int i, int b);
@@ -427,7 +430,7 @@ void app_clock_draw(float right, float y, float alpha) {
   if (nd) gfx_offset_pop();
   if (alpha < 1) gfx_opacity_pop();
 }
-static void clock_draw(void) { float W = text_width("00:00", CLOCK_PX, 600, -0.6f); clockLiquid = 1; const SbLine *L = text_line("00:00", CLOCK_PX, 600, -0.6f, 0); float ty = L && L->tex ? 50 - (L->baseline - L->top) + 0.36f * CLOCK_PX : 50 - text_line_height(CLOCK_PX) / 2.0f; /* the digits' ink centred on the bar's line (baseline less half their height), not the line box */
+static void clock_draw(void) { float W = clockW(); clockLiquid = 1; const SbLine *L = text_line("00:00", CLOCK_PX, 600, -0.6f, 0); float ty = L && L->tex ? 50 - (L->baseline - L->top) + 0.36f * CLOCK_PX : 50 - text_line_height(CLOCK_PX) / 2.0f; /* the digits' ink centred on the bar's line (baseline less half their height), not the line box */
   app_clock_draw(app_rtl() ? CLOCK_R + W : SB_W - CLOCK_R, ty, 1); clockLiquid = 0; }
 
 /* ---- the top bar: centred tabs, the corner icons, one pill that glides to the focused tab ---- */
@@ -439,7 +442,7 @@ static int chipCur(int i) {
 }
 static int chipFocused(int i) { return topNav.active && topNav.idx == i && !update_pill_focused(); } /* the update notice holds the highlight */
 /* the Settings + Search pill: the clock's pill's height and glass, a disc each */
-static float corner_pill_w(void) { float w = clockW() + 2 * CLOCK_PAD + (profiles_on() ? CLOCK_FACE + CLOCK_IN : 0); return w < 158 ? 158 : w; } /* the clock's pill's size at rest */
+static float corner_pill_w(void) { float w = text_width("00:00", CLOCK_PX, 600, -0.6f) + 2 * CLOCK_PAD + (profiles_on() ? CLOCK_FACE + CLOCK_IN : 0); return w < 158 ? 158 : w; } /* fixed width independent of 12h/24h clock format so Search/Settings pill never widens on clock toggle */
 static float corner_pill_x(void) { return app_rtl() ? topNav.chipX[NAV_SEARCH] : topNav.chipX[NAV_SET]; }
 static void topnav_layout(void) {
   float w[3], tot = 0;
@@ -1182,7 +1185,9 @@ void app_tick_behind(float dt) {
    when that is on, else the title page); a title not in Continue Watching (or another episode of it): its page. Only
    once Home is there with nothing over it, after the start's Who's watching, so it plays as the person chosen */
 static void launch_link_tick(void) {
-  if (!launchLink[0] || !app_splash_done || SCR != SCR_HOME || app_overlay || player_open() || !whos_start_done() || whos_is_open() || welcome_is_open()) return;
+  if (!launchLink[0] || !app_splash_done || !whos_start_done() || whos_is_open() || welcome_is_open()) return;
+  if (player_open()) { player_close(); return; } /* (#168: relaunch while playing closes player cleanly and opens the target next frame) */
+  if (app_overlay) app_overlay_close();
   char t[400]; snprintf(t, sizeof t, "%s", launchLink + 18); launchLink[0] = 0; char *id = strchr(t, '/'); if (!id) return; *id++ = 0; char *vid = strchr(id, '/'); if (vid) *vid++ = 0; if (!*t || !*id) return;
   ItemList cw; memset(&cw, 0, sizeof cw); int n = lib_cw_items(&cw), done = 0;
   for (int i = 0; i < n && !done; i++) { const Item *it = &cw.items[i]; if (strcmp(it->id, id) || (vid && *vid && strcmp(it->videoId, vid))) continue;
@@ -1235,15 +1240,16 @@ void app_ambient_guide(int mode) { ambGuide = mode; }
 /* the phone's words landed: the glows surge in towards the middle and spring back */
 void app_glow_kick(void) { orbs_pulse(ORB_PHONE, 1); }
 static void ambient_draw(void) {
+  const char *ag = store_get("ambientGlow", "subtle");
+  if (!strcmp(ag, "off") && !ambGuide) return; /* (#12: respect ambientGlow = off on Settings/Search UI screens too) */
   int srch = SCR == SCR_SEARCH && !ambGuide, want = SCR == SCR_SET || srch || ambGuide == 1; Orbs *o = orbs_app();
   if (want && !ambIn) { ambIn = 1; if (ambA.v < 0.02f) orbs_place(o, srch, 4); } /* arriving: out of the middle, wide, to their corners */
   if (!want) ambIn = 0;
   tween_to(&ambA, want ? 1 : 0, want ? 0.45f : 0.42f, EASE_CSS_EASE); tween_tick(&ambA, DT);
   if (ambA.v <= 0.001f) return;
-  /* coming in or going: quick and plain to see; between the two pages: a slow glide; going, they rush in towards the
-     middle and spread as they fade, melting into the next page's colours */
   orbs_step(o, (float)DT, srch, want ? 1 : 5, want ? (ambA.v < 0.98f ? 7.5f : 2.6f) : 8.0f);
-  orbs_draw(o, ambA.v);
+  float mul = !strcmp(ag, "vivid") ? 1.2f : 1.0f;
+  orbs_draw(o, clampf(ambA.v * mul, 0, 1));
 }
 /* the glows, small, for the glass over the pages that have them (Settings, Search, the guide): made in the tick, they move */
 static GfxTarget ambT; static int ambTOk = -1, ambTFresh;

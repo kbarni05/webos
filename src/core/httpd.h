@@ -33,6 +33,8 @@ void httpd_set_key_handler(int (*fn)(const char *key));
 void httpd_set_trakt_handler(int (*fn)(const char *key));
 /* the torrent server page's Save (core/p2p.c): 1 = an address it takes ("" clears it) */
 void httpd_set_ts_handler(int (*fn)(const char *key));
+/* the AI assistant page's Save (core/ai.c): the provider, its key, a model and an endpoint; 1 = taken */
+void httpd_set_ai_handler(int (*fn)(const char *provider, const char *key, const char *model, const char *url));
 /* (#12: backup & restore settings via the phone page "/backup") */
 void httpd_set_backup_snapshot(const char *json);
 int  httpd_take_restore(char **outJson);

@@ -12,6 +12,7 @@
 #include "core/httpd.h"
 #include "core/tmdb.h"
 #include "core/trakt.h"
+#include "core/ai.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -123,6 +124,18 @@ void qrcard_show_tmdb(void (*onClose)(int hasKey, void *ud), void *ud) {
   o.check = tmdb_check; o.doneTitle = T("Key saved"); o.doneSub = T("Titles and descriptions now come in your language"); o.doneHold = 1.6f;
   o.onClose = tmdb_closed;
   qrcard_show(&o); tm.cb = onClose; tm.ud = ud; tm.gen = tmdb_generation();
+}
+/* Settings > Keys > AI assistant: the provider and its key; the card goes once one is saved from the phone */
+static struct { void (*cb)(int, void *); void *ud; unsigned gen; } ai;
+static int ai_check(void *ud) { (void)ud; return ai_enabled() && ai_generation() != ai.gen; }
+static void ai_closed(void *ud) { (void)ud; void (*cb)(int, void *) = ai.cb; ai.cb = NULL; if (cb) cb(ai_enabled(), ai.ud); }
+void qrcard_show_ai(void (*onClose)(int hasKey, void *ud), void *ud) {
+  char url[600]; httpd_url("/ai", url, sizeof url);
+  QrCardOpts o; memset(&o, 0, sizeof o);
+  o.title = T("AI assistant"); o.sub = T("Scan with your phone and paste a key: Gemini, an OpenAI-compatible service or a local Ollama"); o.url = url;
+  o.check = ai_check; o.doneTitle = T("AI assistant ready"); o.doneSub = T("Ask it from X-Ray, Discover or a show's page"); o.doneHold = 1.6f;
+  o.onClose = ai_closed;
+  qrcard_show(&o); ai.cb = onClose; ai.ud = ud; ai.gen = ai_generation();
 }
 /* Settings > Playback > Torrent server: its page; the card goes once the address is saved */
 #include "core/p2p.h"
