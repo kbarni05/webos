@@ -307,7 +307,7 @@ static void facts_build(void) {
   snprintf(D.facts[1], sizeof D.facts[1], "%s", co); D.nfacts = (D.facts[0][0] || D.facts[1][0] || D.facts[2][0]) ? 1 : 0;
 }
 static const char *desc_text(void) { return js_str(D.meta, "description", D.p.it.description); }
-static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; float h = text_wrap_count(d, (SB_W - 96) * 0.68f, 3, 28, 400, 0) * DESC_LH; return h > 122 ? 122 : h; }
+static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; int nl = text_wrap_count(d, (SB_W - 96) * 0.68f - 44.0f, 4, 28, 500, 0); if (nl < 1) nl = 1; float h = nl * DESC_LH + 28.0f; return h > 196.0f ? 196.0f : h; }
 static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.nppl; i++) { if (text_wrap_count(D.ppl[i].name, 140, 2, 24, 600, 0) > 1) two = 1; if (D.ppl[i].role[0]) role = 1; } return D.nppl ? (two ? 58 : 29) + (role ? 4 + 26 : 0) : 0; } /* (a name on two lines, the part under it) */
 
 /* ---- what the page draws, made once: again when the details, the library, the language or the minute move ---- */
@@ -747,7 +747,7 @@ static void draw_ep(int i, float x, float y, int parts) { /* parts: 1 the still 
   const char *info = r->info;
   if (info[0]) { text_draw(info, tx, ty, 24, 600, WHITE_A(184), 0, TW, al); ty += text_line_height(24); }
   const char *ov = r->ov;
-  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 400, WHITE_A(196), al, 34); else text_draw_wrapped(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 400, WHITE_A(196), 0, al, 34); }
+  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 500, WHITE_A(230), al, 34); else text_draw_wrapped(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 500, WHITE_A(230), 0, al, 34); }
 }
 /* best stream on, the focus resting 3 s on an episode: a small glass chip on its still says Down lists all its streams;
    it fades and rises in softly, then breathes very gently and a faint sheen crosses it now and then, for as long as it shows */
@@ -818,7 +818,16 @@ static void draw(void) {
   float moreTop = y;
   if (D.moreA.v > 0.001f && !D.moreWait) { float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;
     gfx_opacity_push(D.moreA.v * mk); gfx_offset_push(0, D.moreY.v + 10 * (1 - mk)); float yy = y + 20;
-    const char *desc = DC.desc; float dh = DC.descH; if (*desc) { text_draw_wrapped(desc, lx, yy + 22 + (DESC_LH - text_line_height(28)) / 2, W * 0.68f, 3, 28, 400, WHITE_A(219), 0, al, DESC_LH); yy += 22 + dh; }
+    const char *desc = DC.desc; float dh = DC.descH; if (*desc) {
+      float bw = W * 0.68f, padX = 24.0f, padY = 14.0f, bx = rtl ? lx - bw : lx, by = yy + 18.0f;
+      gfx_shadow(bx, by + 6, bw, dh, 22, 26, BLACK_A(95));
+      gfx_rrect(bx, by, bw, dh, 22, RGBA(10, 10, 18, 178));
+      gfx_rrect_v(bx, by, bw, dh * 0.55f, 22, WHITE_A(15), WHITE_A(0));
+      gfx_ring(bx, by, bw, dh, 22, 1.15f, WHITE_A(36));
+      gfx_rrect(rtl ? bx + bw - 10.5f : bx + 7, by + 14, 3.5f, dh - 28, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.80f));
+      text_draw_wrapped(desc, rtl ? bx + bw - padX : bx + padX, by + padY + (DESC_LH - text_line_height(28)) / 2, bw - 2 * padX, 4, 28, 500, WHITE_A(244), 0, al, DESC_LH);
+      yy += 18.0f + dh;
+    }
     if (D.nppl) { float py = yy + 28; /* (a little room under the synopsis) */ D.pplY = py + D.moreY.v; float rk = D.pRingPop.on ? ring_pop_k(timer_x(&D.pRingPop)) : 1;
       float pk = 1; /* (the faces come in one by one now, below) */
       if (!D.facesShown) { D.facesShown = 1; timer_start(&D.faceIn, 0.5f); }

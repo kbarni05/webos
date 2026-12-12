@@ -430,7 +430,17 @@ static void facts_draw(Facts *F, float hx, float y, int al, int rtl) {
   if (F->lft[0]) { float lx = mw > 0 ? 22 : 0, tw = F->lftW; text_draw(F->lft, rtl ? hx - mw - lx : hx + mw + lx, y, 25, 600, WHITE_A(255), 0, 0, al);
     if (F->left) { float bx = rtl ? hx - mw - lx - tw - 18 - 200 : hx + mw + lx + tw + 18, by = y + text_line_height(25) / 2 - 3; gfx_rrect(bx, by, 200, 6, 3, WHITE_A(64)); float pw = 200 * clampf(F->pct, 0, 1); gfx_rrect(rtl ? bx + 200 - pw : bx, by, pw, 6, 3, WHITE_A(255)); } }
   y += text_line_height(25) + 12;
-  if (F->desc[0]) text_draw_wrapped(F->desc, hx, y, 1150, 2, 27, 400, WHITE_A(209), 0, al, 40);
+  if (F->desc[0]) {
+    float bw = 1150.0f, padX = 20.0f, padY = 10.0f, dlh = 36.0f;
+    int nl = text_wrap_count(F->desc, bw - 2 * padX, 2, 26, 500, 0); if (nl < 1) nl = 1; if (nl > 2) nl = 2;
+    float bh = nl * dlh + 2 * padY, bx = rtl ? hx - bw : hx;
+    gfx_shadow(bx, y + 5, bw, bh, 18, 22, BLACK_A(86));
+    gfx_rrect(bx, y, bw, bh, 18, RGBA(10, 10, 18, 170));
+    gfx_rrect_v(bx, y, bw, bh * 0.55f, 18, WHITE_A(14), WHITE_A(0));
+    gfx_ring(bx, y, bw, bh, 18, 1.1f, WHITE_A(34));
+    gfx_rrect(rtl ? bx + bw - 9.5f : bx + 6, y + 10, 3.5f, bh - 20, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.78f));
+    text_draw_wrapped(F->desc, rtl ? bx + bw - padX : bx + padX, y + padY, bw - 2 * padX, 2, 26, 500, WHITE_A(242), 0, al, dlh);
+  }
 }
 /* one title in the head at alpha a; old = the facts it had a moment ago, still fading out under the new ones (fk) */
 static void head_draw(Head *h, Facts *old, float a, float fk) {

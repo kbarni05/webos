@@ -990,7 +990,16 @@ static void hero_draw_disc(Board *b, float a, float ta, float ma) {
     if (drewLogo) sx_image(sk, lt, cx - lw / 2, y, lw, lh, 0, WHITE_A((int)(255 * b->logoIn.v * la)), 0, 0, 1, 1); } /* the name as text art moves across like a logo */
   gfx_opacity_pop(); gfx_opacity_push(a * ma);
   y += headH + 16; meta_draw_p(&hl->mp, cx, y, WHITE_A(255), ALIGN_CENTER); y += metaH;
-  if (dl) text_draw_wrapped(v->desc, cx, y + 10, 1500, 2, DD_PX, 400, WHITE_A(204), 0, ALIGN_CENTER, DD_LH);
+  if (dl) {
+    float maxW = 1480.0f, tw = text_width(v->desc, DD_PX, 500, 0);
+    float bw = fminf(tw + 52.0f, maxW + 44.0f), bh = dl * DD_LH + 18.0f;
+    float bx = cx - bw * 0.5f, by = y + 6.0f;
+    gfx_shadow(bx, by + 6, bw, bh, 18, 22, BLACK_A(86));
+    gfx_rrect(bx, by, bw, bh, 18, RGBA(10, 10, 18, 170));
+    gfx_rrect_v(bx, by, bw, bh * 0.55f, 18, WHITE_A(14), WHITE_A(0));
+    gfx_ring(bx, by, bw, bh, 18, 1.1f, WHITE_A(34));
+    text_draw_wrapped(v->desc, cx, by + 9.0f, bw - 40.0f, 2, DD_PX, 500, WHITE_A(242), 0, ALIGN_CENTER, DD_LH);
+  }
   gfx_opacity_pop(); gfx_offset_pop();
 }
 static void dots_draw(Board *b) {
@@ -1112,18 +1121,27 @@ static void progress_draw(float x, float y, float w, float p, float a) { if (p <
 static void ci_info(Board *b, float a, float ta, float ma) {
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); const Item *it = &b->viewIt; int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT; float x = rtl ? SB_W - 48 : 48, W = 720;
   int chan = live_type(v->type), all = !strcmp(v->id, LIVE_ALL_ID), resume = it->cw && it->progress > 0, dn = 0, dpx = 24; float dw = W, dlh = 30; const char *dd = !chan && !all ? v->desc : ""; ci_desc_fit(dd, &dpx, &dw, &dlh, &dn);
-  float plH = play_pill(b) ? play_h(26) + 30 : 0, bot = ci_base() - 56, blk = dn * dlh + plH + (resume && !plH ? 20 : 0), dTop = bot - (blk > 30 ? blk : 30), fBase = dTop - 14, hBot = fBase - BL(28) - 28;
+  float dPadX = 22.0f, dPadY = 12.0f, dBoxH = dn ? dn * dlh + 2 * dPadY : 0;
+  float plH = play_pill(b) ? play_h(26) + 30 : 0, bot = ci_base() - 56, blk = dBoxH + plH + (resume && !plH ? 20 : 0), dTop = bot - (blk > 30 ? blk : 30), fBase = dTop - 16, hBot = fBase - BL(28) - 28;
   gfx_opacity_push(a);
   float top; if (all) { gfx_opacity_push(ta); top = hBot - 112; livewall_word(x, top, 112, W, al); gfx_opacity_pop(); }
   else if (chan) { int nl = text_wrap_count(v->name, W, 2, 80, 800, -1.6f); if (nl < 1) nl = 1; top = hBot - nl * 80 * 1.04f; gfx_opacity_push(ta); text_draw_wrapped(v->name, x, top, W, 2, 80, 800, WHITE_A(255), -1.6f, al, 80 * 1.04f); gfx_opacity_pop(); } /* (a channel: its name is its logo) */
   else top = head_draw(b, x, hBot, 620, 150, 80, 2, ta);
   if (chan || all) { gfx_opacity_push(ta); chan_mark(v, x, top - 22 - 36, 1.0f, 0, 0); gfx_opacity_pop(); } /* (LIVE over the name) */
-  gfx_opacity_push(ta); { float fy = fBase - BL(28), fw = facts_draw(b, &hl->mpL, x, fy, 28, WHITE_A(217), resume && plH ? W - 300 : W, 1);
+  gfx_opacity_push(ta); { float fy = fBase - BL(28), fw = facts_draw(b, &hl->mpL, x, fy, 28, WHITE_A(225), resume && plH ? W - 300 : W, 1);
     if (resume && plH) progress_draw(rtl ? x - fw - 28 : x + fw + 28, fy + text_line_height(28) / 2.0f - 3, 240, it->progress, 1); } gfx_opacity_pop(); /* (Play from Home on: a resumed title's line after its time left, on the same line, leaving the pill its room) */
   gfx_opacity_push(ma);
-  if (dn) text_draw_wrapped(dd, x, dTop, dw, dn, dpx, 400, WHITE_A(232), 0, al, dlh); /* (whole: ci_desc_fit) */
+  if (dn) {
+    float bw = dw + 2 * dPadX, bx = rtl ? x - bw : x, by = dTop;
+    gfx_shadow(bx, by + 6, bw, dBoxH, 20, 26, BLACK_A(92));
+    gfx_rrect(bx, by, bw, dBoxH, 20, RGBA(10, 10, 18, 172));
+    gfx_rrect_v(bx, by, bw, dBoxH * 0.55f, 20, WHITE_A(14), WHITE_A(0));
+    gfx_ring(bx, by, bw, dBoxH, 20, 1.1f, WHITE_A(34));
+    gfx_rrect(rtl ? bx + bw - 10 : bx + 6, by + 12, 3.5f, dBoxH - 24, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.78f));
+    text_draw_wrapped(dd, rtl ? bx + bw - dPadX : bx + dPadX, by + dPadY, dw, dn, dpx, 500, WHITE_A(244), 0, al, dlh);
+  }
   if (plH > 0) { gfx_opacity_pop(); play_line(b, it, x, bot - play_h(26), 26, ta, al); gfx_opacity_push(ma); } /* the pill and its hint under the description, always at the same place: their foot on the block's (the trailer: they stay with the title) */
-  if (resume && !plH) progress_draw(x, dTop + dn * dlh + 14, 360, it->progress, 1); /* (Play from Home off: under the description, as it always was) */
+  if (resume && !plH) progress_draw(x, dTop + dBoxH + 14, 360, it->progress, 1); /* (Play from Home off: under the description, as it always was) */
   gfx_opacity_pop(); gfx_opacity_pop(); }
 static void hero_draw(Board *b) {
   float melt = btr_melt(), ta = 1 - (b->kind == 1 ? 0.81f : 0.22f) * melt, ma = 1 - 0.9f * melt; /* the trailer: the title stays at .78 (Discover's big one goes with the rows), the rest .1 */
@@ -1181,7 +1199,17 @@ static void hero_draw(Board *b) {
      never moves as the focus moves); the description takes the lines left above it */
   int pl = play_pill(b); float pTop = rows_top(b) - 18 - play_h(26);
   y += 20; meta_draw_p(&hl->mp, x, y, WHITE_A(255), align); y += metaH;
-  y += 12; { int px, n; float lh2; const char *dt; cl_desc_fit(v->desc, cl_desc_room(b), &px, &lh2, &n, &dt); if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(204), 0, align, lh2); } /* (whole, as large as it fits above the pill) */ /* (Classic: as many lines as fit above the pill) */
+  y += 10; { int px, n; float lh2; const char *dt; float room = cl_desc_room(b) - 22.0f; cl_desc_fit(v->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
+    if (n > 0) {
+      float padX = 20.0f, padY = 11.0f, bw = nameW, bh = n * lh2 + 2 * padY;
+      float bx = rtl ? x - bw : x;
+      gfx_shadow(bx, y + 6, bw, bh, 18, 24, BLACK_A(88));
+      gfx_rrect(bx, y, bw, bh, 18, RGBA(10, 10, 18, 170));
+      gfx_rrect_v(bx, y, bw, bh * 0.55f, 18, WHITE_A(14), WHITE_A(0));
+      gfx_ring(bx, y, bw, bh, 18, 1.1f, WHITE_A(34));
+      gfx_rrect(rtl ? bx + bw - 9.5f : bx + 6, y + 11, 3.5f, bh - 22, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.78f));
+      text_draw_wrapped(dt, rtl ? bx + bw - padX : bx + padX, y + padY, bw - 2 * padX, n, px, 500, WHITE_A(242), 0, align, lh2);
+    } }
   if (pl) { gfx_opacity_pop(); play_line(b, &b->viewIt, x, pTop, 26, ta, align); gfx_opacity_push(ma); }
   gfx_opacity_pop();
   gfx_offset_pop(); gfx_opacity_pop();
@@ -1996,7 +2024,7 @@ static void uf_unit(Board *b, Row *r, int ri, int ci, float cy, int active) {
         if (tot > 0) { char nb[16], cb[16], line[160]; snprintf(nb, sizeof nb, "%d", tot); snprintf(cb, sizeof cb, "%d", nc); snprintf(line, sizeof line, "%s  \xc2\xb7  %s", T1("{n} channels", "n", nb), nc == 1 ? T("1 catalog") : T1("{n} catalogs", "n", cb)); text_draw(line, tx, cy + 194 - 4 + (dn > 0 ? dn : 1) * 28 + 12, 22, 500, WHITE_A(160), 0, 470, al); } }
       int pl = play_pill(b);
       float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 16 - 190) / 28) : 4; if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
-      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit(v->desc, 470, mxl, 22, &dn); text_draw_wrapped(dd, tx, cy + 194 - 4, 470, dn, 22, 400, WHITE_A(205), 0, al, 28); } /* (never cut mid-text: desc_fit) */
+      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit(v->desc, 470, mxl, 22, &dn); text_draw_wrapped(dd, tx, cy + 194 - 4, 470, dn, 22, 500, WHITE_A(238), 0, al, 28); } /* (never cut mid-text: desc_fit) */
       if (pl) play_line(b, &b->viewIt, tx, cy + pTop, 24, 1, al); /* (at the glass's foot) */
       else if (b->vLeft[0] && !chan && !r->wide) text_draw(b->vLeft, tx, cy + 336 - BL(22), 22, 600, WHITE_A(200), 0, 470, al);
       gfx_scale_pop(); gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); } }

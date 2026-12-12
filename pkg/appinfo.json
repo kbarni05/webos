@@ -1,6 +1,6 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.32",
+  "version": "1.2.33",
   "vendor": "Stremio Origin",
   "type": "native",
   "main": "stremioorigin",
