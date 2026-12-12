@@ -1,20 +1,25 @@
 {
-  "version": "1.2.33",
+  "version": "1.2.34",
   "items": [
     {
-      "icon": "set_look",
-      "title": "Frosted Description Cards Across Catalogs & Details",
-      "text": "Placed movie and series descriptions inside dark frosted-glass containers with crisp high-contrast typography and accent edge bars across Home (Cinema & Classic), Discover, Library, and Title Details."
+      "icon": "info",
+      "title": "AI Companion (your own key)",
+      "text": "Bring your own key: Google Gemini, any OpenAI-compatible service, or a local Ollama. Add it under Settings > Keys by scanning a QR with your phone, or on the phone itself. Nothing runs until you ask, and it stays on your TV."
     },
     {
-      "icon": "set_general",
-      "title": "24h / 12h Clock Topbar Width Fix",
-      "text": "Fixed the topbar Search & Settings pill widening past the magnifying glass when toggling between 24-hour and 12-hour clock formats, and made clock format changes refresh the topbar layout immediately."
+      "icon": "reviews",
+      "title": "Spoiler-free \u201cPreviously on\u2026\u201d",
+      "text": "Series now have a quiet Previously on button on the title page, and an AI tab in X-Ray. Recaps are built only from what aired before the episode you are about to watch, plus the show's own description."
     },
     {
-      "icon": "lib_seen",
-      "title": "Crisper Episode Overviews & Unfold Readability",
-      "text": "Upgraded episode overview text contrast and Home Unfold synopsis legibility over bright artwork backdrops."
+      "icon": "similar",
+      "title": "Mood discovery on Discover",
+      "text": "A new Mood pill on Discover: pick short & intense, mind-bending, cozy & funny and more, and the AI finds films and shows from your Library and taste marks. Every pick opens its real title page."
+    },
+    {
+      "icon": "info",
+      "title": "X-Ray AI, while paused",
+      "text": "Characters so far, catch me up, trivia and themes: asked only when you tap one, anchored to the exact season, episode and minute. It sees nothing past where you are."
     },
     "And much more."
   ],
