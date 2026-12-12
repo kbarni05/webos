@@ -39,6 +39,7 @@
 #include <time.h>
 #include "core/hit.h"
 #include "core/tmdb.h"
+#include "core/ai.h"
 #include "core/trakt.h"
 #include "screens/revpanel.h"
 #include "ui/qrcard.h"
@@ -126,7 +127,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[8], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -213,6 +214,12 @@ static int keys_opts(void) {
   if (tmdbOn && !tmdb_builtin()) set_act(&keyS[n++], "__tmdbOff", "Remove the TMDB key", "Titles and descriptions go back to English");
   if (!trakt_builtin()) set_act(&keyS[n++], "__trakt", "Ratings and reviews", traktOn ? "The rating, its spread and people\xe2\x80\x99s comments, from Trakt. OK to change the id" : "OK to add a Trakt client id from your phone");
   if (traktOn && !trakt_builtin()) set_act(&keyS[n++], "__traktOff", "Remove the Trakt id", "Ratings and comments from the other sources alone");
+  /* the AI companion: BYOK, off until a key is added; nothing runs or is asked without one */
+  if (ai_enabled()) {
+    set_act(&keyS[n++], "__ai", "AI assistant", ai_model()[0] ? ai_model() : ai_provider_label()); /* (its model, or its name) */
+    set_act(&keyS[n++], "__aiTest", "Test the AI connection", "Ask it one short question and see its answer");
+    set_act(&keyS[n++], "__aiOff", "Turn off the AI assistant", "Removes its key from this TV");
+  } else set_act(&keyS[n++], "__ai", "AI assistant", "Add a key from your phone: Gemini, OpenAI-compatible or a local Ollama");
   return n;
 }
 /* Trakt: connect this TV with a code, then a switch for what you watch and a way out */
@@ -246,6 +253,9 @@ static void trakt_code_ready(int ok, void *ud) {
 static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { cats[i].n = keys_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
 static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); if (on) toast(T("Titles and descriptions in your language"), 2000, NULL); }
 static void on_trakt_card(int on, void *ud) { (void)ud; if (on == traktOn) return; relang(); if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
+static void ai_test_done(int ok, const char *text, void *ud) { (void)ud; static char buf[140]; snprintf(buf, sizeof buf, "%s", ok && text ? text : T("The AI did not answer. Check the key and the model"));
+  for (char *p = buf; *p; p++) if (*p == '\n' || *p == '\r') { *p = 0; break; } toast(buf, 4200, NULL); }
+static void on_ai_card(int on, void *ud) { (void)ud; relang(); if (!on) return; toast(T("AI assistant ready"), 1800, NULL); ai_test(ai_test_done, NULL); }
 /* About: the update rows (as the update stands now) and Share logs */
 static void discord_card(void);
 static unsigned aboutSeen, syncSeen;
@@ -494,7 +504,7 @@ static void build(void) {
     { "Sync & Account", "Profiles", "wn_people", "Switch, add or PIN-lock viewer profiles", NULL, profS, prof_opts(), 0 },
     { "Sync & Account", "Addons", "set_addon", "Sync and enable or disable installed Stremio addons", NULL, addonS, na, 0 },
     { "Sync & Account", "Trakt", "set_trakt", "Track what you watch and sync Trakt lists", "trakt", traktS, 1, 0 },
-    { "Sync & Account", "Keys", "set_keys", "Titles in your language (TMDB), ratings & reviews (Trakt)", "keys", keyS, nk, 0 },
+    { "Sync & Account", "Keys", "set_keys", "Titles in your language (TMDB), ratings & reviews (Trakt), the AI assistant", "keys", keyS, nk, 0 },
     { "System", "About", "info", "Version, updates, watch stats, logs & support", "about", supS, nab, 0 },
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } };
   int fullHome = home_edit_available() && !home_rows_only();
@@ -762,6 +772,9 @@ static int key(int k) {
       if (!strcmp(op->k, "__tmdbOff")) { tmdb_key_clear(); relang(); toast(T("Titles and descriptions in English"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__trakt")) { qrcard_show_trakt(on_trakt_card, NULL); return 1; }
       if (!strcmp(op->k, "__traktOff")) { trakt_key_clear(); relang(); toast(T("The Trakt id is gone"), 2000, NULL); return 1; }
+      if (!strcmp(op->k, "__ai")) { qrcard_show_ai(on_ai_card, NULL); return 1; }
+      if (!strcmp(op->k, "__aiOff")) { ai_clear(); relang(); toast(T("The AI assistant is off"), 2000, NULL); return 1; }
+      if (!strcmp(op->k, "__aiTest")) { ai_test(ai_test_done, NULL); toast(T("Asking the AI\u2026"), 1800, NULL); return 1; }
       if (!strcmp(op->k, "__keys")) { settings_open_keys(); return 1; }
       if (!strcmp(op->k, "__tserver")) { qrcard_show_tserver(ts_closed, NULL); return 1; }
       if (!strncmp(op->k, "__prof:", 7)) { int i = (int)(op - cat->opts); if (i >= 0 && i < PROF_MAX + 2 && pcFd[i] > 0) whos_edit_from(op->k + 7, pcFx[i], pcFy[i], pcFd[i]); else whos_edit(op->k + 7); return 1; }

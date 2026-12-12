@@ -46,6 +46,7 @@
 #include "core/credits.h"
 #include "core/audorig.h"
 #include "core/parental.h"
+#include "core/ai.h"
 #include "ui/glass.h"
 #include "core/rating.h"
 #include "core/hproxy.h"
@@ -132,6 +133,7 @@ static struct {
      the loading line, the seek pill, the knob, the prompt, the subtitles' lift */
   Mo in, artA, ttlA, ttlX, ttlY, barA, barY, btnA, btnY, topR, topY, dim, dimT, vig, pzA, bufA, lnA, skA, skS, knA, prA, prY, prB, subB, ccS, pgA, pgY, pwA, pwF;
   struct { ParGuide g; int age, certAge, guideIn, certIn, asked; unsigned sess, reveal; double at, askAt; char cert[24], desc[120]; } pg; /* the viewer notice + the Parents Guide tab: an age, the community's votes and their examples */
+  struct { char text[2048]; int mode, on, busy; unsigned tok, sess; } ai; /* the X-Ray AI tab: one answer at a time, the mode chosen */
   Mo posA; double posAt; int styK; /* the subtitle style card (mode 5): its showing, when the value last changed, which one (0 position, 1 size, 2 colour, 3 background, 4 brightness) */
   Mo dlyA, dlyR; int dlyF; double dlyAt; /* the delay card (mode 4): its showing, its focus ring's place, the focused button, when the value last changed */
   Mo xrayA, xrayX, xrayTabX; int xrayIdx, xrayN, xrayTab, xrayZone, xrayPersonOn, xrayPersonTid, xrayWorkIdx, xrayWorkN, xrayConfirm, xrayConfirmBtn; char xrayPName[96], xrayPRole[96], xrayPImg[300]; /* X-Ray 2.5 hub (mode 8): tabs, actor drill-down, title jump, chapters, stream */
@@ -2406,7 +2408,7 @@ static void pos_key(int k) {
   if (k == K_UP) pos_change(1); else if (k == K_DOWN) pos_change(-1); else if (k == K_OK) pos_close(); else if (k == K_LEFT || k == K_RIGHT) nudge_start(&P.nudge, k); }
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
 static struct { float x, y, w, h, ox[16], ow[16], dx, dw; int ov[16], n; } STZ; /* (#95: style card hit rects for pointer) */
-static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[4], tabW[4], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH, spX, spY, spW, spH; int n, ntab; } XRZ; /* X-Ray 2.5 hit rects for pointer */
+static struct { float x, y, w, h, cx, cy, cr, bx, by, bw, bh, tabX[5], tabW[5], tabY, tabH, cardX[16], cardY, cardW, cardH, okX, okY, okW, okH, cnX, cnY, cnW, cnH, spX, spY, spW, spH; int n, ntab; } XRZ; /* X-Ray hit rects for pointer */
 /* ---- the parents guide's colours and meter (Settings: severity colours or the accent; segments, a bar or dots) ---- */
 static uint32_t pg_col(int lvl) {
   if (!strcmp(store_get("pgColors", "severity"), "accent")) return lvl > 0 ? ACC2 : WHITE_A(120);
@@ -2484,6 +2486,18 @@ static void xray_open_work(void) {
   toast(T1("Opening {title}\xe2\x80\xa6", "title", wk->title), 1800, NULL);
   credits_title_imdb(wk->tmdbId, wk->isSeries, on_xray_jump_imdb, r);
 }
+static void ai_reply(int ok, const char *text, void *ud) {
+  if (!P.open || P.closing || (unsigned)(uintptr_t)ud != P.ai.sess) return;
+  P.ai.busy = 0; P.ai.on = 1;
+  snprintf(P.ai.text, sizeof P.ai.text, "%s", (!ok && (!text || !*text)) ? T("AI request failed") : (text ? text : ""));
+}
+static void ai_ask(int mode) {
+  if (mode < 0 || mode >= AI_XR_N) mode = 0;
+  if (!ai_enabled()) { P.ai.mode = mode; P.ai.busy = 0; P.ai.on = 1; snprintf(P.ai.text, sizeof P.ai.text, "%s", T("Add an AI key in Settings")); return; }
+  if (P.ai.on && P.ai.mode == mode && P.ai.text[0]) return;
+  P.ai.mode = mode; P.ai.on = 0; P.ai.busy = 1; P.ai.text[0] = 0; P.ai.sess++;
+  P.ai.tok = ai_xray(P.name, P.type, P.id, P.season, P.episode, (int)(video_time() / 60), mode, ai_reply, (void *)(uintptr_t)P.ai.sess);
+}
 static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.pg.reveal = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0; if (!P.pg.asked) pg_ask(); mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
 static void xray_close(void) { P.mode = 1; P.xrayPersonOn = 0; P.xrayConfirm = 0; xrQuoteOn = 0; mo_to(&P.xrayA, 0, .20f, C_EASE, 0); show_osd(1); }
 static void xray_open_actor(int idx) {
@@ -2527,12 +2541,12 @@ static void xray_key(int k) {
   if (k == K_BACK) { xray_close(); return; }
   if (P.xrayZone == 1) {
     if (k == K_LEFT) { if (P.xrayTab > 0) { P.xrayTab--; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
-    else if (k == K_RIGHT) { if (P.xrayTab < 3) { P.xrayTab++; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
+    else if (k == K_RIGHT) { if (P.xrayTab < 4) { P.xrayTab++; P.xrayIdx = 0; mo_set(&P.xrayX, 0); } else nudge_start(&P.nudge, k); }
     else if (k == K_DOWN || k == K_OK) { if (P.xrayTab != 2) P.xrayZone = 0; }
     else if (k == K_UP) xray_close();
     return;
   }
-  int cnt = P.xrayTab == 0 ? P.xrayN : P.xrayTab == 1 ? xrSN : P.xrayTab == 3 ? PG_CATS : 0;
+  int cnt = P.xrayTab == 0 ? P.xrayN : P.xrayTab == 1 ? xrSN : P.xrayTab == 3 ? PG_CATS : P.xrayTab == 4 ? AI_XR_N : 0;
   if (k == K_UP) { P.xrayZone = 1; return; }
   if (k == K_DOWN) { xray_close(); return; }
   if (k == K_LEFT) { if (P.xrayIdx > 0) P.xrayIdx--; else nudge_start(&P.nudge, k); }
@@ -2541,6 +2555,7 @@ static void xray_key(int k) {
     if (P.xrayTab == 0 && P.xrayIdx >= 0 && P.xrayIdx < P.xrayN) xray_open_actor(P.xrayIdx);
     else if (P.xrayTab == 1 && P.xrayIdx >= 0 && P.xrayIdx < xrSN) xray_jump_scene(P.xrayIdx);
     else if (P.xrayTab == 3 && P.xrayIdx >= 0 && P.xrayIdx < PG_CATS) P.pg.reveal ^= 1u << P.xrayIdx; /* (the examples behind a spoiler, shown or hidden) */
+    else if (P.xrayTab == 4 && P.xrayIdx >= 0 && P.xrayIdx < AI_XR_N) ai_ask(P.xrayIdx);
     else xray_close();
   }
 }
@@ -2828,6 +2843,7 @@ static void prepare(const char *vid, double startAt, int keepSubs) {
   video_set_rate(plRate); /* (per-show speed remembered across episodes & devices) */
   if (!strcmp(P.type, "series")) { const char *c = strrchr(P.vid, ':'); if (c && c > P.vid) { const char *q = c - 1; while (q > P.vid && *q != ':') q--; if (*q == ':') { P.season = atoi(q + 1); P.episode = atoi(c + 1); } } } /* known from the id, the metadata or not */
   memset(&P.pg.g, 0, sizeof P.pg.g); P.pg.age = 0; P.pg.certAge = -1; P.pg.guideIn = P.pg.certIn = 0; P.pg.asked = 0; P.pg.sess++; P.pg.at = P.pg.askAt = 0; mo_set(&P.pgA, 0); mo_set(&P.pgY, -10);
+  P.ai.text[0] = 0; P.ai.mode = 0; P.ai.on = P.ai.busy = 0; P.ai.tok = 0; P.ai.sess++;
   mo_set(&P.artA, artWas); mo_set(&P.in, again ? 1 : 0); mo_set(&P.lnA, 1); mo_set(&P.pwA, 0); mo_set(&P.pwF, 0); P.pw.on = 0; mo_set(&P.prB, 104); mo_set(&P.subB, SB_H * pos_pct() / 100.0f); mo_set(&P.ttlX, -30); mo_set(&P.barY, 18); mo_set(&P.btnY, 24); mo_set(&P.topY, -12); mo_set(&P.prY, 20); mo_set(&P.skS, 0); mo_set(&P.ccS, 1);
   fill_from_meta(); if (!P.logo[0] && !strncmp(P.id, "tt", 2)) snprintf(P.logo, sizeof P.logo, "https://images.metahub.space/logo/medium/%s/img", P.id);
   if (!P.bg[0]) { Item it = lib_item(); sb_bg_mid(&it, P.bg, sizeof P.bg); }
@@ -4896,7 +4912,7 @@ void player_ptr(int type, float x, float y) {
             if (P.xrayPersonOn) { P.xrayWorkIdx = i; if (down) { P.xrayConfirm = 1; P.xrayConfirmBtn = 0; } }
             else {
               P.xrayIdx = i;
-              if (down) { if (P.xrayTab == 0) xray_open_actor(i); else if (P.xrayTab == 1) xray_jump_scene(i); else if (P.xrayTab == 3) P.pg.reveal ^= 1u << i; }
+              if (down) { if (P.xrayTab == 0) xray_open_actor(i); else if (P.xrayTab == 1) xray_jump_scene(i); else if (P.xrayTab == 3) P.pg.reveal ^= 1u << i; else if (P.xrayTab == 4) ai_ask(i); }
             }
             return;
           }
@@ -5272,13 +5288,13 @@ static void xray_draw(void) {
   gfx_ring(icx - 22, icy - 22, 44, 44, 22, 1.2f, col_alpha(ACC2, 0.58f));
   icon_draw("info", icx - 12, icy - 12, 24, ACC2);
   /* 3 gliding tabs right of center */
-  const char *tLbl[4] = { T("Overview & Cast"), T("Scenes"), T("Stream"), T("Parents guide") };
-  float tW[4], tX[4], tabsTot = 0, tH = 44, tY = icy - tH / 2;
-  for (int i = 0; i < 4; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
+  const char *tLbl[5] = { T("Overview & Cast"), T("Scenes"), T("Stream"), T("Parents guide"), T("AI") };
+  float tW[5], tX[5], tabsTot = 0, tH = 44, tY = icy - tH / 2;
+  for (int i = 0; i < 5; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
   float tabsX0 = XRZ.cx - XRZ.cr - 24 - tabsTot;
   float txCur = tabsX0;
-  XRZ.ntab = 4; XRZ.tabY = tY; XRZ.tabH = tH;
-  for (int i = 0; i < 4; i++) { tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
+  XRZ.ntab = 5; XRZ.tabY = tY; XRZ.tabH = tH;
+  for (int i = 0; i < 5; i++) { tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
     gfx_rrect(txCur, tY, tW[i], tH, tH / 2, WHITE_A(12)); gfx_ring(txCur, tY, tW[i], tH, tH / 2, 1.2f, WHITE_A(28));
     txCur += tW[i] + 10; }
   { int tf = P.xrayZone == 1;
@@ -5288,7 +5304,7 @@ static void xray_draw(void) {
     gfx_rrect_v(px3, tY, pw3, tH, tH / 2, WHITE_A(tf ? 42 : 18), WHITE_A(0));
     gfx_ring(px3, tY, pw3, tH, tH / 2, 1.5f, tf ? WHITE_A(90) : col_alpha(ACC2, 0.72f));
   }
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     int on = i == P.xrayTab, tf = P.xrayZone == 1;
     text_draw(tLbl[i], tX[i] + tW[i] / 2, icy - text_line_height(21) / 2.0f, 21, 700, on ? (tf ? ACC_FG : WHITE_A(255)) : WHITE_A(210), 0, 0, ALIGN_CENTER);
   }
@@ -5502,6 +5518,41 @@ static void xray_draw(void) {
       if (totW - P.xrayX.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
       gfx_clip_pop();
     }
+  }
+  /* ---- TAB 4: AI companion (BYOK; nothing runs unless asked) ---- */
+  else if (P.xrayTab == 4) {
+    char buf[2048];
+    float sy = divY + 16, ch = 46, gap = 12, cw[AI_XR_N], tot = 0, mx = 0;
+    for (int i = 0; i < AI_XR_N; i++) { cw[i] = text_width(ai_xray_label(i), 20, 700, 0) + 34; if (cw[i] > mx) mx = cw[i]; }
+    for (int i = 0; i < AI_XR_N; i++) { cw[i] = mx; tot += cw[i] + (i ? gap : 0); }
+    float x0 = x + (W - tot) / 2, cx2 = x0;
+    XRZ.cardY = sy; XRZ.cardH = ch; XRZ.n = AI_XR_N;
+    for (int i = 0; i < AI_XR_N; i++) {
+      int sel = i == P.xrayIdx, foc = P.xrayZone == 0 && sel;
+      XRZ.cardX[i] = cx2; XRZ.cardW = cw[i];
+      gfx_rrect(cx2, sy, cw[i], ch, ch / 2, sel ? acc_a(foc ? 0.95f : 0.6f) : WHITE_A(foc ? 26 : 12));
+      gfx_ring(cx2, sy, cw[i], ch, ch / 2, 1.2f, sel ? col_alpha(ACC2, 0.75f) : WHITE_A(30));
+      text_draw(ai_xray_label(i), cx2 + cw[i] / 2, sy + (ch - text_line_height(20)) / 2, 20, 700, sel ? ACC_FG : WHITE_A(220), 0, cw[i] - 12, ALIGN_CENTER);
+      cx2 += cw[i] + gap;
+    }
+    float py = sy + ch + 18, ph = y + H - 34 - py;
+    gfx_rrect(x + pad, py, W - 2 * pad, ph, 24, WHITE_A(10)); gfx_ring(x + pad, py, W - 2 * pad, ph, 24, 1, WHITE_A(24));
+    if (!ai_enabled()) {
+      text_draw(T("Add an AI key in Settings"), x + pad + 24, py + 24, 23, 500, WHITE_A(160), 0, W - 2 * pad - 48, ALIGN_LEFT);
+      text_draw(T("Gemini, OpenAI-compatible or a local Ollama: Settings › AI assistant"), x + pad + 24, py + 60, 19, 500, WHITE_A(125), 0, W - 2 * pad - 48, ALIGN_LEFT);
+    } else if (P.ai.busy && P.ai.mode == P.xrayIdx) {
+      float ccx = x + W / 2, ccy = py + ph / 2;
+      gfx_ring(ccx - 18, ccy - 18, 36, 36, 18, 3, WHITE_A(48));
+      float pp = clock_ph(0.9) * 6.2832f; for (int q = 0; q <= 10; q++) { float an = pp - 2.356f + 1.5708f * q / 10; gfx_circle(ccx + cosf(an) * 16.5f, ccy + sinf(an) * 16.5f, 2, ACC2); }
+      text_draw(T("Asking the AI…"), x + W / 2, ccy + 34, 19, 500, WHITE_A(150), 0, 0, ALIGN_CENTER);
+    } else if (P.ai.on && P.ai.mode == P.xrayIdx && P.ai.text[0]) {
+      snprintf(buf, sizeof buf, "%s", P.ai.text);
+      text_draw_wrapped(buf, x + pad + 26, py + 20, W - 2 * pad - 52, 10, 21, 500, WHITE_A(225), 0, ALIGN_LEFT, 31);
+    } else {
+      text_draw(T("Press OK to ask the AI about this moment"), x + pad + 24, py + 24, 22, 500, WHITE_A(170), 0, W - 2 * pad - 48, ALIGN_LEFT);
+      text_draw(T("Spoiler-free: it only sees what you have watched so far"), x + pad + 24, py + 58, 19, 500, WHITE_A(125), 0, W - 2 * pad - 48, ALIGN_LEFT);
+    }
+    text_draw(T("AI can be wrong — check what matters"), x + W - pad - 20, py + ph - 26, 16, 500, WHITE_A(95), 0, 0, ALIGN_RIGHT);
   }
   /* ---- TAB 3: Parents guide (IMDb's votes, the reasons and how much of each) ---- */
   else if (P.xrayTab == 3) {
