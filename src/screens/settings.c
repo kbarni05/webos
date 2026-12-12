@@ -416,8 +416,8 @@ static void build(void) {
   usb_row();
   /* Subtitles (dedicated category: Languages & filtering + Appearance & timing) */
   set_s(&subS[0], "subsLang", "Default subtitles", "Chosen by itself when a film starts", LANG_OPTS, NLANGOPTS, "eng"); subS[0].sec = "Languages & filtering";
-  { static const Opt SM[] = { { "all", "All subtitles" }, { "forced", "Forced only" } };
-    set_s(&subS[1], "subsMode", "Subtitle preference", "Forced only: just the lines in another language and the signs, from a forced track", SM, 2, "all"); }
+  { static const Opt SM[] = { { "smart", "Smart (Forced on matching audio)" }, { "all", "All subtitles" }, { "forced", "Forced only" } };
+    set_s(&subS[1], "subsMode", "Subtitle preference", "Smart picks forced subtitles when audio matches your language, and full subtitles otherwise (File → Addons → OpenSubtitles)", SM, 3, "smart"); }
   { static const Opt SF[] = { { "all", "All" }, { "def", "Default language only" }, { "def+eng", "Default + English" }, { "eng", "English" }, { "eng,fre,gre", "English, French, Greek" }, { "eng,spa", "English, Spanish" }, { "eng,ara", "English, Arabic" }, { "eng,heb", "English, Hebrew" }, { "eng,ger", "English, German" }, { "eng,ita", "English, Italian" }, { "eng,por", "English, Portuguese" }, { "eng,tur", "English, Turkish" }, { "eng,dut", "English, Dutch" }, { "eng,pol", "English, Polish" }, { "eng,rum", "English, Romanian" }, { "eng,rus", "English, Russian" } };
     set_s(&subS[2], "subsTrayFilter", "Subtitles shown", "Filter the subtitle tray to only chosen languages", SF, (int)(sizeof SF / sizeof SF[0]), "all"); }
   set_s(&subS[3], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, "");
