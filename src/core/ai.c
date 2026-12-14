@@ -231,6 +231,7 @@ typedef struct AiJob {
   struct AiJob *next;
   unsigned tok;
   unsigned netId;
+  unsigned cfgGen; /* (the key/provider it was sent with: an answer from the old one is dropped) */
   int cancelled;
   int isPick;
   char cacheKey[192];
@@ -352,6 +353,10 @@ static void finish_picks(AiJob *j) {
   memset(&res, 0, sizeof res);
   for (int i = 0; i < j->ncand && res.n < AI_MAX_PICKS; i++) {
     if (!j->cand[i].found || !j->cand[i].item.id[0]) continue;
+    /* never recommend what is already watched or marked "Not for me" in the Library */
+    cJSON *lb = lib_get(j->cand[i].item.id); const cJSON *lst = js_obj(lb, "state");
+    if (lb && lst && (js_bool(lst, "flaggedWatched", 0) || js_num(lst, "timesWatched", 0) > 0 || js_num(lst, "overallTimeWatched", 0) > 15 * 60000.0)) continue;
+    if (taste_hidden(j->cand[i].item.id)) continue;
     int dup = 0;
     for (int k = 0; k < res.n; k++)
       if (!strcmp(res.picks[k].item.id, j->cand[i].item.id)) { dup = 1; break; }
@@ -474,6 +479,12 @@ static void on_ai_http(int status, const unsigned char *body, size_t len, void *
   AiJob *j = ud;
   j->netId = 0;
   if (j->cancelled) { job_unlink(j); free(j); return; }
+  if (j->cfgGen != aiGen) { /* the provider or its key changed since this was sent: tell the caller, cache nothing */
+    char gone[64]; snprintf(gone, sizeof gone, "%s", T("AI request cancelled"));
+    if (j->isPick) { AiPickList er; memset(&er, 0, sizeof er); snprintf(er.err, sizeof er.err, "%s", gone); if (j->pickCb) j->pickCb(0, &er, j->ud); }
+    else if (j->textCb) j->textCb(0, gone, j->ud);
+    job_unlink(j); free(j); return;
+  }
 
   char err[160] = "";
   char raw[4096] = "";
@@ -600,6 +611,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
   j->tok = nextTok++;
   if (!j->tok) j->tok = nextTok++;
   j->isPick = isPick;
+  j->cfgGen = aiGen;
   j->textCb = textCb;
   j->pickCb = pickCb;
   j->ud = ud;
@@ -832,7 +844,7 @@ static void build_taste_context(char *out, size_t cap) {
 unsigned ai_discover(const char *prompt, AiPickCb cb, void *ud) {
   if (!prompt || !*prompt) return 0;
   char ck[192];
-  snprintf(ck, sizeof ck, "disc:%.160s:%s", prompt, i18n_lang());
+  snprintf(ck, sizeof ck, "disc:%.140s:%u:%s", prompt, lib_version(), i18n_lang()); /* (a change in the Library or the taste marks asks again) */
   const AiPickList *hit = pick_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 

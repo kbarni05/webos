@@ -133,7 +133,7 @@ static struct {
      the loading line, the seek pill, the knob, the prompt, the subtitles' lift */
   Mo in, artA, ttlA, ttlX, ttlY, barA, barY, btnA, btnY, topR, topY, dim, dimT, vig, pzA, bufA, lnA, skA, skS, knA, prA, prY, prB, subB, ccS, pgA, pgY, pwA, pwF;
   struct { ParGuide g; int age, certAge, guideIn, certIn, asked; unsigned sess, reveal; double at, askAt; char cert[24], desc[120]; } pg; /* the viewer notice + the Parents Guide tab: an age, the community's votes and their examples */
-  struct { char text[2048]; int mode, on, busy; unsigned tok, sess; } ai; /* the X-Ray AI tab: one answer at a time, the mode chosen */
+  struct { char text[2048]; int mode, on, busy, failed; unsigned tok, sess; } ai; /* the X-Ray AI tab: one answer at a time, the mode chosen (failed: OK asks again) */
   Mo posA; double posAt; int styK; /* the subtitle style card (mode 5): its showing, when the value last changed, which one (0 position, 1 size, 2 colour, 3 background, 4 brightness) */
   Mo dlyA, dlyR; int dlyF; double dlyAt; /* the delay card (mode 4): its showing, its focus ring's place, the focused button, when the value last changed */
   Mo xrayA, xrayX, xrayTabX; int xrayIdx, xrayN, xrayTab, xrayZone, xrayPersonOn, xrayPersonTid, xrayWorkIdx, xrayWorkN, xrayConfirm, xrayConfirmBtn; char xrayPName[96], xrayPRole[96], xrayPImg[300]; /* X-Ray 2.5 hub (mode 8): tabs, actor drill-down, title jump, chapters, stream */
@@ -2488,14 +2488,15 @@ static void xray_open_work(void) {
 }
 static void ai_reply(int ok, const char *text, void *ud) {
   if (!P.open || P.closing || (unsigned)(uintptr_t)ud != P.ai.sess) return;
-  P.ai.busy = 0; P.ai.on = 1;
+  P.ai.busy = 0; P.ai.on = 1; P.ai.failed = !ok;
   snprintf(P.ai.text, sizeof P.ai.text, "%s", (!ok && (!text || !*text)) ? T("AI request failed") : (text ? text : ""));
 }
 static void ai_ask(int mode) {
   if (mode < 0 || mode >= AI_XR_N) mode = 0;
-  if (!ai_enabled()) { P.ai.mode = mode; P.ai.busy = 0; P.ai.on = 1; snprintf(P.ai.text, sizeof P.ai.text, "%s", T("Add an AI key in Settings")); return; }
-  if (P.ai.on && P.ai.mode == mode && P.ai.text[0]) return;
-  P.ai.mode = mode; P.ai.on = 0; P.ai.busy = 1; P.ai.text[0] = 0; P.ai.sess++;
+  if (!ai_enabled()) { P.ai.mode = mode; P.ai.busy = 0; P.ai.on = 1; P.ai.failed = 1; snprintf(P.ai.text, sizeof P.ai.text, "%s", T("Add an AI key in Settings")); return; }
+  if (P.ai.on && !P.ai.failed && P.ai.mode == mode && P.ai.text[0]) return; /* (a failure asks again on OK) */
+  if (P.ai.tok) { ai_cancel(P.ai.tok); P.ai.tok = 0; }
+  P.ai.mode = mode; P.ai.on = 0; P.ai.busy = 1; P.ai.failed = 0; P.ai.text[0] = 0; P.ai.sess++;
   P.ai.tok = ai_xray(P.name, P.type, P.id, P.season, P.episode, (int)(video_time() / 60), mode, ai_reply, (void *)(uintptr_t)P.ai.sess);
 }
 static void xray_open(void) { P.osd = 0; P.mode = 8; P.xrayIdx = 0; P.xrayTab = 0; P.xrayZone = 0; P.xrayPersonOn = 0; P.xrayPersonTid = 0; P.xrayWorkIdx = 0; P.xrayConfirm = 0; P.xrayConfirmBtn = 0; P.pg.reveal = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0; if (!P.pg.asked) pg_ask(); mo_set(&P.xrayX, 0); mo_set(&P.xrayTabX, 0); mo_to(&P.xrayA, 1, .28f, C_OUT, 0); }
@@ -2843,7 +2844,8 @@ static void prepare(const char *vid, double startAt, int keepSubs) {
   video_set_rate(plRate); /* (per-show speed remembered across episodes & devices) */
   if (!strcmp(P.type, "series")) { const char *c = strrchr(P.vid, ':'); if (c && c > P.vid) { const char *q = c - 1; while (q > P.vid && *q != ':') q--; if (*q == ':') { P.season = atoi(q + 1); P.episode = atoi(c + 1); } } } /* known from the id, the metadata or not */
   memset(&P.pg.g, 0, sizeof P.pg.g); P.pg.age = 0; P.pg.certAge = -1; P.pg.guideIn = P.pg.certIn = 0; P.pg.asked = 0; P.pg.sess++; P.pg.at = P.pg.askAt = 0; mo_set(&P.pgA, 0); mo_set(&P.pgY, -10);
-  P.ai.text[0] = 0; P.ai.mode = 0; P.ai.on = P.ai.busy = 0; P.ai.tok = 0; P.ai.sess++;
+  if (P.ai.tok) ai_cancel(P.ai.tok);
+  P.ai.text[0] = 0; P.ai.mode = 0; P.ai.on = P.ai.busy = P.ai.failed = 0; P.ai.tok = 0; P.ai.sess++;
   mo_set(&P.artA, artWas); mo_set(&P.in, again ? 1 : 0); mo_set(&P.lnA, 1); mo_set(&P.pwA, 0); mo_set(&P.pwF, 0); P.pw.on = 0; mo_set(&P.prB, 104); mo_set(&P.subB, SB_H * pos_pct() / 100.0f); mo_set(&P.ttlX, -30); mo_set(&P.barY, 18); mo_set(&P.btnY, 24); mo_set(&P.topY, -12); mo_set(&P.prY, 20); mo_set(&P.skS, 0); mo_set(&P.ccS, 1);
   fill_from_meta(); if (!P.logo[0] && !strncmp(P.id, "tt", 2)) snprintf(P.logo, sizeof P.logo, "https://images.metahub.space/logo/medium/%s/img", P.id);
   if (!P.bg[0]) { Item it = lib_item(); sb_bg_mid(&it, P.bg, sizeof P.bg); }

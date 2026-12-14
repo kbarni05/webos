@@ -1,30 +1,30 @@
 {
-  "version": "1.2.36",
+  "version": "1.2.37",
   "items": [
     {
       "icon": "info",
-      "title": "AI service presets",
-      "text": "Pick a whole setup in one go: Gemini 4 Hydrogen, Gemini 4 Neon or Gemini 3.1 Pro, plus OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama. The provider, model and endpoint fill in together; the key is still yours, and every field stays editable."
+      "title": "AI companion: fixes & quiet speed-ups",
+      "text": "After a failed AI answer, OK asks again instead of staying stuck on the error. Superseded requests are cancelled, an answer from an old key is dropped, and Movie recaps no longer show \"S0 E0\"."
+    },
+    {
+      "icon": "similar",
+      "title": "Smarter mood discovery",
+      "text": "Picks already watched or marked Not for me are filtered out of the results, and the mood results refresh by themselves when your Library or taste marks change."
     },
     {
       "icon": "info",
-      "title": "Gemini 4 Hydrogen, tuned for the TV",
-      "text": "The built-in AI defaults to Gemini 4 Hydrogen (1M context, four thinking levels): tighter answers in fewer tokens. The key travels in a header, safety is tuned for fiction, and rate limits, blocked answers and unavailable models now say exactly what happened."
+      "title": "AI service presets",
+      "text": "Pick a whole setup in one go: Gemini 4 Hydrogen, Gemini 4 Neon or Gemini 3.1 Pro, plus OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama."
     },
     {
       "icon": "reviews",
       "title": "Spoiler-free \u201cPreviously on\u2026\u201d",
-      "text": "A quiet Previously on button on a series' page, and an AI tab in X-Ray. Recaps use only what aired before the episode you are about to watch, plus the show's own description."
-    },
-    {
-      "icon": "similar",
-      "title": "Mood discovery on Discover",
-      "text": "A Mood pill on Discover: pick short & intense, mind-bending, cozy & funny and more, and the AI finds films and shows from your Library and taste marks."
+      "text": "A quiet Previously on button on a series' page, and an AI tab in X-Ray. Recaps use only what aired before the episode you are about to watch."
     },
     {
       "icon": "info",
-      "title": "X-Ray AI, while paused",
-      "text": "Characters so far, catch me up, trivia and themes, anchored to the exact season, episode and minute, in a larger, couch-readable type."
+      "title": "X-Ray AI, easier to read",
+      "text": "Long category labels wrap inside the card, and answers use a larger type that shrinks to fit when needed."
     },
     "And much more."
   ],
