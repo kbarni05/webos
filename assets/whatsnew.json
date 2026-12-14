@@ -1,30 +1,25 @@
 {
-  "version": "1.2.37",
+  "version": "1.2.38",
   "items": [
     {
       "icon": "info",
-      "title": "AI companion: fixes & quiet speed-ups",
-      "text": "After a failed AI answer, OK asks again instead of staying stuck on the error. Superseded requests are cancelled, an answer from an old key is dropped, and Movie recaps no longer show \"S0 E0\"."
-    },
-    {
-      "icon": "similar",
-      "title": "Smarter mood discovery",
-      "text": "Picks already watched or marked Not for me are filtered out of the results, and the mood results refresh by themselves when your Library or taste marks change."
+      "title": "X-Ray AI answers stay true to the moment",
+      "text": "Every mode (characters so far, catch me up, trivia, themes) now caches per 15-minute window, so pausing later asks again instead of repeating an earlier answer. A model pasted as \"models/gemini-4-hydrogen\" works too, and non-IMDb series recaps take their episode numbers from the metadata."
     },
     {
       "icon": "info",
-      "title": "AI service presets",
-      "text": "Pick a whole setup in one go: Gemini 4 Hydrogen, Gemini 4 Neon or Gemini 3.1 Pro, plus OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama."
+      "title": "Safer AI preset switching",
+      "text": "Switching from a custom endpoint such as OpenRouter to a preset with a built-in endpoint now clears the old key instead of sending it to the new service, and a custom endpoint is no longer mislabelled as a preset."
     },
     {
       "icon": "reviews",
       "title": "Spoiler-free \u201cPreviously on\u2026\u201d",
-      "text": "A quiet Previously on button on a series' page, and an AI tab in X-Ray. Recaps use only what aired before the episode you are about to watch."
+      "text": "A quiet Previously on button on a series' page, an AI tab in X-Ray, and on the phone a hold-menu entry with a scrollable recap sheet."
     },
     {
-      "icon": "info",
-      "title": "X-Ray AI, easier to read",
-      "text": "Long category labels wrap inside the card, and answers use a larger type that shrinks to fit when needed."
+      "icon": "similar",
+      "title": "Mood discovery & presets",
+      "text": "Mood picks from your Library and taste marks, watched and Not for me titles filtered out, plus service presets for Gemini 4 Hydrogen/Neon/3.1 Pro, OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama."
     },
     "And much more."
   ],

@@ -234,7 +234,13 @@ static int eye_ep(const char **lbl, const char **icon, float *w) {
   *lbl = T(on ? "Mark episode as unwatched" : "Mark episode as watched"); *icon = on ? "eyeOff" : "eye"; *w = text_width(*lbl, 26, 600, 0); return 1; }
 static void eye_toggle(void) { Item ep; if (revpanel_page_episode(&ep)) { sound_play(SND_TOGGLE); lib_toggle_watched(&ep, js_arr(D.meta, "videos")); app_refresh_boards(); detail_refresh_watched(); } else toggle_watched_all(); } /* (in an episode's reviews: that episode) */
 /* Previously on…: the episode it would play now (or the next unwatched), its recap strictly before it */
-static void show_recap(void) { char vid[SB_VID]; int sn = 0, ep = 0; if (play_target(vid, sizeof vid)) { const char *c = strrchr(vid, ':'); if (c && c > vid) { ep = atoi(c + 1); const char *q = c - 1; while (q > vid && *q != ':') q--; if (*q == ':') sn = atoi(q + 1); } }
+static void show_recap(void) { char vid[SB_VID]; int sn = 0, ep = 0; if (play_target(vid, sizeof vid)) {
+    /* the episode's own numbers from the metadata first (any id scheme), then an IMDb :s:e id */
+    const cJSON *v, *vids = D.meta ? js_arr(D.meta, "videos") : NULL;
+    cJSON_ArrayForEach(v, vids) { int vs = (int)js_num(v, "season", 0), ve = (int)js_num(v, "episode", 0); if (vs > 0 && ve > 0 && !strcmp(js_str(v, "id", ""), vid)) { sn = vs; ep = ve; break; } }
+    if (sn <= 0 && !strncmp(vid, "tt", 2)) { const char *c = strrchr(vid, ':'); if (c && c > vid) { ep = atoi(c + 1); const char *q = c - 1; while (q > vid && *q != ':') q--; if (*q == ':') sn = atoi(q + 1); } }
+    if (sn <= 0 && vids) { const cJSON *v0 = cJSON_GetArrayItem(vids, 0); if (v0) { sn = (int)js_num(v0, "season", 0); ep = (int)js_num(v0, "episode", 0); } }
+  }
   aipick_recap_show(mname(), ID(), sn, ep); }
 static void btn_act(int kind) {
   if (kind == B_PLAY) { if (best_on()) play_best(); else { char vid[SB_VID]; if (play_target(vid, sizeof vid)) detail_open_streams(vid); } }

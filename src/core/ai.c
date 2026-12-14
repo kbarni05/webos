@@ -44,13 +44,17 @@ const char *ai_model(void) {
   return "gemini-4-hydrogen"; /* (Google's Gemini 4 workhorse: 1M context, thinking levels) */
 }
 
-const char *ai_url(void) {
-  const char *u = store_get("aiUrl", "");
-  if (u && *u) return u;
-  const char *p = ai_provider();
+const char *ai_default_url(const char *provider) {
+  const char *p = prov_clean(provider);
   if (!strcmp(p, "openai")) return "https://api.openai.com/v1/chat/completions";
   if (!strcmp(p, "ollama")) return "http://127.0.0.1:11434/v1/chat/completions";
   return "https://generativelanguage.googleapis.com/v1beta/models";
+}
+
+const char *ai_url(void) {
+  const char *u = store_get("aiUrl", "");
+  if (u && *u) return u;
+  return ai_default_url(ai_provider());
 }
 
 int ai_has_key(void) {
@@ -556,7 +560,8 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     snprintf(base, sizeof base, "%s", ai_url());
     size_t bl = strlen(base);
     while (bl > 0 && base[bl - 1] == '/') base[--bl] = 0;
-    snprintf(url, sizeof url, "%s/%s:generateContent", base, model);
+    const char *mp = model; if (!strncmp(mp, "models/", 7)) mp += 7; /* (a model copied as "models/gemini-..." still works) */
+    snprintf(url, sizeof url, "%s/%s:generateContent", base, mp);
     if (key && *key) snprintf(hdr, sizeof hdr, "x-goog-api-key: %s", key); /* (the key in a header, never in the address) */
 
     cJSON *root = cJSON_CreateObject();
@@ -576,7 +581,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     cJSON_AddNumberToObject(gc, "maxOutputTokens", maxTokens);
     if (jsonMode) cJSON_AddStringToObject(gc, "responseMimeType", "application/json");
     /* Gemini 4: no sampling knobs; the thinking level is the quality/latency control (and its tokens share the cap) */
-    if (!strncmp(model, "gemini-4", 8)) {
+    if (!strncmp(mp, "gemini-4", 8)) {
       cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
       cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_HIGH ? "HIGH" : effort >= AI_THINK_MED ? "MEDIUM" : "LOW");
     }
@@ -714,10 +719,10 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
   if (mode < 0 || mode >= AI_XR_N) mode = 0;
   int isSeries = type && !strcmp(type, "series") && sn > 0 && ep > 0;
   if (mode == AI_XR_RECAP) return isSeries ? ai_recap(title, id, sn, ep, cb, ud) : ai_recap(title, id, 0, 0, cb, ud); /* (a film: the premise, no plot spoilers) */
-  int bucket = posMin / 15; /* cache per 15-minute window so pausing again is instant */
+  int bucket = posMin / 15; /* every mode answers "up to this point": cached per 15-minute window so pausing again is instant and a later pause asks again */
   char ck[192];
   snprintf(ck, sizeof ck, "xr:%d:%s:%d:%d:%d:%s", mode, id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0,
-           mode == AI_XR_STORY ? bucket : 0, i18n_lang());
+           bucket, i18n_lang());
   const char *hit = txt_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 

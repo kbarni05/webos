@@ -15,6 +15,7 @@ const char *ai_provider(void);        /* "gemini" | "openai" | "ollama" */
 const char *ai_provider_label(void);  /* "Gemini" | "OpenAI / Compatible" | "Ollama (Local)" */
 const char *ai_model(void);           /* active model id or provider default */
 const char *ai_url(void);             /* active endpoint or provider default */
+const char *ai_default_url(const char *provider); /* the provider's built-in endpoint (no stored override) */
 int         ai_has_key(void);
 void        ai_set_config(const char *provider, const char *key, const char *model, const char *url);
 void        ai_clear(void);
