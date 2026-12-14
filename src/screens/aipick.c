@@ -166,7 +166,14 @@ static void rt_draw(void) {
   text_draw(T("Previously on"), x + 44, y + 38, 22, 800, ACC2, 1.2f, w - 88, ALIGN_LEFT);
   text_draw(RT.title, x + 44, y + 70, 36, 800, WHITE_A(250), -0.5f, w - 88, ALIGN_LEFT);
   if (RT.loading) { text_draw(T("Asking the AI\u2026"), x + 44, y + 150, 24, 500, WHITE_A(170), 0, w - 88, ALIGN_LEFT); }
-  else text_draw_wrapped(RT.text, x + 44, y + 136, w - 88, 12, 26, 500, WHITE_A(232), 0, ALIGN_LEFT, 38);
+  else {
+    /* as large as the card holds, so a long recap never runs under the foot line */
+    float tw = w - 88, room = h - 192; int fs = 26, lh = 38, nl = text_wrap_count(RT.text, tw, 40, fs, 500, 0);
+    if (nl * lh > room) { fs = 23; lh = 34; nl = text_wrap_count(RT.text, tw, 40, fs, 500, 0); }
+    if (nl * lh > room) { fs = 20; lh = 30; nl = text_wrap_count(RT.text, tw, 40, fs, 500, 0); }
+    int maxL = (int)(room / lh); if (maxL < 2) maxL = 2;
+    text_draw_wrapped(RT.text, x + 44, y + 136, tw, maxL, fs, 500, WHITE_A(232), 0, ALIGN_LEFT, lh);
+  }
   text_draw(T("Spoiler-free: only what you have already seen"), x + 44, y + h - 42, 18, 500, WHITE_A(110), 0, w - 200, ALIGN_LEFT);
   text_draw(T("Back to close"), x + w - 44, y + h - 42, 18, 600, WHITE_A(140), 0, 0, ALIGN_RIGHT);
   gfx_opacity_pop();

@@ -1,25 +1,25 @@
 {
-  "version": "1.2.38",
+  "version": "1.2.39",
   "items": [
     {
-      "icon": "info",
-      "title": "X-Ray AI answers stay true to the moment",
-      "text": "Every mode (characters so far, catch me up, trivia, themes) now caches per 15-minute window, so pausing later asks again instead of repeating an earlier answer. A model pasted as \"models/gemini-4-hydrogen\" works too, and non-IMDb series recaps take their episode numbers from the metadata."
+      "icon": "lib_seen",
+      "title": "Post-credit stingers are never skipped",
+      "text": "If the stinger lookup finished after the credits card came up, the next-episode countdown could already be running. The countdown now waits for the lookup, stops when a stinger exists, and the card updates itself when the next episode's details arrive late."
+    },
+    {
+      "icon": "lib_seen",
+      "title": "Pausing at the credits pauses everything",
+      "text": "Pausing during the credits used to leave the next-episode countdown running. A pause now stops it, as it already did for Skip intro and Skip recap."
     },
     {
       "icon": "info",
-      "title": "Safer AI preset switching",
-      "text": "Switching from a custom endpoint such as OpenRouter to a preset with a built-in endpoint now clears the old key instead of sending it to the new service, and a custom endpoint is no longer mislabelled as a preset."
+      "title": "Smaller UI fixes",
+      "text": "The phone's X-Ray AI tab no longer lights up the first option before you ask anything, and the TV's Previously on recap card scales its type to fit so long recaps never run under the footer."
     },
     {
-      "icon": "reviews",
-      "title": "Spoiler-free \u201cPreviously on\u2026\u201d",
-      "text": "A quiet Previously on button on a series' page, an AI tab in X-Ray, and on the phone a hold-menu entry with a scrollable recap sheet."
-    },
-    {
-      "icon": "similar",
-      "title": "Mood discovery & presets",
-      "text": "Mood picks from your Library and taste marks, watched and Not for me titles filtered out, plus service presets for Gemini 4 Hydrogen/Neon/3.1 Pro, OpenRouter, Groq, Mistral, DeepSeek, xAI, LM Studio and Ollama."
+      "icon": "info",
+      "title": "AI companion & presets",
+      "text": "Gemini 4 Hydrogen by default, service presets, spoiler-free recaps, mood discovery, X-Ray AI and the phone's hold-menu Previously on, with all recent fixes."
     },
     "And much more."
   ],
