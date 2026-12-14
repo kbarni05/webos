@@ -1797,7 +1797,22 @@ static void check_prompt(void) {
   if (skipOn && in_seg(P.intro.has, P.intro.s, P.intro.e, t, 2) && !P.dismissed[1]) want = 1;
   else if (skipOn && in_seg(P.recap.has, P.recap.s, P.recap.e, t, 2) && !P.dismissed[2]) want = 2;
   else if (!P.dismissed[3] && (P.next.has || P.coll.has || P.sim) && !wrong_file()) { int credits = P.outro.has ? t >= P.outro.s : (d > 600 && d - t <= 90 && d - t > 2); if (credits) { want = 3; big = 1; } }
-  if (want == P.prompt.k) return;
+  if (want == P.prompt.k) {
+    if (want != 3) return;
+    /* the next title or the collection arrives after the card is up: build it again in step */
+    const char *wantId = P.next.has ? "next" : P.coll.has ? "coll" : "sim";
+    int same = P.prompt.nbtn > 0 && P.prompt.b[P.prompt.nbtn - 1].id && !strcmp(P.prompt.b[P.prompt.nbtn - 1].id, wantId);
+    if (same) {
+      /* the stinger lookup may finish after the card is up: the countdown waits for it, and stops when a stinger is
+         there (or it is still looking): the extra scene is never skipped */
+      int stg = tmdb_stingers(P.type, P.id);
+      double ncd = next_countdown_sec();
+      int aut = P.next.has && ncd > 0 && strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && !binge_limit_hit();
+      if (P.prompt.autoN && stg != 0) { P.prompt.autoN = 0; paint_prompt(); }
+      else if (!P.prompt.autoN && aut && stg == 0) { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = ncd; paint_prompt(); }
+      return;
+    }
+  }
   P.prompt.k = want; P.prompt.big = big; P.prompt.autoN = 0; P.prompt.nbtn = 0; P.prompt.nmk = 0;
   if (want == 1 || want == 2) { P.prompt.b[0].id = "skip"; snprintf(P.prompt.b[0].lb, 48, "%s", T(want == 1 ? "Skip intro" : "Skip recap")); P.prompt.b[0].to = want == 1 ? P.intro.e : P.recap.e; P.prompt.b[0].main = 0; P.prompt.nbtn = 1;
     /* the pill fills up and skips by itself when full (about 6 s, less when the part ends sooner); OK skips now, a pause stops it */
@@ -1807,8 +1822,7 @@ static void check_prompt(void) {
     double ncd = next_countdown_sec();
     if (P.next.has && ncd > 0 && strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false")) {
       if (binge_limit_hit()) { toast(T("Still watching? Press OK for next episode"), 3500, NULL); }
-      else if (tmdb_stingers(P.type, P.id) > 0) { /* #2 Post-Credit Scene Alert: hold auto-advance so extra scene is not skipped */ }
-      else { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = ncd; } } }
+      else if (tmdb_stingers(P.type, P.id) == 0) { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = ncd; } /* (-1: the stinger lookup is still on its way; the same-prompt path starts it once it answers none) */ } }
   P.prompt.idx = P.prompt.nbtn ? P.prompt.nbtn - 1 : 0;
   if (want && big && P.mode == 0) P.mode = 3; /* the credits card takes the focus */
   if (!want && P.mode == 3) P.mode = 0;
@@ -3434,7 +3448,7 @@ void player_tick(float dt) {
   if (P.live) {
     if (video_width() != P.lastVw || video_height() != P.lastVh) apply_aspect(); /* the picture's size became known or changed */
     if (P.aspRefreshAt && now_() >= P.aspRefreshAt) { P.aspRefreshAt = 0; if (paused()) video_seek(video_time()); }
-    if (paused() && P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2)) { P.prompt.autoN = 0; paint_prompt(); } /* paused: no skipping by itself */
+    if (paused() && P.prompt.autoN) { P.prompt.autoN = 0; paint_prompt(); } /* paused: nothing goes on or skips by itself (credits included) */
     /* the screensaver: paused and untouched for the time chosen in Settings, the controls fade away and the title's cover takes the screen */
     if (P.ssOn && !paused()) ss_exit();
     /* (the player has no screensaver of its own any more: the app's one comes over a paused film) */
@@ -3456,7 +3470,7 @@ void player_tick(float dt) {
     if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
     check_prompt();
     if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);
-    else if (P.prompt.autoN && P.prompt.k == 3 && !P.sleepEndEp && now_() - P.prompt.t0 >= (P.prompt.adur > 0 ? P.prompt.adur : 10.0)) { P.prompt.autoN = 0; bingeCount++; next_auto(); }
+    else if (P.prompt.autoN && P.prompt.k == 3 && !P.sleepEndEp && !paused() && now_() - P.prompt.t0 >= (P.prompt.adur > 0 ? P.prompt.adur : 10.0)) { P.prompt.autoN = 0; bingeCount++; next_auto(); }
     if (!P.live) return; /* a new episode is being found */
     const char *r = res_of_video(video_width(), video_height()); if (*r && !P.isTrailer) P.res = r;
     info_update();
