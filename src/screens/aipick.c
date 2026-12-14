@@ -22,6 +22,7 @@
 #define ROWH (CARD_H + 64.0f)
 static struct {
   int mood, idx, loading, empty, gen, zone; /* zone: 0 the posters, 1 the chips */
+  unsigned tok;
   AiPickList picks;
   char err[160];
   Tween gridY;
@@ -34,7 +35,7 @@ static const Item *focused(void) { return A.idx < A.picks.n ? &A.picks.picks[A.i
 
 static void on_picks(int ok, const AiPickList *l, void *ud) {
   if ((unsigned)(uintptr_t)ud != (unsigned)A.gen) return;
-  A.loading = 0;
+  A.loading = 0; A.tok = 0;
   if (ok && l) { A.picks = *l; A.empty = l->n == 0; }
   else { A.picks.n = 0; A.empty = 1; snprintf(A.err, sizeof A.err, "%s", l && l->err[0] ? l->err : T("AI request failed")); }
   A.idx = 0; timer_start(&A.fade, 0.3f);
@@ -44,15 +45,17 @@ static void on_picks(int ok, const AiPickList *l, void *ud) {
 static void ask(int mood) {
   if (mood < 0 || mood >= AI_MOOD_N) return;
   A.mood = mood; A.loading = 1; A.empty = 0; A.picks.n = 0; A.err[0] = 0; A.gen++;
+  if (A.tok) { ai_cancel(A.tok); A.tok = 0; }
   if (!ai_enabled()) { A.loading = 0; A.empty = 1; snprintf(A.err, sizeof A.err, "%s", T("Add an AI key in Settings")); return; }
-  ai_discover(ai_mood_prompt(mood), on_picks, (void *)(uintptr_t)A.gen);
+  A.tok = ai_discover(ai_mood_prompt(mood), on_picks, (void *)(uintptr_t)A.gen);
 }
 
 static void open_it(const Item *it) { if (!it || !it->id[0]) return; DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); }
 
+static void leave(void) { if (A.tok) { ai_cancel(A.tok); A.tok = 0; } A.gen++; }
 static void enter(const void *pp) {
   const AiPickParams *ap = pp;
-  bg_clear(); A.idx = 0; A.zone = ap && ap->mood >= 0 ? 0 : 1; A.picks.n = 0; A.loading = 0; A.empty = 0; A.mood = -1; A.err[0] = 0;
+  bg_clear(); if (A.tok) { ai_cancel(A.tok); A.tok = 0; } A.gen++; A.idx = 0; A.zone = ap && ap->mood >= 0 ? 0 : 1; A.picks.n = 0; A.loading = 0; A.empty = 0; A.mood = -1; A.err[0] = 0;
   tween_set(&A.gridY, 0);
   if (ap && ap->mood >= 0) ask(ap->mood); else { A.mood = 0; timer_start(&A.fade, 0.2f); }
 }
@@ -139,12 +142,12 @@ static void draw(void) {
   }
 }
 
-Screen aiScreen = { enter, NULL, key, tick, draw, focused, open_it, NULL, origin };
+Screen aiScreen = { enter, leave, key, tick, draw, focused, open_it, NULL, origin };
 
 /* ---- the recap card: "Previously on..." over a title page, only when asked ---- */
 static struct { int open, loading; char title[160], text[2048]; unsigned gen, tok; Timer1 in; } RT;
 static Screen rtScreen;
-static void rt_finish(void) { RT.open = 0; RT.gen++; if (app_overlay == &rtScreen) app_overlay = NULL; }
+static void rt_finish(void) { RT.open = 0; RT.gen++; if (RT.tok) { ai_cancel(RT.tok); RT.tok = 0; } if (app_overlay == &rtScreen) app_overlay = NULL; }
 static int rt_key(int k) { (void)k; rt_finish(); return 1; }
 static void rt_reply(int ok, const char *text, void *ud) {
   if ((unsigned)(uintptr_t)ud != RT.gen || !RT.open) return;
@@ -173,7 +176,9 @@ static Screen rtScreen = { NULL, NULL, rt_key, rt_tick, rt_draw, NULL, NULL, NUL
 
 void aipick_recap_show(const char *title, const char *id, int sn, int ep) {
   if (!RT.open) { RT.open = 1; RT.loading = 1; RT.text[0] = 0; RT.gen++; timer_start(&RT.in, 0.24f); app_overlay = &rtScreen; }
-  snprintf(RT.title, sizeof RT.title, "%s%s%d%s%d", title ? title : "", sn > 0 ? "  \xc2\xb7  S" : "", sn, sn > 0 ? " E" : "", ep);
+  if (sn > 0 && ep > 0) snprintf(RT.title, sizeof RT.title, "%s  \xc2\xb7  S%d E%d", title ? title : "", sn, ep); /* (a film: its name alone, never "S0 E0") */
+  else snprintf(RT.title, sizeof RT.title, "%s", title ? title : "");
+  if (RT.tok) { ai_cancel(RT.tok); RT.tok = 0; }
   RT.loading = 1; RT.text[0] = 0; RT.gen++;
   RT.tok = ai_recap(title, id, sn, ep, rt_reply, (void *)(uintptr_t)RT.gen);
 }

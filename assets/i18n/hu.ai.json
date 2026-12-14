@@ -7,6 +7,7 @@
   "AI assistant ready": "Az AI-asszisztens kész",
   "AI Picks": "AI-válogatás",
   "AI request failed": "Az AI-kérés nem sikerült",
+  "AI request cancelled": "Az AI-kérés megszakítva",
   "AI rate limit reached. Try again soon": "Elérted az AI-korlátot. Próbáld újra hamarosan",
   "AI returned an unexpected format. Try again": "Az AI váratlan formátumot adott. Próbáld újra",
   "AI provider saved": "AI-szolgáltatás elmentve",
