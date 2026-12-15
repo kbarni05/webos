@@ -1,15 +1,15 @@
 {
-  "version": "1.2.43",
+  "version": "1.2.44",
   "items": [
+    {
+      "icon": "set_keys",
+      "title": "Comprehensive QoL & Stability Update",
+      "text": "Added Highest Rated Library sort, persistent Quick-Filter badge, smooth Cast row scrolling, and Yellow-key single search history removal. Fixed Season 2+ episode jump, Upcoming 90-day window, SRT/VTT unmatched bracket parsing, Dual Sub auto-fallback, Scene Bookmark overwrite, Auto-Next binge/countdown guards, and backup restore live UI refresh."
+    },
     {
       "icon": "set_trakt",
       "title": "Reworked Trakt Sign-In & Client Secret Support",
-      "text": "Added Client Secret support across Trakt OAuth device login, token refresh, and revoke (fixing 401 errors with user Trakt apps), synced Trakt credentials end-to-end encrypted via Cloud Sync, and auto-launched Google/email Trakt sign-in right after setup."
-    },
-    {
-      "icon": "set_keys",
-      "title": "Gemini 4 Hydrogen Default & Reworked AI Engine",
-      "text": "Gemini 4 Hydrogen default with shared preset catalog, thread-safe TV QR setup, metadata-grounded X-Ray AI, and clean reasoning-tag stripping."
+      "text": "Added Client Secret support across Trakt OAuth device login, token refresh, and revoke, synced Trakt credentials end-to-end encrypted via Cloud Sync, and auto-launched Google/email Trakt sign-in right after setup."
     },
     "And much more."
   ],

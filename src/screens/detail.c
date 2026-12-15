@@ -134,7 +134,7 @@ static void queue_season(void) { D.epsStale = 1; D.sPending = 1; D.sT = app_now(
 static void flush_season(void) { if (D.sPending) { D.sPending = 0; build_eps(); } }
 
 /* ---- trailers: resolved first, then the player in trailer mode ---- */
-static struct { unsigned tok; char type[16], id[SB_ID]; int busy; } TR;
+static struct { unsigned tok, metaTok; char type[16], id[SB_ID]; int busy; } TR;
 static void on_trailer(const Trailer *t, const char *err, void *ud) {
   (void)err; (void)ud; TR.busy = 0; TR.tok = 0;
   if (!player_waiting()) return; /* Back while it was being found */
@@ -145,12 +145,12 @@ static void on_trailer(const Trailer *t, const char *err, void *ud) {
   app_play(&s, "other", TR.id, TR.id, 0);
 }
 static void trailer_go(const cJSON *m) { TR.tok = trailer_find_meta(m, TR.id, 0, on_trailer, NULL); }
-static void on_trailer_meta(cJSON *m, void *ud) { if ((unsigned)(uintptr_t)ud != TR.tok + 1 || !TR.busy) return; trailer_go(m); }
+static void on_trailer_meta(cJSON *m, void *ud) { if ((unsigned)(uintptr_t)ud != TR.metaTok || !TR.busy) return; trailer_go(m); }
 void detail_trailer(const char *type, const char *id, const char *name) {
   (void)name; if (TR.busy && TR.tok) trailer_cancel(TR.tok);
-  snprintf(TR.type, sizeof TR.type, "%s", type); snprintf(TR.id, sizeof TR.id, "%s", id); TR.busy = 1; TR.tok = 0;
+  snprintf(TR.type, sizeof TR.type, "%s", type); snprintf(TR.id, sizeof TR.id, "%s", id); TR.busy = 1; TR.tok = 0; TR.metaTok++;
   player_prepare("other", id, id, T("Trailer")); /* the title's art at once, the trailer found behind it */
-  cJSON *m = sb_meta_cached(type, id); if (m) trailer_go(m); else sb_meta(type, id, on_trailer_meta, (void *)(uintptr_t)1);
+  cJSON *m = sb_meta_cached(type, id); if (m) trailer_go(m); else sb_meta(type, id, on_trailer_meta, (void *)(uintptr_t)TR.metaTok);
 }
 
 /* ---- the best stream for this TV (Play, and OK on an episode when the setting is on): chosen behind the player's art ---- */
@@ -296,12 +296,13 @@ static void ppl_build(void) {
   if (D.nppl) faces_find(names, D.nppl, js_str(D.meta, "name", ""), on_face, (void *)(uintptr_t)D.gen); else faces_cancel();
 }
 static void on_person_id(const char *imdb, void *ud) { /* a TMDB person: their IMDb id came, their films open */
-  if ((unsigned)(uintptr_t)ud != D.gen || D.pIdx >= D.nppl || SCR != SCR_DETAIL) return; Person *p = &D.ppl[D.pIdx];
+  uintptr_t tag = (uintptr_t)ud; unsigned gen = (unsigned)(tag >> 8); int idx = (int)(tag & 0xff);
+  if (gen != D.gen || idx < 0 || idx >= D.nppl || SCR != SCR_DETAIL) return; Person *p = &D.ppl[idx];
   if (imdb && *imdb) snprintf(p->id, sizeof p->id, "%s", imdb);
   else if (p->tid > 0) snprintf(p->id, sizeof p->id, "tp:%d", p->tid); /* (#8: TMDB filmography fallback when no IMDb id) */
   else { toast(T("No films found for this person"), 2600, NULL); return; }
-  extern void ppl_open_now(void); ppl_open_now(); }
-static void ppl_open(void) { if (D.pIdx < D.nppl && !D.ppl[D.pIdx].id[0] && D.ppl[D.pIdx].tid) { credits_person_imdb(D.ppl[D.pIdx].tid, on_person_id, (void *)(uintptr_t)D.gen); return; } extern void ppl_open_now(void); ppl_open_now(); }
+  if (D.pIdx == idx) { extern void ppl_open_now(void); ppl_open_now(); } }
+static void ppl_open(void) { if (D.pIdx < D.nppl && !D.ppl[D.pIdx].id[0] && D.ppl[D.pIdx].tid) { credits_person_imdb(D.ppl[D.pIdx].tid, on_person_id, (void *)(((uintptr_t)D.gen << 8) | (uintptr_t)(D.pIdx & 0xff))); return; } extern void ppl_open_now(void); ppl_open_now(); }
 void ppl_open_now(void) { if (D.pIdx >= D.nppl) return; Person *p = &D.ppl[D.pIdx]; if (!p->id[0] && p->tid > 0) snprintf(p->id, sizeof p->id, "tp:%d", p->tid); /* (#8: TMDB person filmography fallback) */
   if (!p->id[0]) { toast(T("No films found for this person"), 2600, NULL); return; }
   DetailParams pp; memset(&pp, 0, sizeof pp); snprintf(pp.it.type, sizeof pp.it.type, "person"); snprintf(pp.it.id, sizeof pp.it.id, "%s", p->id); snprintf(pp.it.name, sizeof pp.it.name, "%s", p->name); snprintf(pp.it.poster, sizeof pp.it.poster, "%s", p->img);
@@ -554,7 +555,7 @@ static int key_in(int k) {
     if (k == K_RIGHT) { if (D.seasonIdx < D.nseasons - 1) { D.seasonIdx++; queue_season(); } else nudge_start(&D.nudge, k); }
     else if (k == K_LEFT) { if (D.seasonIdx > 0) { D.seasonIdx--; queue_season(); } else nudge_start(&D.nudge, k); }
     else if (k == K_UP) { flush_season(); D.zone = 0; }
-    else if (k == K_DOWN || k == K_OK) { flush_season(); if (D.neps) { D.zone = 2; if (k == K_OK && D.watched) { for (int i = 0; i < D.neps; i++) if (!D.watched[i]) { D.epIdx = i; break; } } } else if (k == K_DOWN) nudge_start(&D.nudge, K_DOWN); }
+    else if (k == K_DOWN || k == K_OK) { flush_season(); if (D.neps) { D.zone = 2; if (k == K_OK && D.watched) { for (int i = 0; i < D.neps; i++) if (!ep_watched(D.eps[i])) { D.epIdx = i; break; } } } else if (k == K_DOWN) nudge_start(&D.nudge, K_DOWN); }
     else if (k == K_YELLOW || k == K_BLUE) { flush_season(); season_toggle_watched(); paint(); return 1; }
     else if (k == K_BACK) return 0;
     paint(); return 1; }
@@ -586,7 +587,11 @@ static void tick(float dt) {
   if (homePlay) { if (player_open() && !player_closing()) homePlay = 2; else if (homePlay == 2) { homePlay = 0; fprintf(stderr, "[detail] Play from Home: the player closing, back to Home\n"); D.zone = 0; app_back(); return; } } /* (the buttons' place first: Back from there leaves the page, never steps inside it) */
   coll_check();
   { static int waited; if (D.meta && (credits_gen() != D.credGen || (!D.nppl && !waited && app_now() - D.openAt >= 2.0))) { waited = app_now() - D.openAt >= 2.0; D.credGen = credits_gen(); unsigned n0 = D.nppl; ppl_build(); if ((unsigned)D.nppl != n0) DC.ok = 0; if (!n0 && D.nppl && !D.hadPpl && !D.moreWait) { timer_start(&D.pplIn, 0.42f); D.hadPpl = 1; } } /* (late faces fade up, never pop) */ if (app_now() - D.openAt < 0.1) waited = 0; } /* TMDB's people came in, or 2 s went by: the names Cinemeta has */
-  tween_set(&D.pScroll, 0); /* (seven faces: no scrolling) */
+  { float vis = 1320.0f, maxS = D.nppl * PP_STEP - vis; if (maxS < 0) maxS = 0;
+    float wantS = D.zone == 3 ? (float)D.pIdx * PP_STEP - vis * 0.45f : 0;
+    if (wantS < 0) wantS = 0; if (wantS > maxS) wantS = maxS;
+    if (fabsf(wantS - D.pScroll.to) > 0.5f) tween_to(&D.pScroll, wantS, 0.24f, EASE_OUT);
+    tween_tick(&D.pScroll, dt); }
   nudge_tick(&D.nudge, dt); fpill_tick(&D.pill, dt); faces_tick();
   { float mh = more_h() + more_after(); if (!D.moreHSet) { tween_set(&D.moreH, mh); D.moreHSet = 1; } else if (fabsf(mh - D.moreH.to) > 0.5f) tween_to(&D.moreH, mh, 0.42f, EASE_OUT); tween_tick(&D.moreH, dt); }
   tween_tick(&D.lowerY, dt); tween_tick(&D.moreA, dt); tween_tick(&D.moreY, dt); tween_tick(&D.btnsA, dt); tween_tick(&D.btnsY, dt);

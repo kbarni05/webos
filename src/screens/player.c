@@ -763,18 +763,23 @@ static int sub_hi_pref(void) { /* 0 any, 1 prefer non-HI, 2 prefer HI */
 }
 static int sub_hi_ok(int isHi, int pass) { int p = sub_hi_pref(); if (!p || pass > 0) return 1; return p == 1 ? !isHi : isHi; }
 /* (#10: dual / bilingual secondary subtitle loader) */
+static int dualSkip; /* number of failed dual-sub candidates skipped for this video */
+static void dual_sub_auto(void);
 static void on_dual_cues(int status_, Cue *cues, int n, void *ud) {
   (void)status_;
   if (!P.open || (unsigned)(uintptr_t)ud != P.dualTok) { subs_free(cues, n); return; }
   subs_free(P.dualCues, P.nDualCues); P.dualCues = cues; P.nDualCues = n > 0 ? n : 0;
-  if (n > 0) fprintf(stderr, "[subs] dual secondary loaded: %d lines\n", n);
+  if (n > 0) { dualSkip = 0; fprintf(stderr, "[subs] dual secondary loaded: %d lines\n", n); }
+  else if (dualSkip < 4) { dualSkip++; P.dualUrl[0] = 0; dual_sub_auto(); }
 }
 static void dual_sub_auto(void) {
   const char *dl = store_get("subsDualLang", "");
   if (!*dl || !P.dualOn || P.isTrailer || P.nDualCues > 0 || P.dualUrl[0]) return;
-  const SubEntry *pick = NULL;
-  for (int i = 0; i < P.nExt && !pick; i++) if (lang_match(P.ext[i].lang, dl) && strcmp(P.ext[i].url, P.curSub + (strncmp(P.curSub, "ext:", 4) ? 0 : 4))) pick = &P.ext[i];
-  for (int i = 0; i < P.nAdx && !pick; i++) if (lang_match(P.adx[i].lang, dl) && strcmp(P.adx[i].url, P.curSub + (strncmp(P.curSub, "ext:", 4) ? 0 : 4))) pick = &P.adx[i];
+  const char *curUrl = P.curSub + (strncmp(P.curSub, "ext:", 4) ? 0 : 4);
+  const SubEntry *pick = NULL; int seen = 0;
+  /* Prefer installed addon subs (P.adx) over OpenSubtitles (P.ext), skipping failed candidates */
+  for (int i = 0; i < P.nAdx && !pick; i++) if (lang_match(P.adx[i].lang, dl) && strcmp(P.adx[i].url, curUrl)) { if (seen++ == dualSkip) pick = &P.adx[i]; }
+  for (int i = 0; i < P.nExt && !pick; i++) if (lang_match(P.ext[i].lang, dl) && strcmp(P.ext[i].url, curUrl)) { if (seen++ == dualSkip) pick = &P.ext[i]; }
   if (!pick) return;
   snprintf(P.dualUrl, sizeof P.dualUrl, "%s", pick->url); P.dualTok++;
   subs_load_lang(pick->url, pick->lang, on_dual_cues, (void *)(uintptr_t)P.dualTok);
@@ -783,7 +788,7 @@ static void dual_sub_toggle(void) {
   const char *dl = store_get("subsDualLang", "");
   if (!*dl) { toast(T("Set a secondary subtitle language in Settings first"), 2500, NULL); return; }
   P.dualOn = !P.dualOn;
-  if (P.dualOn) { P.dualUrl[0] = 0; dual_sub_auto(); toast(T("Dual subtitles on"), 1800, NULL); }
+  if (P.dualOn) { dualSkip = 0; P.dualUrl[0] = 0; dual_sub_auto(); toast(T("Dual subtitles on"), 1800, NULL); }
   else toast(T("Dual subtitles off"), 1800, NULL);
 }
 static int aud_list(VidTrack *ts, int max);
@@ -1645,16 +1650,18 @@ static void scene_bookmark_act(void) { /* (v1.2.3: save or jump to per-title sce
   unsigned h = 2166136261u;
   for (const char *p = P.vid[0] ? P.vid : P.id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
   char k[32]; snprintf(k, sizeof k, "bm_%08x", h);
-  static double lastJumpAt;
+  static double lastJumpAt, preJumpPos;
   double cur = video_time(), saved = atof(store_get(k, "-1"));
   if (saved >= 0 && saved < dur() && fabs(cur - saved) > 5.0 && now_() - lastJumpAt > 3.0) {
-    lastJumpAt = now_(); video_seek(saved);
+    lastJumpAt = now_(); preJumpPos = cur; video_seek(saved);
     char ft[24], msg[96]; fmt_time(saved, ft, sizeof ft);
     snprintf(msg, sizeof msg, "%s: %s", T("Jumped to bookmark"), ft);
     toast(msg, 2000, NULL);
   } else {
-    char v[24], ft[24], msg[96]; snprintf(v, sizeof v, "%.1f", cur); store_set(k, v);
-    fmt_time(cur, ft, sizeof ft);
+    double savePos = (now_() - lastJumpAt <= 3.0 && preJumpPos >= 0 && preJumpPos < dur()) ? preJumpPos : cur;
+    lastJumpAt = 0;
+    char v[24], ft[24], msg[96]; snprintf(v, sizeof v, "%.1f", savePos); store_set(k, v);
+    fmt_time(savePos, ft, sizeof ft);
     snprintf(msg, sizeof msg, "%s: %s", T("Bookmark saved"), ft);
     toast(msg, 2000, NULL);
   }
@@ -1703,15 +1710,14 @@ static void ab_loop_toggle(void) {
 }
 static void sub_jump_prev(void) { /* (v1.2.10: jump to previous subtitle cue, fallback -5s) */
   if (live_bcast() || dur() <= 0) return;
-  double cur = video_time(), off = P.subDelay + P.audDelay, best = -1;
+  double cur = video_time(), off = P.subDelay + P.audDelay, best = 0; int found = 0;
   if (P.ncues > 0 && strncmp(P.curSub, "emb", 3)) {
     double target = cur - off - 0.85;
     for (int i = P.ncues - 1; i >= 0; i--) {
-      if (P.cues[i].s <= target) { best = P.cues[i].s + off - 0.12; break; }
+      if (P.cues[i].s <= target) { best = P.cues[i].s + off - 0.12; if (best < 0) best = 0; found = 1; break; }
     }
   }
-  if (best >= 0) {
-    if (best < 0) best = 0;
+  if (found) {
     video_seek(best);
     char ft[24], msg[96]; fmt_time(best, ft, sizeof ft);
     snprintf(msg, sizeof msg, "%s (%s)", T("Previous subtitle line"), ft);
@@ -2447,11 +2453,14 @@ static int player_sub_search(const char *q, int max, double *times, char (*lines
   int found = 0;
   for (int i = 0; i < P.ncues && found < max; i++) {
     const char *s = P.cues[i].t; if (!s || !*s) continue;
-    char cl[96], low[96]; size_t cn = 0; int inTag = 0;
+    char cl[96], low[96]; size_t cn = 0; int inTag = 0, inBrace = 0;
     for (const char *p = s; *p && cn + 1 < sizeof cl; p++) {
-      if (*p == '<') { inTag = 1; continue; }
-      if (*p == '>') { inTag = 0; continue; }
-      if (inTag) continue;
+      if (!inTag && *p == '<' && strchr(p + 1, '>')) { inTag = 1; continue; }
+      if (inTag && *p == '>') { inTag = 0; continue; }
+      if (!inBrace && *p == '{' && strchr(p + 1, '}')) { inBrace = 1; continue; }
+      if (inBrace && *p == '}') { inBrace = 0; continue; }
+      if (inTag || inBrace) continue;
+      if (*p == '\\' && (p[1] == 'N' || p[1] == 'n')) { p++; cl[cn] = ' '; low[cn] = ' '; cn++; continue; }
       char ch = (*p == '\n' || *p == '\r') ? ' ' : *p;
       cl[cn] = ch; low[cn] = (char)tolower((unsigned char)ch); cn++;
     }
@@ -3466,7 +3475,7 @@ void player_tick(float dt) {
     if (vs == VID_PLAYING && at_credits() && !P.marked) { mark_watched(); save_progress(1); } /* the credits: watched, everywhere, at once */
     if (vs == VID_PLAYING && now_() - P.lastSave >= 10) save_progress(0);
     if (vs == VID_ENDED && !P.ended && live_reload("the stream ended")) vs = video_state();
-    if (vs == VID_ENDED && !P.ended) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched(); if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && P.next.has && !wf) P.endGoAt = now_() + 0.6; else close_player(0, 0); }
+    if (vs == VID_ENDED && !P.ended) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched(); if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && P.next.has && !wf && !binge_limit_hit() && next_countdown_sec() > 0) { bingeCount++; P.endGoAt = now_() + 0.6; } else close_player(0, 0); }
     if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
     check_prompt();
     if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);
