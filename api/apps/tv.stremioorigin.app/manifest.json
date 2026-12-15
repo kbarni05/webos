@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.43",
+  "version": "1.2.44",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.43 with bug fixes, the AI companion and service presets.",
+  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.44 with bug fixes, the AI companion and service presets.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.43/tv.stremioorigin.app_1.2.43_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.44/tv.stremioorigin.app_1.2.44_arm.ipk",
   "ipkHash": {
-    "sha256": "0f69c45a064d30bf5bef8f8c613831c2f3c0f6288da2a813fa9101059b429df9"
+    "sha256": "b9696dec0333cecb893eca471a7307d1ae4460510d49f94cb43e04dbb3500e08"
   }
 }
