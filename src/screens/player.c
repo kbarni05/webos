@@ -5611,8 +5611,20 @@ static void xray_draw(void) {
       int nl = text_wrap_count(buf, tw, 40, fs, 500, 0);
       if (nl * lh > room) { fs = 24; lh = 34; nl = text_wrap_count(buf, tw, 40, fs, 500, 0); }
       if (nl * lh > room) { fs = 21; lh = 30; nl = text_wrap_count(buf, tw, 40, fs, 500, 0); }
-      int maxL = (int)(room / lh); if (maxL < 2) maxL = 2;
+      int maxL = (int)((room - 44) / lh); if (maxL < 2) maxL = 2;
       text_draw_wrapped(buf, x + pad + 30, py + 24, tw, maxL, fs, 500, WHITE_A(232), 0, ALIGN_LEFT, lh);
+      /* Quick follow-up prompt chips at the bottom-left of the AI response card */
+      { float fx = x + pad + 26, fy = py + ph - 48, fh = 34;
+        for (int q = 1; q <= 3; q++) {
+          int nm = (P.xrayIdx + q) % AI_XR_N;
+          const char *fl = ai_xray_label(nm);
+          float fw = text_width(fl, 18, 700, 0) + 28;
+          if (fx + fw > x + W - pad - 360) break;
+          gfx_rrect(fx, fy, fw, fh, fh / 2, WHITE_A(16));
+          gfx_ring(fx, fy, fw, fh, fh / 2, 1.0f, col_alpha(ACC2, 0.50f));
+          text_draw(fl, fx + fw / 2, fy + (fh - text_line_height(18)) / 2.0f, 18, 700, WHITE_A(225), 0, fw - 12, ALIGN_CENTER);
+          fx += fw + 10;
+        } }
     } else {
       text_draw(T("Press OK to ask the AI about this moment"), x + pad + 28, py + 26, 24, 500, WHITE_A(180), 0, W - 2 * pad - 56, ALIGN_LEFT);
       text_draw(T("Spoiler-free: it only sees what you have watched so far"), x + pad + 28, py + 64, 20, 500, WHITE_A(135), 0, W - 2 * pad - 56, ALIGN_LEFT);

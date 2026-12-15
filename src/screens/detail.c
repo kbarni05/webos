@@ -28,6 +28,7 @@
 #include "core/ai.h"
 #include "core/parental.h"
 #include "core/rating.h"
+#include "core/reviews.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -827,6 +828,25 @@ static void draw(void) {
   if (!drewLogo) { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", ID()); int n = sx_text_wrapped(sk, DC.name, lx, y, W * 0.7f, 2, 78, 800, WHITE_A(255), -1.6f, al, 78 * 1.04f); y += n * 78 * 1.04f; }
   y += 22;
   meta_draw_p(&DC.mp[drewLogo ? 1 : 0], lx, y, WHITE_A(230), al); y += text_line_height(27);
+  /* unified frosted-glass multi-source rating bar (IMDb / TMDB / RT / Metacritic / Trakt) */
+  { const Reviews *R = reviews_get(D.p.it.type, ID(), 0, 0);
+    if (R && R->ntiles > 0) {
+      y += 10; float rx = lx, rh = 36;
+      for (int i = 0; i < R->ntiles && i < 5; i++) {
+        const RevTile *rt = &R->tiles[i]; if (!rt->src[0] || !rt->val[0]) continue;
+        const char *sn = strstr(rt->src, "Rotten") ? "RT" : strstr(rt->src, "Meta") ? "Meta" : rt->src;
+        uint32_t dot = strstr(rt->src, "IMDb") ? RGB(0xf5, 0xc5, 0x18) : strstr(rt->src, "Rotten") ? RGB(0xfa, 0x32, 0x0a) : strstr(rt->src, "Meta") ? RGB(0x66, 0xcc, 0x33) : strstr(rt->src, "Trakt") ? RGB(0xed, 0x1c, 0x24) : strstr(rt->src, "TMDB") ? RGB(0x01, 0xb4, 0xe4) : ACC2;
+        char cell[40]; snprintf(cell, sizeof cell, "%s  %s", sn, rt->val);
+        float cw = text_width(cell, 20, 700, 0) + 34, cx0 = rtl ? rx - cw : rx;
+        gfx_rrect(cx0, y, cw, rh, rh / 2, RGBA(14, 14, 24, 178));
+        gfx_rrect_v(cx0, y, cw, rh * 0.5f, rh / 2, WHITE_A(14), WHITE_A(0));
+        gfx_ring(cx0, y, cw, rh, rh / 2, 1.0f, col_alpha(dot, 0.52f));
+        gfx_circle(cx0 + 14, y + rh / 2, 4.5f, dot);
+        text_draw(cell, cx0 + 25, y + (rh - text_line_height(20)) / 2.0f, 20, 700, WHITE_A(240), 0, 0, ALIGN_LEFT);
+        rx += (rtl ? -1 : 1) * (cw + 10);
+      }
+      y += rh;
+    } }
   /* the facts: the awards in gold, the country, plus live "Ends at HH:MM" */
   { int rmin = D.meta ? atoi(js_str(D.meta, "runtime", "0")) : 0;
     CwInfo cw2; if (lib_cw_info(&D.p.it, &cw2) && cw2.leftMin >= 1) rmin = (int)(cw2.leftMin + 0.5f);
