@@ -827,12 +827,27 @@ static void draw(void) {
   if (!drewLogo) { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", ID()); int n = sx_text_wrapped(sk, DC.name, lx, y, W * 0.7f, 2, 78, 800, WHITE_A(255), -1.6f, al, 78 * 1.04f); y += n * 78 * 1.04f; }
   y += 22;
   meta_draw_p(&DC.mp[drewLogo ? 1 : 0], lx, y, WHITE_A(230), al); y += text_line_height(27);
-  /* the facts: the awards in gold, the country */
-  if (D.nfacts) { y += 12; float fx = lx, fy = y, flh = text_line_height(24);
-    for (int i = 0; i < 3; i++) { if (!D.facts[i][0]) continue; uint32_t c = i == 0 ? RGB(0xf5, 0xc5, 0x18) : WHITE_A(204); float iw = 24 + 8;
-      icon_draw(i == 0 ? "d_award" : i == 1 ? "d_country" : "collection", rtl ? fx - 24 : fx, fy + flh / 2 - 12, 24, i == 0 ? c : WHITE_A(166));
-      float tw = text_draw(D.facts[i], rtl ? fx - iw : fx + iw, fy, 24, i == 0 ? 600 : 500, c, 0, 0, al); fx += (rtl ? -1 : 1) * (iw + tw + 30); }
-    y += flh; }
+  /* the facts: the awards in gold, the country, plus live "Ends at HH:MM" */
+  { int rmin = D.meta ? atoi(js_str(D.meta, "runtime", "0")) : 0;
+    CwInfo cw2; if (lib_cw_info(&D.p.it, &cw2) && cw2.leftMin >= 1) rmin = (int)(cw2.leftMin + 0.5f);
+    char endTxt[48] = "";
+    if (rmin > 0 && rmin < 600) {
+      time_t et = time(NULL) + (time_t)rmin * 60; struct tm lt; memset(&lt, 0, sizeof lt); localtime_r(&et, &lt);
+      char hm[16]; if (!strcmp(store_get("clockFormat", "24"), "12")) { int h12 = lt.tm_hour % 12; if (!h12) h12 = 12; snprintf(hm, sizeof hm, "%d:%02d %s", h12, lt.tm_min, lt.tm_hour >= 12 ? "PM" : "AM"); }
+      else snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
+      snprintf(endTxt, sizeof endTxt, "%s", T1("Ends at {t}", "t", hm));
+    }
+    if (D.nfacts || endTxt[0]) { y += 12; float fx = lx, fy = y, flh = text_line_height(24);
+      for (int i = 0; i < 3; i++) { if (!D.facts[i][0]) continue; uint32_t c = i == 0 ? RGB(0xf5, 0xc5, 0x18) : WHITE_A(204); float iw = 24 + 8;
+        icon_draw(i == 0 ? "d_award" : i == 1 ? "d_country" : "collection", rtl ? fx - 24 : fx, fy + flh / 2 - 12, 24, i == 0 ? c : WHITE_A(166));
+        float tw = text_draw(D.facts[i], rtl ? fx - iw : fx + iw, fy, 24, i == 0 ? 600 : 500, c, 0, 0, al); fx += (rtl ? -1 : 1) * (iw + tw + 30); }
+      if (endTxt[0]) {
+        float ew = text_width(endTxt, 21, 700, 0) + 26, eh = 32, ex = rtl ? fx - ew : fx, ey = fy + (flh - eh) / 2.0f;
+        gfx_rrect(ex, ey, ew, eh, eh / 2, RGBA(14, 14, 24, 175));
+        gfx_ring(ex, ey, ew, eh, eh / 2, 1.0f, col_alpha(ACC2 | 0xff000000u, 0.45f));
+        text_draw(endTxt, ex + ew / 2, ey + (eh - text_line_height(21)) / 2.0f, 21, 700, WHITE_A(228), 0, 0, ALIGN_CENTER);
+      }
+      y += flh; } }
   /* more: the synopsis, then the people; they wait for the details and fade up together */
   float moreTop = y;
   if (D.moreA.v > 0.001f && !D.moreWait) { float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;

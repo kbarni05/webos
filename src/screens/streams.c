@@ -500,6 +500,7 @@ static void draw(void) {
       float szW = szStr[0] ? text_width(szStr, 22, 800, 0) + 18 : 0;
       float px = x0 + 24 + nx, maxX = x0 + LW - 24 + nx - szW;
       uint32_t fBg = col_alpha(ACC_FG, 0.16f), fBd = col_alpha(ACC_FG, 0.42f);
+      if (S.kind[i] == R_BEST) px += tv_spec_pill(px, ty, maxX, T("Best fit"), f ? fBg : ACC, f ? fBd : 0, ACC_FG);
       if (res[0]) {
         int is4k = !strcmp(res, "4K"), isFhd = !strcmp(res, "1080p") || !strcmp(res, "1440p");
         uint32_t bg = f ? fBg : is4k ? RGBA(245, 185, 55, 48) : isFhd ? RGBA(70, 148, 255, 42) : WHITE_A(20);
@@ -507,6 +508,8 @@ static void draw(void) {
         uint32_t fg = f ? ACC_FG : is4k ? RGB(0xff, 0xd6, 0x66) : isFhd ? RGB(0x94, 0xc9, 0xff) : WHITE_A(225);
         px += tv_spec_pill(px, ty, maxX, res, bg, bd, fg);
       }
+      { int isRemux = 0; for (const char *q = raw; *q; q++) if (!strncasecmp(q, "remux", 5)) { isRemux = 1; break; }
+        if (isRemux) px += tv_spec_pill(px, ty, maxX, "REMUX", f ? fBg : RGBA(20, 184, 166, 44), f ? fBd : RGBA(94, 234, 212, 140), f ? ACC_FG : RGB(0x5e, 0xea, 0xd4)); }
       if (hdr[0]) px += tv_spec_pill(px, ty, maxX, hdr, f ? fBg : RGBA(176, 98, 255, 40), f ? fBd : RGBA(210, 152, 255, 135), f ? ACC_FG : RGB(0xdc, 0xb0, 0xff));
       if (aud[0]) px += tv_spec_pill(px, ty, maxX, aud, f ? fBg : RGBA(52, 196, 220, 34), f ? fBd : RGBA(110, 224, 242, 120), f ? ACC_FG : RGB(0x8e, 0xe8, 0xf8));
       if (S.langBadge[i][0]) {

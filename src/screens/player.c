@@ -2857,7 +2857,7 @@ static void prepare(const char *vid, double startAt, int keepSubs) {
   if (again && P.live && artWas < 0.999f) hand_snap();
   if (again) { video_unload(); hls_conv_stop(); P.live = 0; P.txtAgain = 0; asssubs_close(); picsubs_close(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } if (P.isP2p || P.resolving) p2p_player_switching(); } /* (another source inside the player: the torrent kept until the next one is known, p2p.c) */
   SubEntry *keep = NULL, *keepA = NULL; int nkeep = 0, nkeepA = 0; if (again && keepSubs && !strcmp(vid, P.vid)) { if (P.nExt) { keep = P.ext; nkeep = P.nExt; P.ext = NULL; } if (P.nAdx) { keepA = P.adx; nkeepA = P.nAdx; P.adx = NULL; } }
-  cJSON *meta = P.meta; P.meta = NULL; subs_free(P.cues, P.ncues); free(P.ext); free(P.adx); srcs_free(); cols_clear();
+  cJSON *meta = P.meta; P.meta = NULL; subs_free(P.cues, P.ncues); subs_free(P.dualCues, P.nDualCues); free(P.ext); free(P.adx); srcs_free(); cols_clear();
   char id[SB_ID]; snprintf(id, sizeof id, "%s", P.id); char name[256]; snprintf(name, sizeof name, "%s", P.name); char poster[512]; snprintf(poster, sizeof poster, "%s", P.poster); char bg[512]; snprintf(bg, sizeof bg, "%s", P.bg); char logo[512]; snprintf(logo, sizeof logo, "%s", P.logo); unsigned subReq = P.subReq, adxReq = P.adxReq;
   char v[SB_VID]; snprintf(v, sizeof v, "%s", vid && *vid ? vid : id);
   sync_stop(0); memset(&P, 0, sizeof P); sub_reset(); P.subReq = subReq; P.adxReq = adxReq; P.open = 1; P.openedAt = now_(); P.seekT = -1; P.curAud = -1; snprintf(P.curSub, sizeof P.curSub, "off");
@@ -3711,7 +3711,16 @@ dual_draw:
       char db[1024]; if (hiClean) strip_hi_text(dc->t, db, sizeof db); else snprintf(db, sizeof db, "%s", dc->t);
       char *dlp[6]; int dn = 0; float dmw = 0;
       for (char *c = strtok(db, "\n"); c && dn < 6; c = strtok(NULL, "\n")) { dlp[dn++] = c; dmw = fmaxf(dmw, text_width(c, dpx, subw(), 0)); }
-      if (dn) { gfx_opacity_push(0.85f); sub_lines_draw(dlp, dn, dmw, 54.0f, dpx, st->col, st->ol, st->bo); gfx_opacity_pop(); } }
+      if (dn) {
+        float dlh = text_line_height(dpx) * 1.18f, dth = dn * dlh;
+        float bpx = 22.0f, bpy = 10.0f, bw = dmw + 2 * bpx, bh = dth + 2 * bpy;
+        float bx0 = SB_W * 0.5f - bw * 0.5f, by0 = 44.0f;
+        gfx_opacity_push(0.92f);
+        gfx_rrect(bx0, by0, bw, bh, 16.0f, RGBA(10, 10, 18, 168));
+        gfx_ring(bx0, by0, bw, bh, 16.0f, 1.0f, WHITE_A(30));
+        sub_lines_draw(dlp, dn, dmw, by0 + bpy, dpx, RGBA(255, 244, 214, 245), st->ol, 0.0f);
+        gfx_opacity_pop();
+      } }
   }
 }
 /* while the position is set: a sample line in the viewer's style where the subtitles will sit, when none shows */
@@ -3861,6 +3870,16 @@ static void bar_draw(const BarV *b) {
       float pa = clampf((float)(abA / d), 0, 1);
       if (abB > abA) { float pb = clampf((float)(abB / d), 0, 1); gfx_rrect(tx + tw * pa, ty - 1, fmaxf(4, tw * (pb - pa)), th + 2, 3, RGBA(251, 191, 36, 175)); gfx_rrect(tx + tw * pb - 2, ty - 7, 4, th + 14, 2, RGB(251, 191, 36)); }
       gfx_rrect(tx + tw * pa - 2, ty - 7, 4, th + 14, 2, RGB(251, 191, 36));
+    }
+    if (!lv && d > 0 && P.vid[0]) { /* gold scene bookmark dot on seek bar */
+      unsigned h = 2166136261u; for (const char *q = P.vid; *q; q++) h = (h ^ (unsigned char)*q) * 16777619u;
+      char bk[24]; snprintf(bk, sizeof bk, "bm_%08x", h);
+      double bmt = atof(store_get(bk, "-1"));
+      if (bmt > 0 && bmt < d) {
+        float bmx = tx + tw * clampf((float)(bmt / d), 0, 1);
+        gfx_circle(bmx, trkC, 6.5f, RGBA(251, 191, 36, 235));
+        gfx_ring(bmx - 6.5f, trkC - 6.5f, 13.0f, 13.0f, 6.5f, 1.5f, WHITE_A(220));
+      }
     }
     float kx = tx + roundf(tw * p);
     if (b->knA > 0.001f && !lv) {
