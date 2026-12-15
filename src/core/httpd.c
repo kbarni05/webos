@@ -177,9 +177,9 @@ static void trakt_page(Buf *b) {
   head(b, pt("Ratings and reviews")); b_s(b, "<h1>"); hx(b, pt("Ratings and reviews from Trakt")); b_s(b, "</h1><p>"); hx(b, pt("Paste your Trakt Client ID. To get one:")); b_s(b, " "); hx(b, pt("open"));
   b_s(b, " <a href=\"https://trakt.tv/oauth/applications/new\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">trakt.tv/oauth/applications</a>, "); hx(b, pt("sign in, then Settings \xe2\x80\xba Your API Apps \xe2\x80\xba New Application. Any name; as the redirect URI paste"));
   b_s(b, " <code dir=\"ltr\">urn:ietf:wg:oauth:2.0:oob</code>, "); hx(b, pt("then Save and copy the Client ID.")); b_s(b, " "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Client ID")); b_s(b, "\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
-    "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("Trakt didn\xe2\x80\x99t accept this id.")); b_s(b, ";};"
+  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Client ID")); b_s(b, "\"><input id=\"sc\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"Client Secret (recommended)\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
+    "var k=document.getElementById(\"k\"),sc=document.getElementById(\"sc\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
+    "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim())+\"&secret=\"+encodeURIComponent(sc.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("Trakt didn\xe2\x80\x99t accept this id.")); b_s(b, ";};"
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
 }
 
@@ -334,9 +334,11 @@ static void handle(int fd) {
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tmdb/set") || !strcmp(rest, "/trakt/set")) {
-    char key[1024]; qparam(q, "key", key, sizeof key);
+    char key[1024], sec[256] = "", combined[1300]; qparam(q, "key", key, sizeof key);
+    if (!strcmp(rest, "/trakt/set")) { qparam(q, "secret", sec, sizeof sec); snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec); }
+    else snprintf(combined, sizeof combined, "%s", key);
     pthread_mutex_lock(&mu); int (*fn)(const char *) = rest[1] == 't' && rest[2] == 'm' ? keyFn : traktFn; pthread_mutex_unlock(&mu);
-    reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
+    reply(fd, fn && fn(combined) ? 204 : 400, NULL, NULL, 0); return; }
   if (!strcmp(rest, "/p")) { /* a playback link: kept for the app to play (only a link: an address or a magnet) */
     char raw[4200], t[2100]; qparam(q, "url", raw, sizeof raw); clean_text(raw, t, sizeof t);
     int ok = !strncasecmp(t, "http://", 7) || !strncasecmp(t, "https://", 8) || !strncasecmp(t, "magnet:", 7);

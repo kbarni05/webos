@@ -48,8 +48,8 @@ static const char *const SYNC_KEYS[] = {
   "trailerPlace", "uiSound", "libSort", "hideAdult",
   /* Trakt preferences (toggles only, never OAuth tokens) */
   "traktScrobble", "traktMarks", "traktCw", "traktRows",
-  /* Optional TMDB & AI assistant config for instant X-Ray / AI sync across TV & phone */
-  "tmdbKey", "aiProvider", "aiKey", "aiModel", "aiUrl",
+  /* Optional TMDB, Trakt & AI assistant config synced end-to-end encrypted across TV & phone */
+  "tmdbKey", "traktClientId", "traktClientSecret", "aiProvider", "aiKey", "aiModel", "aiUrl",
   NULL
 };
 #define NSYNC_KEYS ((int)(sizeof SYNC_KEYS / sizeof SYNC_KEYS[0]) - 1)
