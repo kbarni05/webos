@@ -523,7 +523,7 @@ static void cache_evict(void) { /* the least recently drawn line goes */
   for (int i = 0; i < CACHE_N; i++) if (cache[i].used && cache[i].lastUse < oldest) { oldest = cache[i].lastUse; at = i; }
   if (at >= 0) cache_drop(at);
 }
-void text_gc(void) { for (int i = 0; i < CACHE_N; i++) if (cache[i].used && frameNo - cache[i].lastUse > 600) cache_drop(i); }
+void text_gc(void) { for (int i = 0; i < CACHE_N; i++) if (cache[i].used && frameNo - cache[i].lastUse > 600) { cache_drop(i); i--; } }
 
 /* rasterises shaped glyphs into an alpha bitmap and uploads it */
 /* a colour glyph (CBDT / sbix PNG) as an alpha mask: coverage times a little of its brightness, so the drawing

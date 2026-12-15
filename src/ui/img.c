@@ -354,6 +354,7 @@ void img_prefetch_pri(const char *url, int w, int h) {
   /* the last ones kept (a logo at its drawn size is ~360 KB): as many as an eighth of the picture budget holds, 8 to 32
      (32 on a 40 MB TV was a third of its budget, and the posters on screen were let go for them) */
   static Img *pinned[32]; static int pn; int cap = (int)(budgetBytes / 8 / (360L * 1024)); cap = cap < 8 ? 8 : cap > 32 ? 32 : cap;
+  for (int k = cap; k < 32; k++) if (pinned[k]) { pinned[k]->pin = 0; pinned[k] = NULL; }
   if (!im->pin) { if (pn >= cap) pn = 0; if (pinned[pn]) pinned[pn]->pin = 0; pinned[pn] = im; pn = (pn + 1) % cap; im->pin = 1; }
 }
 /* the colours of a picture: 1 when known (out filled), 0 while it loads, -1 when it cannot be loaded */
@@ -420,7 +421,7 @@ void img_release_unused(int keepMb) {
     unsigned oldest = 0xffffffffu;
     for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next) if (i->tex && !i->pin && i->lastUse < oldest) oldest = i->lastUse;
     if (oldest == 0xffffffffu) return;
-    if (frameNo - oldest < (pass < 4 ? 120u : 3u)) { if (pass < 4 && usedBytes > keep + keep / 8) { pass = 3; continue; } return; } /* what was on screen in the last 2 s stays (a step back never reloads it); a real overflow (an eighth over) takes what was not drawn in the last 3 frames: before, that step was never reached once all were that recent, and a fast scroll went to 67 of 40 MB (Android TV's stress loops) */
+    if (frameNo - oldest < (pass < 4 ? 120u : 1u)) { if (pass < 4 && usedBytes > keep) { pass = 3; continue; } return; } /* what was on screen in the last 2 s stays unless over budget, then any non-current-frame texture may go */
     for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next)
       if (i->tex && !i->pin && i->lastUse <= oldest + 30) { gfx_tex_recycle(i->tex, i->pw, i->ph, i->pch, 1); i->tex = 0; usedBytes -= i->bytes; i->bytes = 0; i->evictAt = mono_s(); stEvict++;
         /* loaded again (from its small copy) only when it is asked for again: queueing it at once made a loop under

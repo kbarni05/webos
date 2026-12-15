@@ -69,7 +69,9 @@ static void draw(void) {
   float x = SB_W / 2 - CW / 2, y = SB_H / 2 - Q.h / 2, cx = SB_W / 2, w = CW - 2 * PAD_X;
   gfx_opacity_push(a); gfx_offset_push(0, dy); gfx_scale_push(sc, sc, cx, SB_H / 2);
   if (glass.ok && glass.a.v >= 0.999f) gfx_shadow_under(x, y + 30, CW, Q.h, 32, 80, BLACK_A(153), x, y, CW, Q.h, 32); else gfx_shadow(x, y + 30, CW, Q.h, 32, 80, BLACK_A(153));
-  sglass_draw(&glass, x, y, CW, Q.h, 32); gfx_ring(x, y, CW, Q.h, 32, 1, WHITE_A(20));
+  sglass_draw(&glass, x, y, CW, Q.h, 32);
+  gfx_rrect_v(x, y, CW, Q.h * 0.36f, 32, WHITE_A(14), WHITE_A(0));
+  gfx_ring(x, y, CW, Q.h, 32, 1.2f, WHITE_A(36));
   float yy = y + PAD_T;
   if (Q.done) {
     float ta = Q.tick.on ? timer_x(&Q.tick) : 1; /* the tick fades in */

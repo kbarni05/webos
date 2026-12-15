@@ -428,6 +428,7 @@ static void draw_card(const LibIt *o, float x, float y, int load) {
     gfx_ring(px, py, pw, ph, ph / 2, 1.2f, col_alpha(dot, 0.72f));
     gfx_circle(px + 14, py + ph / 2, 4.5f, dot);
     text_draw(tag, px + 24, py + (ph - text_line_height(19)) / 2.0f, 19, 700, WHITE_A(245), 0, pw - 30, ALIGN_LEFT);
+    if (o->upDay == 0) gfx_ring(x, y, LW, LH, CARD_R, 2.2f, RGBA(34, 211, 142, 165));
   }
   if (o->cw) { gfx_rrect(x + 12, y + LH - 12 - 5, LW - 24, 5, 2.5f, WHITE_A(64)); float pw = (LW - 24) * clampf(o->pct, 0, 1); if (pw > 1) gfx_rrect(app_rtl() ? x + LW - 12 - pw : x + 12, y + LH - 12 - 5, pw, 5, 2.5f, WHITE_A(255)); }
 }

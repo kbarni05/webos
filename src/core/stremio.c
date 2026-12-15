@@ -1067,19 +1067,20 @@ void sb_pull_library(void (*cb)(int, void *), void *ud) {
 /* ---- streams ------------------------------------------------------------------------------- */
 /* the subtitles stream objects carried (stream.subtitles), by the stream's address: the player asks for them */
 typedef struct { unsigned long long h; SubEntry *subs; int n; } StreamSubs;
-static StreamSubs ssubs[128]; static int ssubsAt;
+#define SSUBS_CAP 32
+static StreamSubs ssubs[SSUBS_CAP]; static int ssubsAt;
 static unsigned long long str_hash(const char *s) { unsigned long long h = 1469598103934665603ULL; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL; return h; }
 static void stream_subs_keep(const char *key, const cJSON *arr, const char *addon) {
   int n = cJSON_GetArraySize(arr); if (!key[0] || n <= 0) return; if (n > 40) n = 40;
-  unsigned long long h = str_hash(key); StreamSubs *e = NULL; for (int i = 0; i < 128; i++) if (ssubs[i].h == h) e = &ssubs[i];
-  if (!e) { e = &ssubs[ssubsAt]; ssubsAt = (ssubsAt + 1) % 128; } free(e->subs); e->h = h; e->subs = calloc(n, sizeof *e->subs); e->n = 0;
+  unsigned long long h = str_hash(key); StreamSubs *e = NULL; for (int i = 0; i < SSUBS_CAP; i++) if (ssubs[i].h == h) e = &ssubs[i];
+  if (!e) { e = &ssubs[ssubsAt]; ssubsAt = (ssubsAt + 1) % SSUBS_CAP; } free(e->subs); e->h = h; e->subs = calloc(n, sizeof *e->subs); e->n = 0;
   const cJSON *x; cJSON_ArrayForEach(x, arr) { if (e->n >= n) break; const char *u = js_str(x, "url", NULL); if (!u || !*u) continue; SubEntry *o = &e->subs[e->n++];
     copy_str(o->url, sizeof o->url, u); copy_str(o->lang, sizeof o->lang, js_str(x, "lang", "und")); for (char *p = o->lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
     copy_str(o->label, sizeof o->label, js_str(x, "label", "")); copy_str(o->addon, sizeof o->addon, addon); o->from = SUB_STREAM; o->n = e->n; o->forced = forcedsubs_entry(x, o->label); }
 }
 int sb_stream_subs(const Stream *s, SubEntry **out) {
   *out = NULL; unsigned long long h = str_hash(s->url[0] ? s->url : s->ext);
-  for (int i = 0; i < 128; i++) if (ssubs[i].h == h && ssubs[i].n) { *out = malloc(ssubs[i].n * sizeof **out); memcpy(*out, ssubs[i].subs, ssubs[i].n * sizeof **out); return ssubs[i].n; }
+  for (int i = 0; i < SSUBS_CAP; i++) if (ssubs[i].h == h && ssubs[i].n) { *out = malloc(ssubs[i].n * sizeof **out); memcpy(*out, ssubs[i].subs, ssubs[i].n * sizeof **out); return ssubs[i].n; }
   return 0;
 }
 static void hdr_lines(const cJSON *o, char *out, size_t cap) { /* {"User-Agent": "x"} -> "User-Agent: x\n" */

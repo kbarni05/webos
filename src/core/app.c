@@ -312,8 +312,10 @@ static void toast_draw(void) {
   float w = 56 + kindW + keyW + tw, h = 72, x = SB_W / 2 - w / 2, y = SB_H - 64 - h + 36 * (1 - a);
   { extern int welcome_is_open(void), supportcard_covers(void), crashcard_covers(void); if (welcome_is_open() || supportcard_covers() || crashcard_covers()) y -= 92; } /* (with the guide or the support card up, fading in too: above their footer of hints, never on it) */
   gfx_opacity_push(a);
-  gfx_shadow(x, y + 16, w, h, 18, 40, BLACK_A(115));
-  gfx_rrect(x, y, w, h, 18, RGB(0x1f, 0x1c, 0x28)); gfx_ring(x, y, w, h, 18, 1, WHITE_A(15));
+  gfx_shadow(x, y + 16, w, h, 24, 44, BLACK_A(135));
+  gfx_rrect(x, y, w, h, 24, RGBA(18, 16, 28, 224));
+  gfx_rrect_v(x, y, w, h * 0.52f, 24, WHITE_A(18), WHITE_A(0));
+  gfx_ring(x, y, w, h, 24, 1.15f, WHITE_A(36));
   float cx = rtl ? x + w - 28 : x + 28; /* the pen: left to right, or right to left */
   if (toastKind) { float ix = rtl ? cx + 6 - 26 : cx - 6, iy = y + h / 2 - 13;
     if (toastKind == TK_WORK) { /* a faint ring whose top quarter turns */
