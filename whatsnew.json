@@ -1,15 +1,15 @@
 {
-  "version": "1.2.45",
+  "version": "1.2.46",
   "items": [
     {
       "icon": "set_keys",
-      "title": "Major Memory Optimization & UI Polish",
-      "text": "Fixed seek-preview VRAM bloat (W×H instead of W×W) and texture leaks on player exit, reclaimed ~9 MB BSS from stream subtitle caches, plugged dual-subtitle cue leak, and tightened image/text GC under TV memory pressure. Added gold Scene Bookmark markers on the seekbar, circular countdown ring on Next Up cards, frosted dual-subtitle pill, Best fit & REMUX stream badges, live Ends at HH:MM on Detail pages, Today Upcoming glow, and Liquid Glass toasts & QR cards."
+      "title": "Unified Glass Ratings Bar, X-Ray AI Follow-Up Chips & BSS Trim",
+      "text": "Added a unified frosted-glass multi-source rating bar (IMDb / TMDB / RT / Metacritic / Trakt) to Detail pages, quick follow-up prompt chips under X-Ray AI answers, and deduplicated WATCH_MAX static buffers (~1.3 MB permanent RAM saved)."
     },
     {
       "icon": "set_trakt",
-      "title": "Comprehensive QoL & Stability Update",
-      "text": "Highest Rated Library sort, persistent Quick-Filter badge, smooth Cast row scrolling, Yellow-key single search history removal, and backup restore live UI refresh."
+      "title": "Memory/VRAM Optimization & UI Polish",
+      "text": "Fixed seek-preview W×H VRAM bloat & player-exit texture leaks, trimmed subtitle cache BSS (~8.8 MB), added gold Scene Bookmark markers, circular Next Up countdown ring, frosted Dual Sub pill, Best fit & REMUX badges, live Ends at HH:MM, and Liquid Glass toasts."
     },
     "And much more."
   ],
