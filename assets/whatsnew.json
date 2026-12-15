@@ -1,20 +1,15 @@
 {
-  "version": "1.2.42",
+  "version": "1.2.43",
   "items": [
+    {
+      "icon": "set_trakt",
+      "title": "Reworked Trakt Sign-In & Client Secret Support",
+      "text": "Added Client Secret support across Trakt OAuth device login, token refresh, and revoke (fixing 401 errors with user Trakt apps), synced Trakt credentials end-to-end encrypted via Cloud Sync, and auto-launched Google/email Trakt sign-in right after setup."
+    },
     {
       "icon": "set_keys",
       "title": "Gemini 4 Hydrogen Default & Reworked AI Engine",
-      "text": "Restored Gemini 4 Hydrogen as the default Gemini model (with Gemini 4 Neon & Gemini 3.1 Pro presets, thinking levels, and full thinking-token budgets) alongside the reworked thread-safe QR setup, metadata-grounded X-Ray AI, and Ollama/LM Studio URL normalization."
-    },
-    {
-      "icon": "info",
-      "title": "Metadata-Grounded X-Ray AI & Cleaner Answers",
-      "text": "X-Ray AI now receives each title's exact year, genres, cast, synopsis, and current episode context to eliminate wrong-title hallucinations, and strips Gemini thought parts and <think> reasoning tags cleanly."
-    },
-    {
-      "icon": "set_sync",
-      "title": "Thread-Safe QR Setup, TV Preset Switcher & Real Error Messages",
-      "text": "Fixed a thread-safety race when saving AI settings from the TV QR page, added a direct TV preset switcher under Keys, and surfaced real provider error messages on connection tests."
+      "text": "Gemini 4 Hydrogen default with shared preset catalog, thread-safe TV QR setup, metadata-grounded X-Ray AI, and clean reasoning-tag stripping."
     },
     "And much more."
   ],

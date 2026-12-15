@@ -29,21 +29,24 @@ static double mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 /* acct: the Stremio account signed in when Trakt was connected (its _id). Trakt belongs to that account on this TV:
    another account signed in disconnects it, as does signing out (sb_forget_local); a file from before has none and is
    taken by the account signed in */
-static struct { int inited, state, refreshing; char client[80], access[160], refresh[160], user[96], acct[64], path[1200]; long long expires; double retryAt, acctAt; } A;
+static struct { int inited, state, refreshing; char client[80], secret[80], access[160], refresh[160], user[96], acct[64], path[1200]; long long expires; double retryAt, acctAt; } A;
 static unsigned AG; /* bumps when the person changes (profiles): an answer for the one before is dropped */
 static void auth_save(void) {
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "client", A.client); cJSON_AddStringToObject(o, "access", A.access); cJSON_AddStringToObject(o, "refresh", A.refresh);
+  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "client", A.client); if (A.secret[0]) cJSON_AddStringToObject(o, "secret", A.secret);
+  cJSON_AddStringToObject(o, "access", A.access); cJSON_AddStringToObject(o, "refresh", A.refresh);
   cJSON_AddNumberToObject(o, "expires", (double)A.expires); cJSON_AddStringToObject(o, "user", A.user); cJSON_AddStringToObject(o, "acct", A.acct); cJSON_AddBoolToObject(o, "relink", A.state == TRAKT_RELINK);
   char *s = cJSON_PrintUnformatted(o); cJSON_Delete(o); if (!s) return;
   char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", A.path); FILE *f = fopen(tmp, "wb");
   if (f) { size_t n = strlen(s), w = fwrite(s, 1, n, f); fclose(f); if (w == n) rename(tmp, A.path); else remove(tmp); } /* whole or not at all: a refresh token works once */
   free(s);
 }
-static void auth_clear(void) { memset(A.access, 0, sizeof A.access); memset(A.refresh, 0, sizeof A.refresh); A.expires = 0; A.user[0] = 0; A.acct[0] = 0; A.client[0] = 0; A.state = TRAKT_OFF; remove(A.path); }
+static void auth_clear(void) { memset(A.access, 0, sizeof A.access); memset(A.refresh, 0, sizeof A.refresh); memset(A.secret, 0, sizeof A.secret); A.expires = 0; A.user[0] = 0; A.acct[0] = 0; A.client[0] = 0; A.state = TRAKT_OFF; remove(A.path); }
 static void take_tokens(const cJSON *j) { /* a token answer: access, refresh, when it ends */
   snprintf(A.access, sizeof A.access, "%s", js_str(j, "access_token", "")); snprintf(A.refresh, sizeof A.refresh, "%s", js_str(j, "refresh_token", ""));
   double cr = js_num(j, "created_at", 0), ex = js_num(j, "expires_in", 7 * 86400.0); A.expires = (long long)((cr > 0 ? cr : (double)time(NULL)) + ex);
-  snprintf(A.client, sizeof A.client, "%s", trakt_client_id()); A.state = TRAKT_LINKED; auth_save();
+  snprintf(A.client, sizeof A.client, "%s", trakt_client_id());
+  snprintf(A.secret, sizeof A.secret, "%s", trakt_client_secret());
+  A.state = TRAKT_LINKED; auth_save();
 }
 static void headers(char *out, size_t cap, int bearer) {
   int n = snprintf(out, cap, "trakt-api-version: 2\ntrakt-api-key: %s", A.client[0] ? A.client : trakt_client_id());
@@ -99,7 +102,9 @@ static void on_refresh(int st, const unsigned char *b, size_t n, void *ud) {
 }
 static void refresh_now(void) {
   if (A.refreshing || !A.refresh[0]) return; A.refreshing = 1;
+  const char *sec = A.secret[0] ? A.secret : trakt_client_secret();
   cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "refresh_token", A.refresh); cJSON_AddStringToObject(o, "client_id", A.client);
+  if (sec && *sec) cJSON_AddStringToObject(o, "client_secret", sec);
   cJSON_AddStringToObject(o, "redirect_uri", "urn:ietf:wg:oauth:2.0:oob"); cJSON_AddStringToObject(o, "grant_type", "refresh_token");
   RefCtx *rc = malloc(sizeof *rc); if (rc) { rc->g = AG; snprintf(rc->path, sizeof rc->path, "%s", A.path); } post(AUTH "/oauth/token", o, 0, on_refresh, rc);
 }
@@ -108,7 +113,8 @@ void scrobble_init(void) {
   if (A.inited) return; A.inited = 1; { char nm[200]; profiles_person_file("trakt.auth", nm, sizeof nm); snprintf(A.path, sizeof A.path, "%s/%s", store_data_dir(), nm); } /* (the person in use: main keeps trakt.auth) */
   FILE *f = fopen(A.path, "rb"); if (!f) return;
   char buf[2048]; size_t n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0; fclose(f); cJSON *j = cJSON_Parse(buf); if (!j) return;
-  snprintf(A.client, sizeof A.client, "%s", js_str(j, "client", "")); snprintf(A.access, sizeof A.access, "%s", js_str(j, "access", "")); snprintf(A.refresh, sizeof A.refresh, "%s", js_str(j, "refresh", ""));
+  snprintf(A.client, sizeof A.client, "%s", js_str(j, "client", "")); snprintf(A.secret, sizeof A.secret, "%s", js_str(j, "secret", ""));
+  snprintf(A.access, sizeof A.access, "%s", js_str(j, "access", "")); snprintf(A.refresh, sizeof A.refresh, "%s", js_str(j, "refresh", ""));
   snprintf(A.user, sizeof A.user, "%s", js_str(j, "user", "")); snprintf(A.acct, sizeof A.acct, "%s", js_str(j, "acct", "")); A.expires = (long long)js_num(j, "expires", 0); int relink = js_bool(j, "relink", 0); cJSON_Delete(j);
   if (!A.access[0] || !A.refresh[0]) { auth_clear(); return; }
   /* signed out by Trakt before, or made with another Trakt app than this one now: Trakt would refuse it, so it asks again */
@@ -157,12 +163,66 @@ int scrobble_link_poll(void) {
   double now = mono();
   if (now > L.until) { L.over = 1; snprintf(L.err, sizeof L.err, "%s", T("The code expired. Try again")); return -1; }
   if (!L.busy && now >= L.nextAt) { L.busy = 1; L.nextAt = now + L.interval;
+    const char *sec = trakt_client_secret();
     cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "code", L.device); cJSON_AddStringToObject(o, "client_id", trakt_client_id());
+    if (sec && *sec) cJSON_AddStringToObject(o, "client_secret", sec);
     char *s = cJSON_PrintUnformatted(o); cJSON_Delete(o); char h[256]; snprintf(h, sizeof h, "trakt-api-version: 2\ntrakt-api-key: %s", trakt_client_id());
     net_post_hdr_t(AUTH "/oauth/device/token", s, "application/json", h, 20000, on_token, (void *)(uintptr_t)L.tok); free(s); }
   return 0;
 }
 void scrobble_link_cancel(void) { L.on = 0; L.tok++; }
+
+/* ---- Direct 1-tap browser OAuth 2.0 (Google / Apple / Email+Password on trakt.tv) ---- */
+static void url_enc_tk(const char *s, char *out, size_t cap) {
+  static const char *H = "0123456789ABCDEF"; size_t o = 0;
+  for (; s && *s && o + 4 < cap; s++) {
+    unsigned char c = (unsigned char)*s;
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') out[o++] = (char)c;
+    else { out[o++] = '%'; out[o++] = H[c >> 4]; out[o++] = H[c & 15]; }
+  }
+  out[o] = 0;
+}
+int scrobble_oauth_url(const char *redirectUri, char *out, size_t cap) {
+  const char *cid = trakt_client_id();
+  if (!cid || !*cid || !redirectUri || !*redirectUri || !out || !cap) { if (out && cap) out[0] = 0; return 0; }
+  char er[256]; url_enc_tk(redirectUri, er, sizeof er);
+  snprintf(out, cap, "https://trakt.tv/oauth/authorize?response_type=code&client_id=%s&redirect_uri=%s", cid, er);
+  return 1;
+}
+typedef struct { void (*cb)(int ok, const char *err, void *ud); void *ud; unsigned g; } ExCtx;
+static void on_exchange(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; ExCtx *ex = ud; unsigned g = ex ? ex->g : AG;
+  void (*cb)(int, const char *, void *) = ex ? ex->cb : NULL; void *cud = ex ? ex->ud : NULL; free(ex);
+  if (g != AG) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  if (j && *js_str(j, "access_token", "")) {
+    snprintf(A.acct, sizeof A.acct, "%s", sb_signed_in() ? sb_user_id() : "");
+    take_tokens(j); A.user[0] = 0; ask_user();
+    net_json_free(j);
+    fprintf(stderr, "[trakt] connected via browser OAuth\n");
+    if (cb) cb(1, "", cud);
+    return;
+  }
+  net_json_free(j);
+  const char *err = st == 401 ? T("Trakt rejected the app credentials (add Client Secret)")
+                  : st == 400 ? T("Sign-in code expired. Try again")
+                  : T("Couldn\xe2\x80\x99t connect to Trakt. Try again");
+  fprintf(stderr, "[trakt] browser OAuth exchange failed (%d)\n", st);
+  if (cb) cb(0, err, cud);
+}
+void scrobble_exchange_code(const char *code, const char *redirectUri, void (*cb)(int ok, const char *err, void *ud), void *ud) {
+  if (!A.inited) scrobble_init();
+  const char *cid = trakt_client_id(), *sec = trakt_client_secret();
+  if (!cid || !*cid || !code || !*code) { if (cb) cb(0, T("Couldn\xe2\x80\x99t connect to Trakt. Try again"), ud); return; }
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "code", code);
+  cJSON_AddStringToObject(o, "client_id", cid);
+  if (sec && *sec) cJSON_AddStringToObject(o, "client_secret", sec);
+  cJSON_AddStringToObject(o, "redirect_uri", redirectUri && *redirectUri ? redirectUri : "urn:ietf:wg:oauth:2.0:oob");
+  cJSON_AddStringToObject(o, "grant_type", "authorization_code");
+  ExCtx *ex = malloc(sizeof *ex); if (ex) { ex->cb = cb; ex->ud = ud; ex->g = AG; }
+  post(AUTH "/oauth/token", o, 0, on_exchange, ex);
+}
 /* a read of the account's own data (its history, watchlist, recommendations): with the token, 0 when not connected */
 int scrobble_get(const char *path, NetCb cb, void *ud) {
   if (scrobble_state() != TRAKT_LINKED || !A.access[0]) return 0; char url[400], h[512]; snprintf(url, sizeof url, API "%s", path); headers(h, sizeof h, 1);
@@ -175,7 +235,7 @@ int scrobble_delete(const char *path, NetCb cb, void *ud) {
   if (scrobble_state() != TRAKT_LINKED || !A.access[0]) return 0; char url[400], h[512]; snprintf(url, sizeof url, API "%s", path); headers(h, sizeof h, 1);
   return net_send("DELETE", url, h, "", 0, 20000, cb, ud) != 0; }
 void scrobble_unlink(void) {
-  if (A.access[0]) { cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "token", A.access); cJSON_AddStringToObject(o, "client_id", A.client); post(AUTH "/oauth/revoke", o, 0, NULL, NULL); } /* (best effort: the tokens go here whatever it answers) */
+  if (A.access[0]) { const char *sec = A.secret[0] ? A.secret : trakt_client_secret(); cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "token", A.access); cJSON_AddStringToObject(o, "client_id", A.client); if (sec && *sec) cJSON_AddStringToObject(o, "client_secret", sec); post(AUTH "/oauth/revoke", o, 0, NULL, NULL); } /* (best effort: the tokens go here whatever it answers) */
   auth_clear(); fprintf(stderr, "[trakt] disconnected\n");
 }
 

@@ -248,14 +248,15 @@ static void trakt_card_closed(void *ud) { (void)ud; scrobble_link_cancel(); trak
 static void trakt_code_ready(int ok, void *ud) {
   (void)ud; if (!ok) { toast(T("Couldn’t reach Trakt. Try again in a moment"), 3000, NULL); return; }
   static char title[48]; snprintf(title, sizeof title, "%s", scrobble_link_code());
-  QrCardOpts o; memset(&o, 0, sizeof o); o.title = title; o.sub = T("Scan with your phone and enter the code"); o.url = scrobble_link_url(); o.check = trakt_card_check;
+  QrCardOpts o; memset(&o, 0, sizeof o); o.title = title; o.sub = T("Scan with your phone, sign in with Google or email, and enter the code"); o.url = scrobble_link_url(); o.check = trakt_card_check;
   o.badge = "trakt"; o.badgeBg = RGB(0x64, 0x38, 0xd0); o.code = 1; /* Trakt's mark in its own colour */
   o.doneTitle = T("Connected to Trakt"); o.doneSub = NULL; o.doneHold = 1.8f; o.onClose = trakt_card_closed;
   qrcard_show(&o);
 }
 static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { cats[i].n = keys_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
 static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); if (on) toast(T("Titles and descriptions in your language"), 2000, NULL); }
-static void on_trakt_card(int on, void *ud) { (void)ud; if (on == traktOn) return; relang(); if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
+static int traktAutoLink;
+static void on_trakt_card(int on, void *ud) { (void)ud; int autoGo = traktAutoLink; traktAutoLink = 0; if (on == traktOn && !autoGo) return; relang(); if (on && autoGo) { trakt_go(); return; } if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
 static void ai_test_done(int ok, const char *text, void *ud) { (void)ud; static char buf[160];
   snprintf(buf, sizeof buf, "%s", (text && *text) ? text : (ok ? T("AI assistant ready") : T("The AI did not answer. Check the key and the model")));
   for (char *p = buf; *p; p++) if (*p == '\n' || *p == '\r') { *p = 0; break; } toast(buf, 4200, NULL); }
@@ -1053,7 +1054,7 @@ static void preview_trakt(float x, float y, float w) {
 }
 /* OK on Trakt's card (not connected): the code to connect; no client id: the card to add one */
 static void trakt_go(void) { if (trakt_st() == TRAKT_LINKED) return;
-  if (!trakt_client_id()[0]) { qrcard_show_trakt(on_trakt_card, NULL); return; }
+  if (!trakt_client_id()[0]) { traktAutoLink = 1; qrcard_show_trakt(on_trakt_card, NULL); return; }
   toast(T("Getting a code from Trakt\xe2\x80\xa6"), 1500, NULL); scrobble_link_start(trakt_code_ready, NULL); }
 static void preview_keys(float x, float y, float w, float h) {
   float u0, v0, u1, v1, t = (float)app_now(); int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
