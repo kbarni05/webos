@@ -1,4 +1,5 @@
 #include "core/httpd.h"
+#include "core/ai.h"
 #include "core/app.h"
 #include "core/i18n.h"
 #include <stdio.h>
@@ -33,7 +34,10 @@ static struct { int seq; char text[2100]; } typed; static struct { int seq; char
 static struct { int seq; char url[2100]; } plink; /* a playback link sent from the page: the TV plays it at once */
 static unsigned hits;
 static int (*keyFn)(const char *key), (*traktFn)(const char *key), (*tsFn)(const char *key);
-static int (*aiFn)(const char *provider, const char *key, const char *model, const char *url); /* the AI page's Save (core/ai.c) */
+static char aiCurProv[32], aiCurModel[128], aiCurUrl[320];
+static int aiCurHasKey;
+static char aiNewProv[32], aiNewKey[320], aiNewModel[128], aiNewUrl[320];
+static int aiPending;
 static char syncCurUrl[320], syncCurCode[160], syncNewUrl[320], syncNewCode[160];
 static int syncPending;
 static char *bkSnap, *bkRestore; /* (#12: thread-safe backup snapshot and queued restore JSON) */
@@ -49,7 +53,7 @@ static const char *PK[] = { "Search on TV", "Search on your TV", "What you type 
   "AI assistant", "AI companion, recaps and mood discovery", "Paste your provider's API key. It stays on your TV.",
   "Provider", "Model (optional)", "Endpoint (optional)", "Ollama: your computer's address (http://192.168.1.10:11434)",
   "That provider needs a key.", "Saved. You can close this page.", "Gemini", "OpenAI-compatible", "Ollama (local)",
-  "Gemini 4 Hydrogen is the default. Leave the model empty to use it.", "Preset", "Custom" };
+  "Gemini 2.5 Flash is the default. Leave the model empty to use it.", "Preset", "Custom", "Free Gemini key at" };
 #define NPK (int)(sizeof PK / sizeof PK[0])
 static struct { char lang[8]; int rtl; char *t[NPK]; } str;
 
@@ -133,29 +137,37 @@ static void tmdb_page(Buf *b) {
 /* the AI assistant (BYOK): the provider, its key, a model and an endpoint (for OpenAI-compatible or a local
    Ollama); saved straight on the TV, never anywhere else */
 static void ai_page(Buf *b) {
-  head(b, pt("AI assistant")); b_s(b, "<h1>"); hx(b, pt("AI companion, recaps and mood discovery")); b_s(b, "</h1><p>"); hx(b, pt("Paste your provider's API key. It stays on your TV.")); b_s(b, "</p>");
+  head(b, pt("AI assistant")); b_s(b, "<h1>"); hx(b, pt("AI companion, recaps and mood discovery")); b_s(b, "</h1><p>"); hx(b, pt("Paste your provider's API key. It stays on your TV."));
+  b_s(b, " "); hx(b, pt("Free Gemini key at")); b_s(b, " <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">aistudio.google.com/apikey</a>.</p>");
   b_s(b, "<style>select{width:100%;max-width:520px;box-sizing:border-box;font-size:19px;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none;margin-bottom:10px}</style>");
-  /* a preset is a whole setup: the service, its model and its endpoint in one pick; the fields below stay editable */
-  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Preset")); b_s(b, "</small><select id=\"pre\"><option value=\"\">"); hx(b, pt("Custom")); b_s(b, "</option>"
-    "<option value=\"g4h\">Gemini 4 Hydrogen</option><option value=\"g4n\">Gemini 4 Neon</option><option value=\"g31\">Gemini 3.1 Pro</option>"
-    "<option value=\"oai\">OpenAI (GPT-4o mini)</option><option value=\"or\">OpenRouter</option><option value=\"groq\">Groq</option>"
-    "<option value=\"mis\">Mistral</option><option value=\"ds\">DeepSeek</option><option value=\"xai\">xAI (Grok)</option>"
-    "<option value=\"lms\">LM Studio (local)</option><option value=\"oll\">Ollama (local)</option></select>");
+  /* Presets generated directly from the shared catalog in core/ai.c */
+  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Preset")); b_s(b, "</small><select id=\"pre\"><option value=\"\">"); hx(b, pt("Custom")); b_s(b, "</option>");
+  int np = ai_preset_count();
+  for (int i = 0; i < np; i++) {
+    const AiPreset *pr = ai_preset_get(i);
+    if (!pr) continue;
+    b_s(b, "<option value=\""); hx(b, pr->id); b_s(b, "\">"); hx(b, pr->label); b_s(b, "</option>");
+  }
+  b_s(b, "</select>");
   b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Provider")); b_s(b, "</small>");
   b_s(b, "<select id=\"p\"><option value=\"gemini\">"); hx(b, pt("Gemini")); b_s(b, "</option><option value=\"openai\">"); hx(b, pt("OpenAI-compatible")); b_s(b, "</option><option value=\"ollama\">"); hx(b, pt("Ollama (local)")); b_s(b, "</option></select>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\">");
-  b_s(b, "<input id=\"m\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Model (optional)")); b_s(b, "\">");
-  b_s(b, "<input id=\"u\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\""); hx(b, pt("Endpoint (optional)")); b_s(b, "\">");
-  b_s(b, "<small>"); hx(b, pt("Gemini 4 Hydrogen is the default. Leave the model empty to use it.")); b_s(b, "</small><small style=\"display:block;margin-top:-6px\">"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
+  b_s(b, "<input id=\"m\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Model (optional)")); b_s(b, "\" value=\""); hx(b, aiCurModel); b_s(b, "\">");
+  b_s(b, "<input id=\"u\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\""); hx(b, pt("Endpoint (optional)")); b_s(b, "\" value=\""); hx(b, aiCurUrl); b_s(b, "\">");
+  b_s(b, "<small>"); hx(b, pt("Gemini 2.5 Flash is the default. Leave the model empty to use it.")); b_s(b, "</small><small style=\"display:block;margin-top:-6px\">"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
   b_s(b, "<button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
     "var p=document.getElementById(\"p\"),k=document.getElementById(\"k\"),m=document.getElementById(\"m\"),u=document.getElementById(\"u\"),s=document.getElementById(\"s\");"
-    "var PR={g4h:[\"gemini\",\"gemini-4-hydrogen\",\"\"],g4n:[\"gemini\",\"gemini-4-neon\",\"\"],g31:[\"gemini\",\"gemini-3.1-pro-preview\",\"\"],"
-    "oai:[\"openai\",\"gpt-4o-mini\",\"\"],or:[\"openai\",\"openai/gpt-4o-mini\",\"https://openrouter.ai/api/v1/chat/completions\"],"
-    "groq:[\"openai\",\"llama-3.3-70b-versatile\",\"https://api.groq.com/openai/v1/chat/completions\"],mis:[\"openai\",\"mistral-small-latest\",\"https://api.mistral.ai/v1/chat/completions\"],"
-    "ds:[\"openai\",\"deepseek-chat\",\"https://api.deepseek.com/v1/chat/completions\"],xai:[\"openai\",\"grok-4\",\"https://api.x.ai/v1/chat/completions\"],"
-    "lms:[\"openai\",\"local-model\",\"http://127.0.0.1:1234/v1/chat/completions\"],oll:[\"ollama\",\"llama3.2\",\"http://127.0.0.1:11434/v1/chat/completions\"]};"
-    "var lastP=p.value;p.onchange=function(){if(p.value!==lastP)k.value=\"\";lastP=p.value;};"
-    "var ps=document.getElementById(\"pre\");if(ps)ps.onchange=function(){var r=PR[ps.value];if(!r)return;if(r[0]!==lastP)k.value=\"\";lastP=r[0];p.value=r[0];m.value=r[1];u.value=r[2];};"
+    "p.value="); js(b, aiCurProv[0] ? aiCurProv : "gemini"); b_s(b, ";var PR={");
+  for (int i = 0; i < np; i++) {
+    const AiPreset *pr = ai_preset_get(i);
+    if (!pr) continue;
+    if (i) b_s(b, ",");
+    js(b, pr->id); b_s(b, ":["); js(b, pr->prov); b_s(b, ","); js(b, pr->model); b_s(b, ","); js(b, pr->url); b_s(b, "]");
+  }
+  b_s(b, "};var lastP=p.value;p.onchange=function(){if(p.value!==lastP)k.value=\"\";lastP=p.value;};"
+    "var ps=document.getElementById(\"pre\");if(ps){"
+    "for(var id in PR){if(PR[id][0]===p.value&&PR[id][1]===m.value&&PR[id][2]===u.value){ps.value=id;break;}}"
+    "ps.onchange=function(){var r=PR[ps.value];if(!r)return;if(r[0]!==lastP)k.value=\"\";lastP=r[0];p.value=r[0];m.value=r[1];u.value=r[2];};}"
     "document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?provider=\"+encodeURIComponent(p.value)+\"&key=\"+encodeURIComponent(k.value.trim())+\"&model=\"+encodeURIComponent(m.value.trim())+\"&url=\"+encodeURIComponent(u.value.trim()));"
     "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"
@@ -305,12 +317,20 @@ static void handle(int fd) {
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/ts/set")) { char key[1024]; qparam(q, "key", key, sizeof key); pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu); reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
-  if (!strcmp(rest, "/ai/set")) { /* the AI provider: a key (or, for a local Ollama, an address) */
-    char pv[32], key[1024], mdl[160], u[512]; qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u);
+  if (!strcmp(rest, "/ai/set")) { /* queue AI config under mutex for main-thread ai_poll() */
+    char pv[32], key[320], mdl[128], u[320]; qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u);
     if (!strcasecmp(pv, "gemini")) snprintf(pv, sizeof pv, "gemini"); else if (!strcasecmp(pv, "ollama") || !strcasecmp(pv, "local")) snprintf(pv, sizeof pv, "ollama"); else snprintf(pv, sizeof pv, "openai");
-    int ok = !strcmp(pv, "ollama") ? (strlen(u) >= 8 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8))) : strlen(key) >= 6;
-    pthread_mutex_lock(&mu); int (*fn)(const char *, const char *, const char *, const char *) = aiFn; pthread_mutex_unlock(&mu);
-    if (ok && fn) ok = fn(pv, key, mdl, u);
+    pthread_mutex_lock(&mu);
+    int keepKey = !key[0] && aiCurHasKey && !strcmp(pv, aiCurProv) && !strcmp(u, aiCurUrl);
+    int ok = !strcmp(pv, "ollama") ? (strlen(u) >= 8 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8))) : (strlen(key) >= 6 || keepKey);
+    if (ok) {
+      snprintf(aiNewProv, sizeof aiNewProv, "%s", pv);
+      snprintf(aiNewKey, sizeof aiNewKey, "%s", key);
+      snprintf(aiNewModel, sizeof aiNewModel, "%s", mdl);
+      snprintf(aiNewUrl, sizeof aiNewUrl, "%s", u);
+      aiPending = 1;
+    }
+    pthread_mutex_unlock(&mu);
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tmdb/set") || !strcmp(rest, "/trakt/set")) {
@@ -425,7 +445,25 @@ unsigned httpd_hits(void) { pthread_mutex_lock(&mu); unsigned h = hits; pthread_
 void httpd_set_key_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); keyFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_trakt_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); traktFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_ts_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); tsFn = fn; pthread_mutex_unlock(&mu); }
-void httpd_set_ai_handler(int (*fn)(const char *provider, const char *key, const char *model, const char *url)) { pthread_mutex_lock(&mu); aiFn = fn; pthread_mutex_unlock(&mu); }
+void httpd_set_ai_cur(const char *provider, const char *model, const char *url, int hasKey) {
+  pthread_mutex_lock(&mu);
+  snprintf(aiCurProv, sizeof aiCurProv, "%s", provider ? provider : "gemini");
+  snprintf(aiCurModel, sizeof aiCurModel, "%s", model ? model : "");
+  snprintf(aiCurUrl, sizeof aiCurUrl, "%s", url ? url : "");
+  aiCurHasKey = hasKey ? 1 : 0;
+  pthread_mutex_unlock(&mu);
+}
+int httpd_take_ai_cfg(char *provider, size_t pc, char *key, size_t kc, char *model, size_t mc, char *url, size_t uc) {
+  pthread_mutex_lock(&mu); int ok = aiPending;
+  if (ok) {
+    aiPending = 0;
+    if (provider && pc) snprintf(provider, pc, "%s", aiNewProv);
+    if (key && kc) snprintf(key, kc, "%s", aiNewKey);
+    if (model && mc) snprintf(model, mc, "%s", aiNewModel);
+    if (url && uc) snprintf(url, uc, "%s", aiNewUrl);
+  }
+  pthread_mutex_unlock(&mu); return ok;
+}
 void httpd_set_backup_snapshot(const char *json) { pthread_mutex_lock(&mu); free(bkSnap); bkSnap = json ? strdup(json) : NULL; pthread_mutex_unlock(&mu); }
 int httpd_take_restore(char **outJson) { pthread_mutex_lock(&mu); char *r = bkRestore; bkRestore = NULL; pthread_mutex_unlock(&mu); if (!r) return 0; if (outJson) *outJson = r; else free(r); return 1; }
 void httpd_set_sync_cur(const char *url, const char *code) { pthread_mutex_lock(&mu); snprintf(syncCurUrl, sizeof syncCurUrl, "%s", url ? url : ""); snprintf(syncCurCode, sizeof syncCurCode, "%s", code ? code : ""); pthread_mutex_unlock(&mu); }

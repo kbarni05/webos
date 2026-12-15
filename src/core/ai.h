@@ -1,24 +1,39 @@
-/* Built-in AI companion (BYOK: Google Gemini, OpenAI-compatible, or local Ollama).
+/* Built-in AI companion (BYOK: Google Gemini, OpenAI-compatible, or local Ollama/LM Studio).
    Invisible and zero-overhead when no provider key/endpoint is configured.
    Features:
      - Spoiler-free "Previously On..." series recaps (strictly before current S/E)
      - Mood & natural-language Discovery grounded in Library + Taste marks -> clickable Cinemeta cards
-     - X-Ray AI Companion (characters, story catch-up, trivia/easter eggs, themes) while paused */
+     - X-Ray AI Companion (characters, story catch-up, trivia/easter eggs, themes) grounded in metadata */
 #ifndef SB_AI_H
 #define SB_AI_H
 #include "core/stremio.h"
 
-void        ai_init(void);            /* after the store and i18n: the phone page's Save */
-unsigned    ai_generation(void);      /* bumps when the provider or key changes */
+typedef struct {
+  const char *id;     /* short preset key ("g25f", "oai", "oll", ...) */
+  const char *label;  /* display name */
+  const char *prov;   /* "gemini" | "openai" | "ollama" */
+  const char *model;  /* model id */
+  const char *url;    /* "" = provider built-in default */
+} AiPreset;
+
+void        ai_init(void);            /* after store & i18n: migrates legacy models */
+void        ai_poll(void);            /* main thread: applies any pending TV phone-page AI config */
+unsigned    ai_generation(void);      /* bumps whenever provider/key/model/url changes */
 int         ai_enabled(void);
 const char *ai_provider(void);        /* "gemini" | "openai" | "ollama" */
 const char *ai_provider_label(void);  /* "Gemini" | "OpenAI / Compatible" | "Ollama (Local)" */
 const char *ai_model(void);           /* active model id or provider default */
 const char *ai_url(void);             /* active endpoint or provider default */
-const char *ai_default_url(const char *provider); /* the provider's built-in endpoint (no stored override) */
+const char *ai_default_url(const char *provider);
 int         ai_has_key(void);
 void        ai_set_config(const char *provider, const char *key, const char *model, const char *url);
 void        ai_clear(void);
+
+/* Shared preset catalog across TV QR page, TV Settings, and Android Settings */
+int              ai_preset_count(void);
+const AiPreset  *ai_preset_get(int idx);
+int              ai_preset_active(void); /* index of matching preset, or -1 if custom */
+void             ai_apply_preset(int idx);
 
 typedef void (*AiTextCb)(int ok, const char *text, void *ud);
 
