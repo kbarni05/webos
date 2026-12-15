@@ -67,7 +67,7 @@ typedef struct Img {
   int urgent;                                   /* the picture the screen waits on (a backdrop): it goes up first, in bigger bands */
   int pin;                                      /* never evicted (title art: small, wanted at once) */
   struct Img *dnext; int inDone;                /* decoded, waiting for upload (inDone: in that list now) */
-  int wantPal, palAlpha, palReady; Palette pal;       /* the colours of the picture, asked for by the accent */
+  int wantPal, palAlpha, palReady, palQ; Palette pal;       /* the colours of the picture, asked for by the accent */
   int wantTex;                                  /* someone draws it (a picture only asked for its colours is never uploaded) */
   unsigned lastUse;
   int fails; double failAt; int gone;           /* failed loads so far, and when the last one failed: asked again, it tries once more after a wait; gone: the host said it does not exist (never asked again) */
@@ -365,7 +365,8 @@ int img_palette(const char *url, int w, int h, int alpha, Palette *out) {
   if (im->state == 3) return -1;
   if (im->palReady) { *out = im->pal; return 1; }
   if (!im->wantPal) { im->wantPal = 1; im->palAlpha = alpha;
-    if ((im->state == 2 || im->tex) && !im->px) { /* already decoded without it: load again for the colours (not while its pixels wait to go up) */
+    if ((im->state == 2 || im->tex) && !im->px && !im->palQ) { /* already decoded without it: load again for the colours (once) */
+      im->palQ = 1;
       pthread_mutex_lock(&mu); if (qn < 1024) { q_push(im, 0); pthread_cond_signal(&cv); } pthread_mutex_unlock(&mu); } }
   return 0;
 }
@@ -404,7 +405,7 @@ void img_pump(void) {
     if (sent && (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / hz > (BUD > UP_BUDGET ? 8.0 : 6.0)) return; /* first uploads also allocate: time counts too */
     pthread_mutex_lock(&mu); Img *im = done_pop(); pthread_mutex_unlock(&mu);
     if (!im) return;
-    if (im->px && (im->tex || !im->wantTex)) { free(im->px); im->px = NULL; continue; } /* a reload for the colours only, or nobody draws it */
+    if (im->px && (im->tex || !im->wantTex || (!im->pin && !im->urgent && frameNo - im->lastUse > 90))) { free(im->px); im->px = NULL; if (!im->tex) im->wantTex = 0; continue; } /* off-screen >1.5s, colours-only, or already uploaded */
     if (!im->px) continue;
     long bytes = (long)im->pw * im->ph * im->pch;
     long cap = im->urgent ? UP_URGENT : BUD;

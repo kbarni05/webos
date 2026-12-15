@@ -1645,6 +1645,7 @@ static int binge_limit_hit(void) {
   int lim = atoi(store_get("bingeLimit", "0"));
   return lim > 0 && bingeCount >= lim;
 }
+static unsigned bmCacheGen = 1;
 static void scene_bookmark_act(void) { /* (v1.2.3: save or jump to per-title scene bookmark) */
   if (live_bcast() || dur() <= 0 || !P.id[0]) return;
   unsigned h = 2166136261u;
@@ -1660,7 +1661,7 @@ static void scene_bookmark_act(void) { /* (v1.2.3: save or jump to per-title sce
   } else {
     double savePos = (now_() - lastJumpAt <= 3.0 && preJumpPos >= 0 && preJumpPos < dur()) ? preJumpPos : cur;
     lastJumpAt = 0;
-    char v[24], ft[24], msg[96]; snprintf(v, sizeof v, "%.1f", savePos); store_set(k, v);
+    char v[24], ft[24], msg[96]; snprintf(v, sizeof v, "%.1f", savePos); store_set(k, v); bmCacheGen++;
     fmt_time(savePos, ft, sizeof ft);
     snprintf(msg, sizeof msg, "%s: %s", T("Bookmark saved"), ft);
     toast(msg, 2000, NULL);
@@ -3871,12 +3872,16 @@ static void bar_draw(const BarV *b) {
       if (abB > abA) { float pb = clampf((float)(abB / d), 0, 1); gfx_rrect(tx + tw * pa, ty - 1, fmaxf(4, tw * (pb - pa)), th + 2, 3, RGBA(251, 191, 36, 175)); gfx_rrect(tx + tw * pb - 2, ty - 7, 4, th + 14, 2, RGB(251, 191, 36)); }
       gfx_rrect(tx + tw * pa - 2, ty - 7, 4, th + 14, 2, RGB(251, 191, 36));
     }
-    if (!lv && d > 0 && P.vid[0]) { /* gold scene bookmark dot on seek bar */
-      unsigned h = 2166136261u; for (const char *q = P.vid; *q; q++) h = (h ^ (unsigned char)*q) * 16777619u;
-      char bk[24]; snprintf(bk, sizeof bk, "bm_%08x", h);
-      double bmt = atof(store_get(bk, "-1"));
-      if (bmt > 0 && bmt < d) {
-        float bmx = tx + tw * clampf((float)(bmt / d), 0, 1);
+    if (!lv && d > 0 && P.vid[0]) { /* gold scene bookmark dot on seek bar (cached per vid/save) */
+      static char bmVid[SB_VID]; static unsigned bmSeen; static double bmT = -1;
+      if (bmSeen != bmCacheGen || strcmp(bmVid, P.vid) != 0) {
+        bmSeen = bmCacheGen; snprintf(bmVid, sizeof bmVid, "%s", P.vid);
+        unsigned h = 2166136261u; for (const char *q = P.vid; *q; q++) h = (h ^ (unsigned char)*q) * 16777619u;
+        char bk[24]; snprintf(bk, sizeof bk, "bm_%08x", h);
+        bmT = atof(store_get(bk, "-1"));
+      }
+      if (bmT > 0 && bmT < d) {
+        float bmx = tx + tw * clampf((float)(bmT / d), 0, 1);
         gfx_circle(bmx, trkC, 6.5f, RGBA(251, 191, 36, 235));
         gfx_ring(bmx - 6.5f, trkC - 6.5f, 13.0f, 13.0f, 6.5f, 1.5f, WHITE_A(220));
       }
