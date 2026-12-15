@@ -1,15 +1,15 @@
 {
-  "version": "1.2.44",
+  "version": "1.2.45",
   "items": [
     {
       "icon": "set_keys",
-      "title": "Comprehensive QoL & Stability Update",
-      "text": "Added Highest Rated Library sort, persistent Quick-Filter badge, smooth Cast row scrolling, and Yellow-key single search history removal. Fixed Season 2+ episode jump, Upcoming 90-day window, SRT/VTT unmatched bracket parsing, Dual Sub auto-fallback, Scene Bookmark overwrite, Auto-Next binge/countdown guards, and backup restore live UI refresh."
+      "title": "Major Memory Optimization & UI Polish",
+      "text": "Fixed seek-preview VRAM bloat (W×H instead of W×W) and texture leaks on player exit, reclaimed ~9 MB BSS from stream subtitle caches, plugged dual-subtitle cue leak, and tightened image/text GC under TV memory pressure. Added gold Scene Bookmark markers on the seekbar, circular countdown ring on Next Up cards, frosted dual-subtitle pill, Best fit & REMUX stream badges, live Ends at HH:MM on Detail pages, Today Upcoming glow, and Liquid Glass toasts & QR cards."
     },
     {
       "icon": "set_trakt",
-      "title": "Reworked Trakt Sign-In & Client Secret Support",
-      "text": "Added Client Secret support across Trakt OAuth device login, token refresh, and revoke, synced Trakt credentials end-to-end encrypted via Cloud Sync, and auto-launched Google/email Trakt sign-in right after setup."
+      "title": "Comprehensive QoL & Stability Update",
+      "text": "Highest Rated Library sort, persistent Quick-Filter badge, smooth Cast row scrolling, Yellow-key single search history removal, and backup restore live UI refresh."
     },
     "And much more."
   ],
