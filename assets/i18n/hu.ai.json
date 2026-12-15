@@ -42,7 +42,7 @@
   "Endpoint reset to the default": "Végpont visszaállítva az alapértelmezésre",
   "Free Gemini key at": "Ingyenes Gemini-kulcs:",
   "Gemini 2.5 Flash is the default. Leave the model empty to use it.": "A Gemini 2.5 Flash az alapértelmezett. Hagyd üresen a modellt, ha ezt szeretnéd.",
-  "Gemini 4 Hydrogen is the default. Leave the model empty to use it.": "Alapértelmezés a Gemini 4 Hydrogen. Hagyd üresen a modellt, hogy azt használja.",
+  "Gemini 4 Hydrogen is the default. Leave the model empty to use it.": "A Gemini 4 Hydrogen az alapértelmezett. Hagyd üresen a modellt, ha ezt szeretnéd.",
   "Gemini, OpenAI-compatible or a local Ollama: Settings › AI assistant": "Gemini, OpenAI-kompatibilis vagy helyi Ollama: Beállítások › AI-asszisztens",
   "Hidden gems": "Rejtett gyöngyszemek",
   "Invalid AI response": "Érvénytelen AI-válasz",

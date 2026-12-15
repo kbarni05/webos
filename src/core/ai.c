@@ -20,16 +20,16 @@
 
 /* Single source of truth for verified public AI presets (shared by TV QR, TV Settings, Android Settings) */
 static const AiPreset PRESETS[] = {
-  { "g25f",  "Gemini 2.5 Flash",               "gemini", "gemini-2.5-flash",             "" },
-  { "g25l",  "Gemini 2.5 Flash-Lite",          "gemini", "gemini-2.5-flash-lite",        "" },
-  { "g25p",  "Gemini 2.5 Pro",                 "gemini", "gemini-2.5-pro",               "" },
-  { "g3f",   "Gemini 3 Flash (Preview)",       "gemini", "gemini-3-flash-preview",       "" },
+  { "g4h",   "Gemini 4 Hydrogen",              "gemini", "gemini-4-hydrogen",            "" },
+  { "g4n",   "Gemini 4 Neon",                  "gemini", "gemini-4-neon",                "" },
+  { "g31p",  "Gemini 3.1 Pro",                 "gemini", "gemini-3.1-pro-preview",       "" },
+  { "g3f",   "Gemini 3 Flash",                 "gemini", "gemini-3-flash-preview",       "" },
   { "oai",   "OpenAI (GPT-4o mini)",           "openai", "gpt-4o-mini",                  "" },
-  { "or",    "OpenRouter (Gemini 2.5 Flash)",  "openai", "google/gemini-2.5-flash",      "https://openrouter.ai/api/v1/chat/completions" },
+  { "or",    "OpenRouter",                     "openai", "openai/gpt-4o-mini",           "https://openrouter.ai/api/v1/chat/completions" },
   { "groq",  "Groq (Llama 3.3 70B)",           "openai", "llama-3.3-70b-versatile",      "https://api.groq.com/openai/v1/chat/completions" },
   { "mis",   "Mistral Small",                  "openai", "mistral-small-latest",         "https://api.mistral.ai/v1/chat/completions" },
   { "ds",    "DeepSeek Chat",                  "openai", "deepseek-chat",                "https://api.deepseek.com/v1/chat/completions" },
-  { "xai",   "xAI (Grok 3 Mini)",              "openai", "grok-3-mini",                  "https://api.x.ai/v1/chat/completions" },
+  { "xai",   "xAI (Grok 4)",                   "openai", "grok-4",                       "https://api.x.ai/api/v1/chat/completions" },
   { "lms",   "LM Studio (local)",              "ollama", "local-model",                  "http://127.0.0.1:1234/v1/chat/completions" },
   { "oll",   "Ollama (local)",                 "ollama", "llama3.2",                     "http://127.0.0.1:11434/v1/chat/completions" },
 };
@@ -41,11 +41,6 @@ static const char *prov_clean(const char *p) {
     return "openai";
   if (!strcasecmp(p, "ollama") || !strcasecmp(p, "local") || !strcasecmp(p, "lmstudio")) return "ollama";
   return "gemini";
-}
-
-/* Migrate legacy non-public model IDs from earlier builds to real public Gemini 2.5 Flash */
-static int is_legacy_model(const char *m) {
-  return m && (!strcasecmp(m, "gemini-4-hydrogen") || !strcasecmp(m, "gemini-4-neon"));
 }
 
 const char *ai_provider(void) { return prov_clean(store_get("aiProvider", "gemini")); }
@@ -61,11 +56,11 @@ const char *ai_provider_label(void) {
 
 const char *ai_model(void) {
   const char *m = store_get("aiModel", "");
-  if (m && *m && !is_legacy_model(m)) return m;
+  if (m && *m) return m;
   const char *p = ai_provider();
   if (!strcmp(p, "openai")) return "gpt-4o-mini";
   if (!strcmp(p, "ollama")) return "llama3.2";
-  return "gemini-2.5-flash";
+  return "gemini-4-hydrogen";
 }
 
 const char *ai_default_url(const char *provider) {
@@ -143,7 +138,6 @@ void ai_set_config(const char *provider, const char *key, const char *model, con
   const char *pc = prov_clean(p);
   trim_copy(key, k, sizeof k);
   trim_copy(model, m, sizeof m);
-  if (is_legacy_model(m)) snprintf(m, sizeof m, "gemini-2.5-flash");
   normalize_endpoint(pc, url, u, sizeof u);
   store_set("aiProvider", pc);
   if (key) store_set("aiKey", k);
@@ -183,10 +177,10 @@ void ai_apply_preset(int idx) {
 }
 
 void ai_init(void) {
-  /* Auto-migrate stale legacy Gemini model IDs from v1.2.35-v1.2.39 */
+  /* Restore Gemini 4 Hydrogen if v1.2.41 migrated it to gemini-2.5-flash */
   const char *m = store_get("aiModel", "");
-  if (is_legacy_model(m)) {
-    store_set("aiModel", "gemini-2.5-flash");
+  if (!strcmp(ai_provider(), "gemini") && m && !strcasecmp(m, "gemini-2.5-flash")) {
+    store_set("aiModel", "gemini-4-hydrogen");
     aiGen++;
   }
 }
@@ -670,13 +664,16 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     cJSON_AddNumberToObject(gc, "maxOutputTokens", maxTokens);
     if (jsonMode) cJSON_AddStringToObject(gc, "responseMimeType", "application/json");
 
-    /* Model-appropriate thinking configuration for fast, reliable TV/phone responses */
-    if (!strncmp(mp, "gemini-2.5-flash", 16)) {
+    /* Model-appropriate thinking configuration for Gemini 4, Gemini 3, and Gemini 2.5 */
+    if (!strncmp(mp, "gemini-4", 8)) {
       cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
-      cJSON_AddNumberToObject(tc, "thinkingBudget", effort >= AI_THINK_MED ? 256 : 0);
+      cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_MED ? "MEDIUM" : "LOW");
     } else if (!strncmp(mp, "gemini-3", 8)) {
       cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
       cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_MED ? "LOW" : "MINIMAL");
+    } else if (!strncmp(mp, "gemini-2.5-flash", 16)) {
+      cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
+      cJSON_AddNumberToObject(tc, "thinkingBudget", effort >= AI_THINK_MED ? 256 : 0);
     } else {
       cJSON_AddNumberToObject(gc, "temperature", jsonMode ? 0.65 : 0.45);
     }
@@ -742,7 +739,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
 unsigned ai_test(AiTextCb cb, void *ud) {
   char sys[160];
   snprintf(sys, sizeof sys, "Reply with exactly one short sentence confirming connection in %s.", lang_directive());
-  return ai_send(sys, "Say OK.", 128, AI_THINK_LOW, 0, NULL, 0, cb, NULL, ud);
+  return ai_send(sys, "Say OK.", 512, AI_THINK_LOW, 0, NULL, 0, cb, NULL, ud);
 }
 
 /* Helper: append metadata facts (year, genres, cast, synopsis) to ground AI and eliminate wrong-title hallucinations */
@@ -856,7 +853,7 @@ unsigned ai_recap(const char *title, const char *id, int sn, int ep, AiTextCb cb
              "Give me a brief 3-bullet spoiler-free premise and main characters introduction with zero plot spoilers.\n%s",
              title, ctx);
   }
-  return ai_send(sys, usr, 900, AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 1536, AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 4: X-Ray AI Companion ---- */
@@ -911,7 +908,7 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
     snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Highlight 3-4 notable themes, visual motifs, or soundtrack/cinematography details without spoiling the ending.\n%s",
              isSeries ? "the series" : "the film", title, where, ground);
   }
-  return ai_send(sys, usr, 1024, mode == AI_XR_STORY || mode == AI_XR_THEMES ? AI_THINK_MED : AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 2048, mode == AI_XR_STORY || mode == AI_XR_THEMES ? AI_THINK_MED : AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 3: Mood / Natural-Language Discovery ---- */
@@ -1025,5 +1022,5 @@ unsigned ai_discover(const char *prompt, AiPickCb cb, void *ud) {
            lang_directive(), lang_directive());
   snprintf(usr, sizeof usr, "Request: %s\n%s", prompt, tasteBuf[0] ? tasteBuf : "Suggest a great diverse mix.");
 
-  return ai_send(sys, usr, 1600, AI_THINK_MED, 1, ck, 1, NULL, cb, ud);
+  return ai_send(sys, usr, 3072, AI_THINK_MED, 1, ck, 1, NULL, cb, ud);
 }
