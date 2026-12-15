@@ -13,6 +13,7 @@
 #include "core/tmdb.h"
 #include "core/trakt.h"
 #include "core/ai.h"
+#include "core/store.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -127,9 +128,10 @@ void qrcard_show_tmdb(void (*onClose)(int hasKey, void *ud), void *ud) {
 }
 /* Settings > Keys > AI assistant: the provider and its key; the card goes once one is saved from the phone */
 static struct { void (*cb)(int, void *); void *ud; unsigned gen; } ai;
-static int ai_check(void *ud) { (void)ud; return ai_enabled() && ai_generation() != ai.gen; }
-static void ai_closed(void *ud) { (void)ud; void (*cb)(int, void *) = ai.cb; ai.cb = NULL; if (cb) cb(ai_enabled(), ai.ud); }
+static int ai_check(void *ud) { (void)ud; ai_poll(); return ai_enabled() && ai_generation() != ai.gen; }
+static void ai_closed(void *ud) { (void)ud; ai_poll(); void (*cb)(int, void *) = ai.cb; ai.cb = NULL; if (cb) cb(ai_enabled(), ai.ud); }
 void qrcard_show_ai(void (*onClose)(int hasKey, void *ud), void *ud) {
+  httpd_set_ai_cur(ai_provider(), ai_model(), store_get("aiUrl", ""), ai_has_key());
   char url[600]; httpd_url("/ai", url, sizeof url);
   QrCardOpts o; memset(&o, 0, sizeof o);
   o.title = T("AI assistant"); o.sub = T("Scan with your phone and paste a key: Gemini, an OpenAI-compatible service or a local Ollama"); o.url = url;

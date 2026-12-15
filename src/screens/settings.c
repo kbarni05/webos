@@ -127,7 +127,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[8], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -216,7 +216,10 @@ static int keys_opts(void) {
   if (traktOn && !trakt_builtin()) set_act(&keyS[n++], "__traktOff", "Remove the Trakt id", "Ratings and comments from the other sources alone");
   /* the AI companion: BYOK, off until a key is added; nothing runs or is asked without one */
   if (ai_enabled()) {
-    set_act(&keyS[n++], "__ai", "AI assistant", ai_model()[0] ? ai_model() : ai_provider_label()); /* (its model, or its name) */
+    static char aiSub[140];
+    snprintf(aiSub, sizeof aiSub, "%s  \xc2\xb7  %s", ai_provider_label(), ai_model());
+    set_act(&keyS[n++], "__ai", "AI assistant", aiSub);
+    set_act(&keyS[n++], "__aiNext", "Switch AI preset", "Cycle through Gemini, OpenAI, OpenRouter, Groq, Ollama presets");
     set_act(&keyS[n++], "__aiTest", "Test the AI connection", "Ask it one short question and see its answer");
     set_act(&keyS[n++], "__aiOff", "Turn off the AI assistant", "Removes its key from this TV");
   } else set_act(&keyS[n++], "__ai", "AI assistant", "Add a key from your phone: Gemini, OpenAI-compatible or a local Ollama");
@@ -253,7 +256,8 @@ static void trakt_code_ready(int ok, void *ud) {
 static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { cats[i].n = keys_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
 static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); if (on) toast(T("Titles and descriptions in your language"), 2000, NULL); }
 static void on_trakt_card(int on, void *ud) { (void)ud; if (on == traktOn) return; relang(); if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
-static void ai_test_done(int ok, const char *text, void *ud) { (void)ud; static char buf[140]; snprintf(buf, sizeof buf, "%s", ok && text ? text : T("The AI did not answer. Check the key and the model"));
+static void ai_test_done(int ok, const char *text, void *ud) { (void)ud; static char buf[160];
+  snprintf(buf, sizeof buf, "%s", (text && *text) ? text : (ok ? T("AI assistant ready") : T("The AI did not answer. Check the key and the model")));
   for (char *p = buf; *p; p++) if (*p == '\n' || *p == '\r') { *p = 0; break; } toast(buf, 4200, NULL); }
 static void on_ai_card(int on, void *ud) { (void)ud; relang(); if (!on) return; toast(T("AI assistant ready"), 1800, NULL); ai_test(ai_test_done, NULL); }
 /* About: the update rows (as the update stands now) and Share logs */
@@ -773,6 +777,20 @@ static int key(int k) {
       if (!strcmp(op->k, "__trakt")) { qrcard_show_trakt(on_trakt_card, NULL); return 1; }
       if (!strcmp(op->k, "__traktOff")) { trakt_key_clear(); relang(); toast(T("The Trakt id is gone"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__ai")) { qrcard_show_ai(on_ai_card, NULL); return 1; }
+      if (!strcmp(op->k, "__aiNext")) {
+        int cur = ai_preset_active(), np = ai_preset_count();
+        /* Cycle within the active provider's presets so the API key stays intact (e.g. Gemini 2.5 Flash -> Flash-Lite -> Pro -> 3 Flash) */
+        const char *cp = ai_provider();
+        int next = -1;
+        for (int step = 1; step <= np; step++) {
+          int cand = (cur < 0 ? step - 1 : (cur + step) % np);
+          const AiPreset *pr = ai_preset_get(cand);
+          if (pr && !strcmp(pr->prov, cp) && !strcmp(pr->url[0] ? pr->url : ai_default_url(pr->prov), ai_url())) { next = cand; break; }
+        }
+        if (next >= 0) { ai_apply_preset(next); relang(); toast(ai_model(), 2200, NULL); }
+        else qrcard_show_ai(on_ai_card, NULL);
+        return 1;
+      }
       if (!strcmp(op->k, "__aiOff")) { ai_clear(); relang(); toast(T("The AI assistant is off"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__aiTest")) { ai_test(ai_test_done, NULL); toast(T("Asking the AI\u2026"), 1800, NULL); return 1; }
       if (!strcmp(op->k, "__keys")) { settings_open_keys(); return 1; }
@@ -826,6 +844,7 @@ static void tick(float dt) {
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }
       else toast(T("Invalid sync configuration"), 2400, NULL); } }
+  { static unsigned aiSeen; ai_poll(); if (ai_generation() != aiSeen) { aiSeen = ai_generation(); relang(); } }
   if (update_serial() != aboutSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
   if (setsync_serial() != syncSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == syncS) { cats[i].n = sync_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
   { int fr = (S.zone == 1 || S.zone == 2) && S.cat == S.shown && S.idx < cats[S.shown].n && S.idx < MAXROWS && pv_kind(&cats[S.shown].opts[S.idx]) ? S.idx : -1; if (fr != pvFocusRow) { pvFocusRow = fr; pvFocusAt = app_now(); if (fr >= 0) pvKindFocusAt[pv_kind(&cats[S.shown].opts[fr])] = pvFocusAt; } } /* (a preview row focused: its scene plays from here) */

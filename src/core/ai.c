@@ -1,8 +1,8 @@
-/* Built-in AI companion (BYOK: Gemini, OpenAI-compatible, or local Ollama). */
+/* Built-in AI companion (BYOK: Google Gemini, OpenAI-compatible, or local Ollama/LM Studio). */
 #include "core/ai.h"
 #include "core/net.h"
 #ifndef SB_PHONE
-#include "core/httpd.h" /* the TV's phone page for the key (the phone sets its own, in Settings) */
+#include "core/httpd.h"
 #endif
 #include "core/store.h"
 #include "core/json.h"
@@ -15,20 +15,44 @@
 #include <strings.h>
 
 #define AI_TIMEOUT_MS 32000
-#define TXT_CACHE_N 24
-#define PICK_CACHE_N 8
+#define TXT_CACHE_N 32
+#define PICK_CACHE_N 10
+
+/* Single source of truth for verified public AI presets (shared by TV QR, TV Settings, Android Settings) */
+static const AiPreset PRESETS[] = {
+  { "g25f",  "Gemini 2.5 Flash",               "gemini", "gemini-2.5-flash",             "" },
+  { "g25l",  "Gemini 2.5 Flash-Lite",          "gemini", "gemini-2.5-flash-lite",        "" },
+  { "g25p",  "Gemini 2.5 Pro",                 "gemini", "gemini-2.5-pro",               "" },
+  { "g3f",   "Gemini 3 Flash (Preview)",       "gemini", "gemini-3-flash-preview",       "" },
+  { "oai",   "OpenAI (GPT-4o mini)",           "openai", "gpt-4o-mini",                  "" },
+  { "or",    "OpenRouter (Gemini 2.5 Flash)",  "openai", "google/gemini-2.5-flash",      "https://openrouter.ai/api/v1/chat/completions" },
+  { "groq",  "Groq (Llama 3.3 70B)",           "openai", "llama-3.3-70b-versatile",      "https://api.groq.com/openai/v1/chat/completions" },
+  { "mis",   "Mistral Small",                  "openai", "mistral-small-latest",         "https://api.mistral.ai/v1/chat/completions" },
+  { "ds",    "DeepSeek Chat",                  "openai", "deepseek-chat",                "https://api.deepseek.com/v1/chat/completions" },
+  { "xai",   "xAI (Grok 3 Mini)",              "openai", "grok-3-mini",                  "https://api.x.ai/v1/chat/completions" },
+  { "lms",   "LM Studio (local)",              "ollama", "local-model",                  "http://127.0.0.1:1234/v1/chat/completions" },
+  { "oll",   "Ollama (local)",                 "ollama", "llama3.2",                     "http://127.0.0.1:11434/v1/chat/completions" },
+};
+#define NPRESETS ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 
 static const char *prov_clean(const char *p) {
   if (!p || !*p) return "gemini";
   if (!strcasecmp(p, "openai") || !strcasecmp(p, "openrouter") || !strcasecmp(p, "groq") || !strcasecmp(p, "compat"))
     return "openai";
-  if (!strcasecmp(p, "ollama") || !strcasecmp(p, "local")) return "ollama";
+  if (!strcasecmp(p, "ollama") || !strcasecmp(p, "local") || !strcasecmp(p, "lmstudio")) return "ollama";
   return "gemini";
+}
+
+/* Migrate legacy non-public model IDs from earlier builds to real public Gemini 2.5 Flash */
+static int is_legacy_model(const char *m) {
+  return m && (!strcasecmp(m, "gemini-4-hydrogen") || !strcasecmp(m, "gemini-4-neon"));
 }
 
 const char *ai_provider(void) { return prov_clean(store_get("aiProvider", "gemini")); }
 
 const char *ai_provider_label(void) {
+  int pi = ai_preset_active();
+  if (pi >= 0) return PRESETS[pi].label;
   const char *p = ai_provider();
   if (!strcmp(p, "openai")) return "OpenAI / Compatible";
   if (!strcmp(p, "ollama")) return "Ollama (Local)";
@@ -37,11 +61,11 @@ const char *ai_provider_label(void) {
 
 const char *ai_model(void) {
   const char *m = store_get("aiModel", "");
-  if (m && *m) return m;
+  if (m && *m && !is_legacy_model(m)) return m;
   const char *p = ai_provider();
   if (!strcmp(p, "openai")) return "gpt-4o-mini";
   if (!strcmp(p, "ollama")) return "llama3.2";
-  return "gemini-4-hydrogen"; /* (Google's Gemini 4 workhorse: 1M context, thinking levels) */
+  return "gemini-2.5-flash";
 }
 
 const char *ai_default_url(const char *provider) {
@@ -82,12 +106,26 @@ static void trim_copy(const char *in, char *out, size_t cap) {
   out[n] = 0;
 }
 
+/* Normalize bare local host URLs (e.g. "http://192.168.1.10:11434" -> ".../v1/chat/completions") */
+static void normalize_endpoint(const char *prov, const char *in, char *out, size_t cap) {
+  trim_copy(in, out, cap);
+  if (!out[0] || !strcmp(prov, "gemini")) return;
+  const char *scheme = strstr(out, "://");
+  if (!scheme) return;
+  const char *path = strchr(scheme + 3, '/');
+  if (!path || (path[0] == '/' && path[1] == 0)) {
+    size_t l = strlen(out);
+    while (l > 0 && out[l - 1] == '/') out[--l] = 0;
+    snprintf(out + l, cap - l, "/v1/chat/completions");
+  }
+}
+
 /* RAM caches */
-typedef struct { char key[192]; char text[2048]; int used; } TxtEnt;
+typedef struct { char key[208]; char text[2048]; int used; } TxtEnt;
 static TxtEnt txtCache[TXT_CACHE_N];
 static int txtCursor;
 
-typedef struct { char key[192]; AiPickList list; int used; } PickEnt;
+typedef struct { char key[208]; AiPickList list; int used; } PickEnt;
 static PickEnt pickCache[PICK_CACHE_N];
 static int pickCursor;
 
@@ -96,16 +134,18 @@ static void cache_clear_all(void) {
   memset(pickCache, 0, sizeof pickCache);
 }
 
-static unsigned aiGen = 1; /* (bumped whenever the provider or its key changes: a phone page's Save is noticed) */
+static unsigned aiGen = 1;
 unsigned ai_generation(void) { return aiGen; }
 
 void ai_set_config(const char *provider, const char *key, const char *model, const char *url) {
   char p[32], k[320], m[128], u[320];
   trim_copy(provider, p, sizeof p);
+  const char *pc = prov_clean(p);
   trim_copy(key, k, sizeof k);
   trim_copy(model, m, sizeof m);
-  trim_copy(url, u, sizeof u);
-  store_set("aiProvider", prov_clean(p));
+  if (is_legacy_model(m)) snprintf(m, sizeof m, "gemini-2.5-flash");
+  normalize_endpoint(pc, url, u, sizeof u);
+  store_set("aiProvider", pc);
   if (key) store_set("aiKey", k);
   if (model) store_set("aiModel", m);
   if (url) store_set("aiUrl", u);
@@ -121,16 +161,50 @@ void ai_clear(void) {
   cache_clear_all();
 }
 
-#ifndef SB_PHONE
-/* the phone page's Save (core/httpd.c): the same setup, from the TV's own QR card */
-static int key_from_phone(const char *provider, const char *key, const char *model, const char *url) {
-  ai_set_config(provider, key, model, url);
-  return 1;
+int ai_preset_count(void) { return NPRESETS; }
+const AiPreset *ai_preset_get(int idx) { return (idx >= 0 && idx < NPRESETS) ? &PRESETS[idx] : NULL; }
+
+int ai_preset_active(void) {
+  const char *p = ai_provider(), *m = ai_model(), *u = ai_url();
+  for (int i = 0; i < NPRESETS; i++) {
+    const char *pu = PRESETS[i].url[0] ? PRESETS[i].url : ai_default_url(PRESETS[i].prov);
+    if (!strcmp(PRESETS[i].prov, p) && !strcmp(PRESETS[i].model, m) && !strcmp(pu, u)) return i;
+  }
+  return -1;
 }
-void ai_init(void) { httpd_set_ai_handler(key_from_phone); }
-#else
-void ai_init(void) {}
+
+void ai_apply_preset(int idx) {
+  if (idx < 0 || idx >= NPRESETS) return;
+  const AiPreset *pr = &PRESETS[idx];
+  const char *newUrl = pr->url[0] ? pr->url : ai_default_url(pr->prov);
+  /* Preserve API key only when staying on the same provider & endpoint (e.g. Gemini Flash <-> Pro) */
+  int same = !strcmp(ai_provider(), pr->prov) && !strcmp(ai_url(), newUrl);
+  ai_set_config(pr->prov, same ? store_get("aiKey", "") : "", pr->model, pr->url);
+}
+
+void ai_init(void) {
+  /* Auto-migrate stale legacy Gemini model IDs from v1.2.35-v1.2.39 */
+  const char *m = store_get("aiModel", "");
+  if (is_legacy_model(m)) {
+    store_set("aiModel", "gemini-2.5-flash");
+    aiGen++;
+  }
+}
+
+void ai_poll(void) {
+#ifndef SB_PHONE
+  char p[32], k[320], m[128], u[320];
+  if (httpd_take_ai_cfg(p, sizeof p, k, sizeof k, m, sizeof m, u, sizeof u)) {
+    /* If user left key empty on phone page while staying on same provider & endpoint, keep existing key */
+    const char *pc = prov_clean(p);
+    char nu[320];
+    normalize_endpoint(pc, u, nu, sizeof nu);
+    const char *effUrl = nu[0] ? nu : ai_default_url(pc);
+    int same = !strcmp(ai_provider(), pc) && !strcmp(ai_url(), effUrl);
+    ai_set_config(pc, k[0] ? k : (same ? store_get("aiKey", "") : ""), m, nu);
+  }
 #endif
+}
 
 static const char *txt_cache_get(const char *k) {
   for (int i = 0; i < TXT_CACHE_N; i++)
@@ -187,13 +261,18 @@ static const char *lang_directive(void) {
   return "English";
 }
 
-/* Strip basic markdown markers (**bold**, ### headings, leading * / - bullets -> bullet dot) */
+/* Strip <think>...</think> blocks, markdown headings/bold, and normalize bullets to '• ' */
 static void clean_reply(const char *in, char *out, size_t cap) {
   if (!in || !cap) { if (cap) out[0] = 0; return; }
   while (*in && isspace((unsigned char)*in)) in++;
   size_t o = 0;
   int lineStart = 1;
   for (const char *p = in; *p && o + 4 < cap; ) {
+    if (!strncasecmp(p, "<think>", 7)) {
+      const char *end = strcasestr(p + 7, "</think>");
+      if (end) { p = end + 8; while (*p && isspace((unsigned char)*p)) p++; lineStart = 1; continue; }
+      break;
+    }
     if (*p == '\r') { p++; continue; }
     if (lineStart) {
       while (*p == ' ' || *p == '\t') p++;
@@ -215,7 +294,6 @@ static void clean_reply(const char *in, char *out, size_t cap) {
     if (p[0] == '_' && p[1] == '_') { p += 2; continue; }
     if (*p == '`') { p++; continue; }
     if (*p == '\n') {
-      /* collapse triple newlines to at most double */
       if (o >= 2 && out[o - 1] == '\n' && out[o - 2] == '\n') { p++; lineStart = 1; continue; }
       out[o++] = '\n';
       p++;
@@ -235,14 +313,13 @@ typedef struct AiJob {
   struct AiJob *next;
   unsigned tok;
   unsigned netId;
-  unsigned cfgGen; /* (the key/provider it was sent with: an answer from the old one is dropped) */
+  unsigned cfgGen;
   int cancelled;
   int isPick;
-  char cacheKey[192];
+  char cacheKey[208];
   AiTextCb textCb;
   AiPickCb pickCb;
   void *ud;
-  /* For discovery title resolution */
   struct {
     char title[128], type[16], reason[180];
     int year;
@@ -279,7 +356,6 @@ void ai_cancel(unsigned tok) {
   }
 }
 
-/* Gemini's finish reasons say why an answer is missing: worded for a viewer, not an API dump */
 static const char *finish_msg(const char *r) {
   if (!r || !*r) return NULL;
   if (!strcasecmp(r, "SAFETY") || !strcasecmp(r, "RECITATION") || !strcasecmp(r, "PROHIBITED_CONTENT") ||
@@ -288,7 +364,8 @@ static const char *finish_msg(const char *r) {
   if (!strcasecmp(r, "MALFORMED_FUNCTION_CALL") || !strcasecmp(r, "UNEXPECTED_TOOL_CALL")) return T("Invalid AI response");
   return NULL;
 }
-/* Extract assistant text from Gemini or OpenAI-compatible JSON answer */
+
+/* Extract assistant text from Gemini or OpenAI-compatible JSON answer, skipping internal thought parts */
 static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, size_t ecap) {
   out[0] = 0; err[0] = 0;
   if (!j) { snprintf(err, ecap, "%s", T("Invalid AI response")); return 0; }
@@ -297,16 +374,15 @@ static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, siz
     const char *msg = js_str(er, "message", "");
     int st = (int)js_num(er, "code", 0);
     if (st == 429 || strcasestr(msg, "quota") || strcasestr(msg, "rate limit")) snprintf(err, ecap, "%s", T("AI rate limit reached. Try again soon"));
-    else if (strcasestr(msg, "API key") || strcasestr(msg, "API_KEY_INVALID") || strcasestr(msg, "permission")) snprintf(err, ecap, "%s", T("Invalid API key"));
+    else if (strcasestr(msg, "API key") || strcasestr(msg, "API_KEY_INVALID") || strcasestr(msg, "permission") || strcasestr(msg, "unauthorized")) snprintf(err, ecap, "%s", T("Invalid API key"));
     else if (strcasestr(msg, "not found") || strcasestr(msg, "not supported") || strcasestr(msg, "does not exist")) snprintf(err, ecap, "%s", T("AI model not available. Check the model name"));
     else snprintf(err, ecap, "%s", *msg ? msg : T("AI request failed"));
     return 0;
   }
-  /* Gemini: a whole prompt can be refused before anything is generated */
   const cJSON *pf = js_obj(j, "promptFeedback");
   const char *block = js_str(pf, "blockReason", "");
   if (*block) { snprintf(err, ecap, "%s", T("The AI blocked this request")); return 0; }
-  /* Gemini: candidates[0].content.parts[*].text */
+
   const char *finish = "";
   const cJSON *cands = js_arr(j, "candidates");
   if (cands && cJSON_GetArraySize(cands) > 0) {
@@ -316,12 +392,16 @@ static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, siz
     const cJSON *pt;
     size_t o = 0;
     cJSON_ArrayForEach(pt, parts) {
+      if (js_bool(pt, "thought", 0)) continue; /* never leak internal thinking monologue into UI/JSON */
       const char *t = js_str(pt, "text", "");
-      if (*t && o + 2 < cap) { int w = snprintf(out + o, cap - o, "%s%s", o ? "\n" : "", t); if (w > 0) { o += (size_t)w; if (o >= cap) { o = cap - 1; break; } } }
+      if (*t && o + 2 < cap) {
+        int w = snprintf(out + o, cap - o, "%s%s", o ? "\n" : "", t);
+        if (w > 0) { o += (size_t)w; if (o >= cap) { o = cap - 1; break; } }
+      }
     }
     if (out[0]) return 1;
   }
-  /* OpenAI / OpenRouter / Groq / Ollama: choices[0].message.content */
+
   const cJSON *choices = js_arr(j, "choices");
   if (choices && cJSON_GetArraySize(choices) > 0) {
     const cJSON *ch0 = cJSON_GetArrayItem(choices, 0);
@@ -329,9 +409,10 @@ static int extract_ai_text(const cJSON *j, char *out, size_t cap, char *err, siz
     if (*t) { snprintf(out, cap, "%s", t); return 1; }
     finish = js_str(ch0, "finish_reason", finish);
   }
-  /* Ollama native /api/chat fallback: message.content */
+
   const char *om = js_str(js_obj(j, "message"), "content", "");
   if (*om) { snprintf(out, cap, "%s", om); return 1; }
+
   const char *fm = finish_msg(finish);
   snprintf(err, ecap, "%s", fm ? fm : T("Empty AI response"));
   return 0;
@@ -357,8 +438,8 @@ static void finish_picks(AiJob *j) {
   memset(&res, 0, sizeof res);
   for (int i = 0; i < j->ncand && res.n < AI_MAX_PICKS; i++) {
     if (!j->cand[i].found || !j->cand[i].item.id[0]) continue;
-    /* never recommend what is already watched or marked "Not for me" in the Library */
-    cJSON *lb = lib_get(j->cand[i].item.id); const cJSON *lst = js_obj(lb, "state");
+    cJSON *lb = lib_get(j->cand[i].item.id);
+    const cJSON *lst = js_obj(lb, "state");
     if (lb && lst && (js_bool(lst, "flaggedWatched", 0) || js_num(lst, "timesWatched", 0) > 0 || js_num(lst, "overallTimeWatched", 0) > 15 * 60000.0)) continue;
     if (taste_hidden(j->cand[i].item.id)) continue;
     int dup = 0;
@@ -422,9 +503,17 @@ static void on_cand_meta(int status, const unsigned char *body, size_t len, void
 }
 
 static void parse_and_resolve_picks(AiJob *j, const char *raw) {
-  /* Locate JSON array [...] even if model wrapped it in markdown fences or prose */
-  const char *s = strchr(raw, '[');
-  const char *e = strrchr(raw, ']');
+  char stripped[4096];
+  /* Strip any <think> block before searching for JSON array */
+  const char *src = raw;
+  if (!strncasecmp(src, "<think>", 7)) {
+    const char *end = strcasestr(src + 7, "</think>");
+    if (end) src = end + 8;
+  }
+  snprintf(stripped, sizeof stripped, "%s", src);
+
+  const char *s = strchr(stripped, '[');
+  const char *e = strrchr(stripped, ']');
   cJSON *arr = NULL;
   if (s && e && e > s) {
     size_t n = (size_t)(e - s + 1);
@@ -483,7 +572,7 @@ static void on_ai_http(int status, const unsigned char *body, size_t len, void *
   AiJob *j = ud;
   j->netId = 0;
   if (j->cancelled) { job_unlink(j); free(j); return; }
-  if (j->cfgGen != aiGen) { /* the provider or its key changed since this was sent: tell the caller, cache nothing */
+  if (j->cfgGen != aiGen) {
     char gone[64]; snprintf(gone, sizeof gone, "%s", T("AI request cancelled"));
     if (j->isPick) { AiPickList er; memset(&er, 0, sizeof er); snprintf(er.err, sizeof er.err, "%s", gone); if (j->pickCb) j->pickCb(0, &er, j->ud); }
     else if (j->textCb) j->textCb(0, gone, j->ud);
@@ -538,9 +627,8 @@ static void on_ai_http(int status, const unsigned char *body, size_t len, void *
   job_unlink(j); free(j);
 }
 
-/* Dispatch chat completion against Gemini, OpenAI-compatible, or Ollama.
-   effort (Gemini 4 only): 0 low, 1 medium, 2 high: thinking tokens count toward maxTokens */
-enum { AI_THINK_LOW = 0, AI_THINK_MED = 1, AI_THINK_HIGH = 2 };
+enum { AI_THINK_LOW = 0, AI_THINK_MED = 1 };
+
 static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTokens, int effort, int jsonMode,
                         const char *cacheKey, int isPick, AiTextCb textCb, AiPickCb pickCb, void *ud) {
   if (!ai_enabled()) {
@@ -560,9 +648,10 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     snprintf(base, sizeof base, "%s", ai_url());
     size_t bl = strlen(base);
     while (bl > 0 && base[bl - 1] == '/') base[--bl] = 0;
-    const char *mp = model; if (!strncmp(mp, "models/", 7)) mp += 7; /* (a model copied as "models/gemini-..." still works) */
+    const char *mp = model;
+    if (!strncmp(mp, "models/", 7)) mp += 7;
     snprintf(url, sizeof url, "%s/%s:generateContent", base, mp);
-    if (key && *key) snprintf(hdr, sizeof hdr, "x-goog-api-key: %s", key); /* (the key in a header, never in the address) */
+    if (key && *key) snprintf(hdr, sizeof hdr, "x-goog-api-key: %s", key);
 
     cJSON *root = cJSON_CreateObject();
     cJSON *sys = cJSON_CreateObject();
@@ -580,21 +669,35 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
     cJSON *gc = cJSON_AddObjectToObject(root, "generationConfig");
     cJSON_AddNumberToObject(gc, "maxOutputTokens", maxTokens);
     if (jsonMode) cJSON_AddStringToObject(gc, "responseMimeType", "application/json");
-    /* Gemini 4: no sampling knobs; the thinking level is the quality/latency control (and its tokens share the cap) */
-    if (!strncmp(mp, "gemini-4", 8)) {
+
+    /* Model-appropriate thinking configuration for fast, reliable TV/phone responses */
+    if (!strncmp(mp, "gemini-2.5-flash", 16)) {
       cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
-      cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_HIGH ? "HIGH" : effort >= AI_THINK_MED ? "MEDIUM" : "LOW");
+      cJSON_AddNumberToObject(tc, "thinkingBudget", effort >= AI_THINK_MED ? 256 : 0);
+    } else if (!strncmp(mp, "gemini-3", 8)) {
+      cJSON *tc = cJSON_AddObjectToObject(gc, "thinkingConfig");
+      cJSON_AddStringToObject(tc, "thinkingLevel", effort >= AI_THINK_MED ? "LOW" : "MINIMAL");
+    } else {
+      cJSON_AddNumberToObject(gc, "temperature", jsonMode ? 0.65 : 0.45);
     }
-    /* fiction is full of violence and scares: let the answer through unless it is truly severe */
+
     cJSON *ss = cJSON_AddArrayToObject(root, "safetySettings");
-    static const char *const CATS[4] = { "HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT" };
-    for (int i = 0; i < 4; i++) { cJSON *s = cJSON_CreateObject(); cJSON_AddStringToObject(s, "category", CATS[i]); cJSON_AddStringToObject(s, "threshold", "BLOCK_ONLY_HIGH"); cJSON_AddItemToArray(ss, s); }
+    static const char *const CATS[4] = {
+      "HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH",
+      "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"
+    };
+    for (int i = 0; i < 4; i++) {
+      cJSON *s = cJSON_CreateObject();
+      cJSON_AddStringToObject(s, "category", CATS[i]);
+      cJSON_AddStringToObject(s, "threshold", "BLOCK_ONLY_HIGH");
+      cJSON_AddItemToArray(ss, s);
+    }
 
     payload = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
   } else {
-    /* OpenAI-compatible & Ollama (/v1/chat/completions) */
-    snprintf(url, sizeof url, "%s", ai_url());
+    /* OpenAI-compatible & local Ollama / LM Studio (/v1/chat/completions) */
+    normalize_endpoint(prov, ai_url(), url, sizeof url);
     if (key && *key) snprintf(hdr, sizeof hdr, "Authorization: Bearer %s", key);
 
     cJSON *root = cJSON_CreateObject();
@@ -626,7 +729,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
 
   j->netId = net_post_hdr_t(url, payload, "application/json", hdr[0] ? hdr : NULL, AI_TIMEOUT_MS, on_ai_http, j);
   free(payload);
-  if (!j->netId) { /* (no request could be made: say so, never wait for an answer that will not come) */
+  if (!j->netId) {
     job_unlink(j);
     if (isPick && pickCb) { AiPickList er; memset(&er, 0, sizeof er); snprintf(er.err, sizeof er.err, "%s", T("AI request failed")); pickCb(0, &er, ud); }
     else if (textCb) textCb(0, T("AI request failed"), ud);
@@ -639,43 +742,98 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
 unsigned ai_test(AiTextCb cb, void *ud) {
   char sys[160];
   snprintf(sys, sizeof sys, "Reply with exactly one short sentence confirming connection in %s.", lang_directive());
-  return ai_send(sys, "Say OK.", 512, AI_THINK_LOW, 0, NULL, 0, cb, NULL, ud);
+  return ai_send(sys, "Say OK.", 128, AI_THINK_LOW, 0, NULL, 0, cb, NULL, ud);
+}
+
+/* Helper: append metadata facts (year, genres, cast, synopsis) to ground AI and eliminate wrong-title hallucinations */
+static void append_title_grounding(const char *type, const char *id, int sn, int ep, int includeCurEp, char *out, size_t cap) {
+  out[0] = 0;
+  if (!id || !*id) return;
+  const cJSON *m = sb_meta_cached(type && *type ? type : "movie", id);
+  if (!m) m = sb_meta_cached("series", id);
+  if (!m) m = sb_meta_cached("movie", id);
+  if (!m) return;
+
+  const char *yr = js_str(m, "releaseInfo", js_str(m, "year", ""));
+  if (*yr) { size_t l = strlen(out); snprintf(out + l, cap - l, "Year: %.12s. ", yr); }
+
+  const cJSON *gs = js_arr(m, "genres"); if (!gs) gs = js_arr(m, "genre");
+  if (gs && cJSON_GetArraySize(gs) > 0) {
+    size_t l = strlen(out); snprintf(out + l, cap - l, "Genres: ");
+    const cJSON *g; int ng = 0;
+    cJSON_ArrayForEach(g, gs) if (cJSON_IsString(g) && ng < 4) {
+      l = strlen(out); snprintf(out + l, cap - l, "%s%s", ng ? ", " : "", g->valuestring); ng++;
+    }
+    l = strlen(out); snprintf(out + l, cap - l, ". ");
+  }
+
+  const cJSON *cast = js_arr(m, "cast");
+  if (cast && cJSON_GetArraySize(cast) > 0) {
+    size_t l = strlen(out); snprintf(out + l, cap - l, "Cast: ");
+    const cJSON *c; int nc = 0;
+    cJSON_ArrayForEach(c, cast) if (cJSON_IsString(c) && nc < 8) {
+      l = strlen(out); snprintf(out + l, cap - l, "%s%s", nc ? ", " : "", c->valuestring); nc++;
+    }
+    l = strlen(out); snprintf(out + l, cap - l, ".\n");
+  }
+
+  const char *desc = js_str(m, "description", js_str(m, "overview", ""));
+  if (desc && *desc) { size_t l = strlen(out); snprintf(out + l, cap - l, "Synopsis: %.420s\n", desc); }
+
+  if (includeCurEp && sn > 0 && ep > 0) {
+    const cJSON *vids = js_arr(m, "videos"), *v;
+    cJSON_ArrayForEach(v, vids) {
+      if ((int)js_num(v, "season", 0) == sn && (int)js_num(v, "episode", 0) == ep) {
+        const char *en = js_str(v, "name", js_str(v, "title", ""));
+        const char *eo = js_str(v, "overview", "");
+        if (*en || *eo) {
+          size_t l = strlen(out);
+          snprintf(out + l, cap - l, "Current episode S%dE%d%s%s: %.280s\n", sn, ep, *en ? " - " : "", en, eo);
+        }
+        break;
+      }
+    }
+  }
 }
 
 /* ---- Feature 2: Spoiler-Free "Previously On..." Recap ---- */
 unsigned ai_recap(const char *title, const char *id, int sn, int ep, AiTextCb cb, void *ud) {
   if (!title || !*title) return 0;
-  int isSeries = sn > 0 && ep > 0; /* (a film: the premise alone, no episode at all) */
+  int isSeries = sn > 0 && ep > 0;
   if (sn < 1) sn = 1;
   if (ep < 1) ep = 1;
-  char ck[192];
-  snprintf(ck, sizeof ck, "recap:%s:%d:%d:%s", id && *id ? id : title, sn, ep, i18n_lang());
+  char ck[208];
+  snprintf(ck, sizeof ck, "recap:%s:%d:%d:%s:%s", id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0, ai_model(), i18n_lang());
   const char *hit = txt_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 
-  /* grounded in the show's own description and the previous episodes' notes (no future ones) */
-  char ctx[1400] = ""; const cJSON *m = id && *id ? sb_meta_cached("series", id) : NULL;
-  if (!m && id && *id) m = sb_meta_cached("movie", id);
-  const char *desc = m ? js_str(m, "description", js_str(m, "overview", "")) : "";
-  if (desc && *desc) { snprintf(ctx, sizeof ctx, "Series description: %.500s\n", desc); }
-  const cJSON *vids = m ? js_arr(m, "videos") : NULL, *v; int kept = 0; char prev[3][420]; int np = 0;
-  cJSON_ArrayForEach(v, vids) {
-    int vs = (int)js_num(v, "season", 0), ve = (int)js_num(v, "episode", 0);
-    if (vs <= 0 || ve <= 0 || (vs > sn) || (vs == sn && ve >= ep)) continue;
-    const char *o = js_str(v, "overview", "");
-    if (!o || !*o) continue;
-    if (np < 3) { snprintf(prev[np], sizeof prev[np], "S%dE%d: %.300s", vs, ve, o); np++; }
-    else { memmove(prev[0], prev[1], sizeof prev[0]); memmove(prev[1], prev[2], sizeof prev[1]); snprintf(prev[2], sizeof prev[2], "S%dE%d: %.300s", vs, ve, o); }
-    kept++;
+  char ctx[1600] = "";
+  append_title_grounding(isSeries ? "series" : "movie", id, sn, ep, 0, ctx, sizeof ctx);
+
+  if (isSeries && id && *id) {
+    const cJSON *m = sb_meta_cached("series", id);
+    const cJSON *vids = m ? js_arr(m, "videos") : NULL, *v;
+    char prev[3][360]; int np = 0;
+    cJSON_ArrayForEach(v, vids) {
+      int vs = (int)js_num(v, "season", 0), ve = (int)js_num(v, "episode", 0);
+      if (vs <= 0 || ve <= 0 || (vs > sn) || (vs == sn && ve >= ep)) continue;
+      const char *o = js_str(v, "overview", "");
+      if (!o || !*o) continue;
+      if (np < 3) { snprintf(prev[np], sizeof prev[np], "S%dE%d: %.260s", vs, ve, o); np++; }
+      else { memmove(prev[0], prev[1], sizeof prev[0]); memmove(prev[1], prev[2], sizeof prev[1]); snprintf(prev[2], sizeof prev[2], "S%dE%d: %.260s", vs, ve, o); }
+    }
+    if (np) {
+      size_t l = strlen(ctx);
+      snprintf(ctx + l, sizeof ctx - l, "Recent previous episodes:\n%s\n%s\n%s", prev[0], np > 1 ? prev[1] : "", np > 2 ? prev[2] : "");
+    }
   }
-  if (np) { size_t l = strlen(ctx); snprintf(ctx + l, sizeof ctx - l, "Recent previous episodes:\n%s\n%s\n%s", prev[0], np > 1 ? prev[1] : "", np > 2 ? prev[2] : ""); }
-  char sys[512], usr[2200];
+
+  char sys[512], usr[2400];
   snprintf(sys, sizeof sys,
            "You are a spoiler-free TV guide inside a streaming app. Reply strictly in %s. "
            "Write 3 to 4 concise bullet points (plain text, no markdown headers or bold). "
            "CRITICAL RULE: Summarize ONLY events that happened STRICTLY BEFORE the requested episode. "
-           "NEVER mention, hint at, or spoil anything from the requested episode or any later episode/season. "
-           "Use the supplied description and previous-episode notes as the only canon; do not invent plot.",
+           "NEVER mention, hint at, or spoil anything from the requested episode or any later episode/season.",
            lang_directive());
   if (!isSeries) {
     snprintf(usr, sizeof usr,
@@ -698,8 +856,7 @@ unsigned ai_recap(const char *title, const char *id, int sn, int ep, AiTextCb cb
              "Give me a brief 3-bullet spoiler-free premise and main characters introduction with zero plot spoilers.\n%s",
              title, ctx);
   }
-  (void)kept;
-  return ai_send(sys, usr, 1536, AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 900, AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 4: X-Ray AI Companion ---- */
@@ -718,15 +875,18 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
   if (!title || !*title) return 0;
   if (mode < 0 || mode >= AI_XR_N) mode = 0;
   int isSeries = type && !strcmp(type, "series") && sn > 0 && ep > 0;
-  if (mode == AI_XR_RECAP) return isSeries ? ai_recap(title, id, sn, ep, cb, ud) : ai_recap(title, id, 0, 0, cb, ud); /* (a film: the premise, no plot spoilers) */
-  int bucket = posMin / 15; /* every mode answers "up to this point": cached per 15-minute window so pausing again is instant and a later pause asks again */
-  char ck[192];
-  snprintf(ck, sizeof ck, "xr:%d:%s:%d:%d:%d:%s", mode, id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0,
-           bucket, i18n_lang());
+  if (mode == AI_XR_RECAP) return isSeries ? ai_recap(title, id, sn, ep, cb, ud) : ai_recap(title, id, 0, 0, cb, ud);
+  int bucket = posMin / 15;
+  char ck[208];
+  snprintf(ck, sizeof ck, "xr:%d:%s:%d:%d:%d:%s:%s", mode, id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0,
+           bucket, ai_model(), i18n_lang());
   const char *hit = txt_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 
-  char sys[512], usr[640], where[128] = "";
+  char ground[1100] = "";
+  append_title_grounding(type, id, sn, ep, 1, ground, sizeof ground);
+
+  char sys[512], usr[2048], where[128] = "";
   if (isSeries) snprintf(where, sizeof where, "Season %d Episode %d (around minute %d)", sn, ep, posMin > 0 ? posMin : 1);
   else if (posMin > 2) snprintf(where, sizeof where, "(around minute %d)", posMin);
   else snprintf(where, sizeof where, "(near the beginning)");
@@ -734,23 +894,24 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
   snprintf(sys, sizeof sys,
            "You are a concise, spoiler-safe X-Ray movie/TV companion inside a video player. Reply strictly in %s. "
            "Keep it tight (4 short bullet points, plain text, no markdown headers or bold) so it fits cleanly on screen. "
+           "Use the supplied metadata (year, cast, synopsis) to ensure you discuss the exact right film/show. "
            "NEVER spoil twists, deaths, or endings beyond the viewer's current timestamp.",
            lang_directive());
 
   if (mode == AI_XR_CHARS) {
-    snprintf(usr, sizeof usr, "Viewer is watching %s \"%s\" %s. List the 4-5 key characters introduced so far and their roles/relationships without spoiling future twists.",
-             isSeries ? "the series" : "the film", title, where);
+    snprintf(usr, sizeof usr, "Viewer is watching %s \"%s\" %s. List 4-5 key characters introduced so far and their roles/relationships without spoiling future twists.\n%s",
+             isSeries ? "the series" : "the film", title, where, ground);
   } else if (mode == AI_XR_STORY) {
-    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s and wants a quick spoiler-free catch-up of what is happening up to this point.",
-             isSeries ? "the series" : "the film", title, where);
+    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s and wants a quick spoiler-free catch-up of what is happening up to this point.\n%s",
+             isSeries ? "the series" : "the film", title, where, ground);
   } else if (mode == AI_XR_TRIVIA) {
-    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Share 3-4 fun, spoiler-free behind-the-scenes trivia facts, filming details, or subtle Easter eggs.",
-             isSeries ? "the series" : "the film", title, where);
+    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Share 3-4 fun, spoiler-free behind-the-scenes trivia facts, filming details, or subtle Easter eggs.\n%s",
+             isSeries ? "the series" : "the film", title, where, ground);
   } else {
-    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Highlight 3-4 notable themes, visual motifs, or soundtrack/cinematography details without spoiling the ending.",
-             isSeries ? "the series" : "the film", title, where);
+    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Highlight 3-4 notable themes, visual motifs, or soundtrack/cinematography details without spoiling the ending.\n%s",
+             isSeries ? "the series" : "the film", title, where, ground);
   }
-  return ai_send(sys, usr, 2048, mode == AI_XR_STORY || mode == AI_XR_THEMES ? AI_THINK_MED : AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
+  return ai_send(sys, usr, 1024, mode == AI_XR_STORY || mode == AI_XR_THEMES ? AI_THINK_MED : AI_THINK_LOW, 0, ck, 0, cb, NULL, ud);
 }
 
 /* ---- Feature 3: Mood / Natural-Language Discovery ---- */
@@ -778,7 +939,6 @@ const char *ai_mood_prompt(int mood) {
   }
 }
 
-/* Build compact user taste summary from local tasteMarks + library (no network calls) */
 static void build_taste_context(char *out, size_t cap) {
   char likes[700] = "", avoid[700] = "";
   int nLike = 0, nAvoid = 0;
@@ -848,8 +1008,8 @@ static void build_taste_context(char *out, size_t cap) {
 
 unsigned ai_discover(const char *prompt, AiPickCb cb, void *ud) {
   if (!prompt || !*prompt) return 0;
-  char ck[192];
-  snprintf(ck, sizeof ck, "disc:%.140s:%u:%s", prompt, lib_version(), i18n_lang()); /* (a change in the Library or the taste marks asks again) */
+  char ck[208];
+  snprintf(ck, sizeof ck, "disc:%.120s:%u:%s:%s", prompt, lib_version(), ai_model(), i18n_lang());
   const AiPickList *hit = pick_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 
@@ -865,5 +1025,5 @@ unsigned ai_discover(const char *prompt, AiPickCb cb, void *ud) {
            lang_directive(), lang_directive());
   snprintf(usr, sizeof usr, "Request: %s\n%s", prompt, tasteBuf[0] ? tasteBuf : "Suggest a great diverse mix.");
 
-  return ai_send(sys, usr, 3072, AI_THINK_MED, 1, ck, 1, NULL, cb, ud);
+  return ai_send(sys, usr, 1600, AI_THINK_MED, 1, ck, 1, NULL, cb, ud);
 }
