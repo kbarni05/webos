@@ -1,25 +1,20 @@
 {
-  "version": "1.2.39",
+  "version": "1.2.41",
   "items": [
     {
-      "icon": "lib_seen",
-      "title": "Post-credit stingers are never skipped",
-      "text": "If the stinger lookup finished after the credits card came up, the next-episode countdown could already be running. The countdown now waits for the lookup, stops when a stinger exists, and the card updates itself when the next episode's details arrive late."
-    },
-    {
-      "icon": "lib_seen",
-      "title": "Pausing at the credits pauses everything",
-      "text": "Pausing during the credits used to leave the next-episode countdown running. A pause now stops it, as it already did for Skip intro and Skip recap."
+      "icon": "set_keys",
+      "title": "Reworked AI Engine & Verified Public Presets",
+      "text": "Switched the default Gemini model from non-public codenames to verified Gemini 2.5 Flash (with auto-migration), added a shared preset catalog across TV and Phone, and normalized local Ollama/LM Studio URLs automatically."
     },
     {
       "icon": "info",
-      "title": "Smaller UI fixes",
-      "text": "The phone's X-Ray AI tab no longer lights up the first option before you ask anything, and the TV's Previously on recap card scales its type to fit so long recaps never run under the footer."
+      "title": "Metadata-Grounded X-Ray AI & Cleaner Answers",
+      "text": "X-Ray AI now receives each title's exact year, genres, cast, synopsis, and current episode context to eliminate wrong-title hallucinations, and strips Gemini thought parts and <think> reasoning tags cleanly."
     },
     {
-      "icon": "info",
-      "title": "AI companion & presets",
-      "text": "Gemini 4 Hydrogen by default, service presets, spoiler-free recaps, mood discovery, X-Ray AI and the phone's hold-menu Previously on, with all recent fixes."
+      "icon": "set_sync",
+      "title": "Thread-Safe QR Setup, TV Preset Switcher & Real Error Messages",
+      "text": "Fixed a thread-safety race when saving AI settings from the TV QR page, added a direct TV preset switcher under Keys, and surfaced real provider error messages on connection tests."
     },
     "And much more."
   ],
