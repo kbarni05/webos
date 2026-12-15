@@ -847,16 +847,20 @@ static void draw(void) {
       }
       y += rh;
     } }
-  /* the facts: the awards in gold, the country, plus live "Ends at HH:MM" */
+  /* the facts: the awards in gold, the country, plus live "Ends at HH:MM" (cached per minute) */
   { int rmin = D.meta ? atoi(js_str(D.meta, "runtime", "0")) : 0;
     CwInfo cw2; if (lib_cw_info(&D.p.it, &cw2) && cw2.leftMin >= 1) rmin = (int)(cw2.leftMin + 0.5f);
-    char endTxt[48] = "";
+    static int cRmin = -1, cH12 = -1; static long cMin = -1; static unsigned cIg; static char endTxt[48];
     if (rmin > 0 && rmin < 600) {
-      time_t et = time(NULL) + (time_t)rmin * 60; struct tm lt; memset(&lt, 0, sizeof lt); localtime_r(&et, &lt);
-      char hm[16]; if (!strcmp(store_get("clockFormat", "24"), "12")) { int h12 = lt.tm_hour % 12; if (!h12) h12 = 12; snprintf(hm, sizeof hm, "%d:%02d %s", h12, lt.tm_min, lt.tm_hour >= 12 ? "PM" : "AM"); }
-      else snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
-      snprintf(endTxt, sizeof endTxt, "%s", T1("Ends at {t}", "t", hm));
-    }
+      time_t nowT = time(NULL); long curM = (long)(nowT / 60); int h12 = !strcmp(store_get("clockFormat", "24"), "12");
+      if (rmin != cRmin || curM != cMin || h12 != cH12 || cIg != i18n_gen()) {
+        cRmin = rmin; cMin = curM; cH12 = h12; cIg = i18n_gen();
+        time_t et = nowT + (time_t)rmin * 60; struct tm lt; memset(&lt, 0, sizeof lt); localtime_r(&et, &lt);
+        char hm[16]; if (h12) { int hr = lt.tm_hour % 12; if (!hr) hr = 12; snprintf(hm, sizeof hm, "%d:%02d %s", hr, lt.tm_min, lt.tm_hour >= 12 ? "PM" : "AM"); }
+        else snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
+        snprintf(endTxt, sizeof endTxt, "%s", T1("Ends at {t}", "t", hm));
+      }
+    } else endTxt[0] = 0;
     if (D.nfacts || endTxt[0]) { y += 12; float fx = lx, fy = y, flh = text_line_height(24);
       for (int i = 0; i < 3; i++) { if (!D.facts[i][0]) continue; uint32_t c = i == 0 ? RGB(0xf5, 0xc5, 0x18) : WHITE_A(204); float iw = 24 + 8;
         icon_draw(i == 0 ? "d_award" : i == 1 ? "d_country" : "collection", rtl ? fx - 24 : fx, fy + flh / 2 - 12, 24, i == 0 ? c : WHITE_A(166));

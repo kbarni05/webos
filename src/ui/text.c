@@ -831,6 +831,11 @@ int text_wrap_count(const char *utf8, float maxW, int maxLines, int px, int weig
   const char *lines[12]; int ell; if (!utf8 || !*utf8) return 0;
   return wrap_cached(utf8, maxW, maxLines > 12 ? 12 : maxLines, px, weight, tracking, lines, &ell);
 }
+void text_trim(void) {
+  text_gc();
+  for (int i = 0; i < WC_N; i++) if (wcache[i].key) { free(wcache[i].key); wcache[i].key = NULL; wcache[i].hash = 0; }
+  for (int i = 0; i < WR_N; i++) if (wrcache[i].key || wrcache[i].buf) { free(wrcache[i].key); free(wrcache[i].buf); memset(&wrcache[i], 0, sizeof wrcache[i]); }
+}
 int text_wrapped_ready(const char *utf8, float maxW, int maxLines, int px, int weight, float tracking) {
   const char *lines[12]; int ell, ok = 1; if (!utf8 || !*utf8) return 1;
   int nl = wrap_cached(utf8, maxW, maxLines > 12 ? 12 : maxLines, px, weight, tracking, lines, &ell);
