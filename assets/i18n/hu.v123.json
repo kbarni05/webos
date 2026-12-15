@@ -483,5 +483,7 @@
   "not encrypted (update server)": "nincs titkosítva (frissítsd a szervert)",
   "{n}d ago": "{n} napja",
   "{n}h ago": "{n} órája",
-  "{n}m ago": "{n} perce"
+  "{n}m ago": "{n} perce",
+  "Highest rated": "Legjobb értékelés",
+  "Removed from history": "Eltávolítva az előzményekből"
 }

@@ -840,7 +840,7 @@ static void tick(float dt) {
       if (cJSON_IsObject(obj)) { int applied = 0; const cJSON *it; cJSON_ArrayForEach(it, obj) {
           if (!it->string || !strcmp(it->string, "user") || !strcmp(it->string, "authKey")) continue;
           if (cJSON_IsString(it) && it->valuestring) { store_set(it->string, it->valuestring); applied++; } }
-        store_flush(); play_layout(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
+        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
       cJSON_Delete(obj); } }
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }

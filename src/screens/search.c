@@ -146,6 +146,20 @@ static void hist_save(const char *q) {
   store_set("searchHistory", out);
 }
 static void hist_clear(void) { store_set("searchHistory", ""); S.nsug = 0; S.histMode = 0; if (S.zone == 1) S.zone = 0; }
+static void hist_remove(int idx) {
+  if (!S.histMode || idx < 0 || idx >= S.nsug - 1) return;
+  const char *raw = store_get("searchHistory", ""); if (!raw || !*raw) return;
+  char buf[512], out[512] = ""; snprintf(buf, sizeof buf, "%s", raw);
+  size_t o = 0; int kept = 0;
+  for (char *t = strtok(buf, "|"); t; t = strtok(NULL, "|")) {
+    if (*t && strcasecmp(t, S.sug[idx]) != 0) o += snprintf(out + o, sizeof out - o, "%s%s", kept++ ? "|" : "", t);
+  }
+  store_set("searchHistory", out);
+  hist_fill();
+  if (S.si >= S.nsug) S.si = S.nsug ? S.nsug - 1 : 0;
+  if (!S.nsug && S.zone == 1) S.zone = 0;
+  toast(T("Removed from history"), 1600, NULL);
+}
 static void build_filter_pills(const char names[6][128], int nn) {
   S.histMode = 0; S.nsug = 0;
   if (!S.q[0] || S.link[0]) return;
@@ -310,6 +324,7 @@ static int key(int k) {
         snprintf(S.q, sizeof S.q, "%.40s", S.sug[S.si]); S.livePending = 0; live();
       }
     }
+    else if (k == K_YELLOW && S.histMode && S.si < S.nsug - 1) { hist_remove(S.si); return 1; }
     else if (k == K_BACK) { S.zone = 0; return 1; }
     if (k != K_OK && z0 == S.zone && si0 == S.si) nudge_start(&S.nudge, k);
   } else {
@@ -343,8 +358,10 @@ static void tick(float dt) {
   { int k = 0; for (int i = 0; i < S.ngh; i++) if (app_now() - S.gh[i].goneAt < 0.2) S.gh[k++] = S.gh[i]; S.ngh = k; }
   phone_tick();
   int act = !topNav.active;
-  float x, y, w; key_rect(key_at(S.kr, S.kc), &x, &y, &w);
-  if (!S.kfShown) { tween_set(&S.kfx, x); tween_set(&S.kfy, y); tween_set(&S.kfw, w); S.kfShown = 1; } else { tween_to(&S.kfx, x, 0.14f, EASE_OUT); tween_to(&S.kfy, y, 0.14f, EASE_OUT); tween_to(&S.kfw, w, 0.14f, EASE_OUT); }
+  if (S.kr >= 0) {
+    float x, y, w; key_rect(key_at(S.kr, S.kc), &x, &y, &w);
+    if (!S.kfShown) { tween_set(&S.kfx, x); tween_set(&S.kfy, y); tween_set(&S.kfw, w); S.kfShown = 1; } else { tween_to(&S.kfx, x, 0.14f, EASE_OUT); tween_to(&S.kfy, y, 0.14f, EASE_OUT); tween_to(&S.kfw, w, 0.14f, EASE_OUT); }
+  }
   int row = S.ri / SGC; tween_to(&S.gridY, -(row > 1 ? (row - 1) * SROWH : 0), 0.3f, EASE_OUT);
   if (act && S.zone == 2 && S.ri < S.items.n) { float gx = (app_rtl() ? SB_W - RIGHT_X - 236 - (S.ri % SGC) * 272 : RIGHT_X + (S.ri % SGC) * 272), gy = row * SPITCH; ring_to(&S.ring, gx, gy, 0); } else ring_hide(&S.ring);
 }
