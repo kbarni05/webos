@@ -18,8 +18,10 @@ unsigned credits_gen(void) { return gen; }
 static Title *find(const char *id) { for (int i = 0; i < KEEP; i++) if (titles[i].id[0] && !strcmp(titles[i].id, id)) return &titles[i]; return NULL; }
 static Title *slot(void) { Title *o = &titles[0]; for (int i = 0; i < KEEP; i++) { if (!titles[i].id[0]) return &titles[i]; if (titles[i].use < o->use) o = &titles[i]; } return o; }
 static void put(Title *t, const char *name, const char *role, const char *path, int tid, int kind) {
-  if (t->n >= MAXC || !name || !*name) return; if (tid) for (int i = 0; i < t->n; i++) if (t->c[i].tid == tid && t->c[i].kind == kind) return; /* (a name with no TMDB id, from Cinemeta: no id to compare) */
-  Credit *c = &t->c[t->n++]; memset(c, 0, sizeof *c); snprintf(c->name, sizeof c->name, "%s", name); snprintf(c->role, sizeof c->role, "%s", role ? role : "");
+  char nb[128], rb[96]; js_html_unescape(name, nb, sizeof nb); js_html_unescape(role ? role : "", rb, sizeof rb);
+  if (t->n >= MAXC || !nb[0]) return;
+  for (int i = 0; i < t->n; i++) { if (tid && t->c[i].tid == tid && t->c[i].kind == kind) return; if (t->c[i].kind == kind && !strcasecmp(t->c[i].name, nb)) return; } /* (the same person from two feeds, or one with an HTML entity in the name) */
+  Credit *c = &t->c[t->n++]; memset(c, 0, sizeof *c); snprintf(c->name, sizeof c->name, "%s", nb); snprintf(c->role, sizeof c->role, "%s", rb);
   if (path && *path) snprintf(c->img, sizeof c->img, "https://image.tmdb.org/t/p/w185%s", path); c->tid = tid; c->kind = kind; }
 /* a credits answer (a film's credits, a series' aggregate credits) into the title: directors and writers first (a film's), then the cast */
 static void take(Title *t, const cJSON *j) {
@@ -140,8 +142,9 @@ static void tiffara_role(const cJSON *x, char *out, size_t cap) {
   cJSON_ArrayForEach(e, ch) {
     if (!cJSON_IsString(e) || !e->valuestring[0]) continue;
     if (k >= 2) break;
+    char cb[128]; js_html_unescape(e->valuestring, cb, sizeof cb);
     if (k && o + 4 < cap) o += (size_t)snprintf(out + o, cap - o, " / ");
-    o += (size_t)snprintf(out + o, cap - o, "%s", e->valuestring);
+    o += (size_t)snprintf(out + o, cap - o, "%s", cb);
     k++;
   }
 }
@@ -155,7 +158,8 @@ static void tiffara_apply(Title *t, const cJSON *j) {
   cJSON_ArrayForEach(x, arr) {
     const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
     if (!dname || !*dname) continue;
-    int idx = has_person_ci(t, dname);
+    char dn[128]; js_html_unescape(dname, dn, sizeof dn); if (!dn[0]) continue;
+    int idx = has_person_ci(t, dn);
     if (idx < 0) continue;
     char role[96], img[300];
     tiffara_role(x, role, sizeof role);
@@ -170,12 +174,13 @@ static void tiffara_apply(Title *t, const cJSON *j) {
     cJSON_ArrayForEach(x, arr) {
       const char *cat = js_str(x, "category", "");
       const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
-      if (!dname || !*dname || has_person_ci(t, dname) >= 0) continue;
+      if (!dname || !*dname) continue;
+      char dn[128]; js_html_unescape(dname, dn, sizeof dn); if (!dn[0] || has_person_ci(t, dn) >= 0) continue;
       int kind = -1;
       if (!strcmp(cat, "director") && nd < 2) { kind = CRED_DIRECTOR; nd++; }
       else if (!strcmp(cat, "writer") && nw < 2) { kind = CRED_WRITER; nw++; }
       if (kind < 0) continue;
-      put(t, dname, "", NULL, 0, kind);
+      put(t, dn, "", NULL, 0, kind);
       const cJSON *pi = js_obj(nm, "primaryImage");
       if (t->n > 0 && pi) imdb_thumb_url(js_str(pi, "url", ""), t->c[t->n - 1].img, sizeof t->c[t->n - 1].img);
     }
@@ -187,14 +192,15 @@ static void tiffara_apply(Title *t, const cJSON *j) {
       const char *cat = js_str(x, "category", "");
       if (strcmp(cat, "actor") && strcmp(cat, "actress")) continue;
       const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
-      if (!dname || !*dname || has_person_ci(t, dname) >= 0) continue;
+      if (!dname || !*dname) continue;
+      char dn[128]; js_html_unescape(dname, dn, sizeof dn); if (!dn[0] || has_person_ci(t, dn) >= 0) continue;
       char role[96], img[300];
       tiffara_role(x, role, sizeof role);
       const cJSON *pi = js_obj(nm, "primaryImage");
       imdb_thumb_url(pi ? js_str(pi, "url", "") : "", img, sizeof img);
       if (pass == 0 && (!role[0] || !img[0])) continue;
       if (pass == 1 && !role[0]) continue;
-      put(t, dname, role, NULL, 0, CRED_CAST);
+      put(t, dn, role, NULL, 0, CRED_CAST);
       if (t->n > 0 && img[0]) snprintf(t->c[t->n - 1].img, sizeof t->c[t->n - 1].img, "%s", img);
     }
   }

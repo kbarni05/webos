@@ -46,7 +46,7 @@
 #define PP_STEP 154.0f   /* a face's column 140 + 14 */
 #define BD 76.0f         /* a round button */
 #define BG 16.0f         /* between them */
-#define DESC_LH 39.0f    /* the synopsis: 26px at 1.5, up to 4 clean editorial lines */
+#define DESC_LH 45.0f    /* the synopsis: 30px at 1.5, read comfortably from the sofa */
 typedef struct { int n; const cJSON **eps; int neps; } Season;
 typedef struct { char name[128], id[16], img[600], role[96]; int settled, tid; Tween a, f; } Person; /* role: the part played (TMDB's); tid: TMDB's person id */ /* f: how focused (the face grows a little with the ring on it) */
 typedef struct { int kind; QT x; Tween la, fb; double fAt; int f; } Btn;
@@ -269,8 +269,8 @@ void detail_refresh_watched(void) { if (!D.meta) return; load_watched(); }
 
 /* ---- the people: a strip of faces (directors, writers, then the cast in billing order); the names show at once,
    the faces and IMDb ids arrive one by one ---- */
-static void ppl_add(const char *n) { char t[128]; snprintf(t, sizeof t, "%s", n); char *a = t; while (*a == ' ') a++; char *e = a + strlen(a); while (e > a && e[-1] == ' ') *--e = 0;
-  if (!*a || D.nppl >= MAXPPL) return; for (int i = 0; i < D.nppl; i++) if (!strcmp(D.ppl[i].name, a)) return;
+static void ppl_add(const char *n) { char t[128]; js_html_unescape(n, t, sizeof t); char *a = t; while (*a == ' ') a++; char *e = a + strlen(a); while (e > a && e[-1] == ' ') *--e = 0;
+  if (!*a || D.nppl >= MAXPPL) return; for (int i = 0; i < D.nppl; i++) if (!strcasecmp(D.ppl[i].name, a)) return;
   Person *p = &D.ppl[D.nppl++]; memset(p, 0, sizeof *p); snprintf(p->name, sizeof p->name, "%s", a); }
 static void on_face(int i, const char *id, const char *img, void *ud) {
   if ((unsigned)(uintptr_t)ud != D.gen || i >= D.nppl) return; Person *p = &D.ppl[i];
@@ -282,7 +282,7 @@ static void ppl_build(void) {
   D.nppl = 0;
   { const Credit *c = NULL; int n = credits_get(D.p.it.type, ID(), &c); /* TMDB's people: the cast and the parts they play, with their photos */
     if (n < 0 && app_now() - D.openAt < 2.0) { faces_cancel(); D.pIdx = 0; return; } /* on its way: the row waits for it (2 s at most), never a short list replaced by it */
-    if (n > 0) { int rich = 0; for (int i = 0; i < n && D.nppl < MAXPPL; i++) { int dup = 0; for (int k = 0; k < D.nppl && !dup; k++) dup = !strcmp(D.ppl[k].name, c[i].name); if (dup) continue;
+    if (n > 0) { int rich = 0; for (int i = 0; i < n && D.nppl < MAXPPL; i++) { int dup = 0; for (int k = 0; k < D.nppl && !dup; k++) dup = !strcasecmp(D.ppl[k].name, c[i].name); if (dup) continue;
         Person *p = &D.ppl[D.nppl++]; memset(p, 0, sizeof *p); snprintf(p->name, sizeof p->name, "%s", c[i].name); snprintf(p->img, sizeof p->img, "%s", c[i].img); p->tid = c[i].tid; p->settled = 1; if (c[i].tid > 0 || c[i].img[0]) rich = 1;
         snprintf(p->role, sizeof p->role, "%s", c[i].kind == CRED_DIRECTOR ? T("Director") : c[i].kind == CRED_WRITER ? T("Writer") : c[i].role); }
       D.pIdx = keep < D.nppl ? keep : 0; faces_cancel();
@@ -332,9 +332,9 @@ static void facts_build(void) {
   else if (cJSON_IsArray(cj)) { const cJSON *e; int k = 0; cJSON_ArrayForEach(e, cj) { if (k >= 2 || !cJSON_IsString(e)) break; size_t l = strlen(co); snprintf(co + l, sizeof co - l, "%s%s", k ? ", " : "", e->valuestring); k++; } }
   snprintf(D.facts[1], sizeof D.facts[1], "%s", co); D.nfacts = (D.facts[0][0] || D.facts[1][0] || D.facts[2][0]) ? 1 : 0;
 }
-static const char *desc_text(void) { return js_str(D.meta, "description", D.p.it.description); }
-static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; int nl = text_wrap_count(d, (SB_W - 96) * 0.65f, 4, 26, 400, 0); if (nl < 1) nl = 1; float h = nl * DESC_LH; return h > 160.0f ? 160.0f : h; }
-static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.nppl; i++) { if (text_wrap_count(D.ppl[i].name, 140, 2, 23, 500, 0) > 1) two = 1; if (D.ppl[i].role[0]) role = 1; } return D.nppl ? (two ? 56 : 28) + (role ? 4 + 26 : 0) : 0; } /* (a name on two lines, the part under it) */
+static const char *desc_text(void) { static char buf[4096]; js_html_unescape(js_str(D.meta, "description", D.p.it.description), buf, sizeof buf); return buf; }
+static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; int nl = text_wrap_count(d, (SB_W - 96) * 0.65f, 4, 30, 500, 0); if (nl < 1) nl = 1; float h = nl * DESC_LH; return h > 180.0f ? 180.0f : h; }
+static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.nppl; i++) { if (text_wrap_count(D.ppl[i].name, 140, 2, 24, 600, 0) > 1) two = 1; if (D.ppl[i].role[0]) role = 1; } return D.nppl ? (two ? 58 : 29) + (role ? 4 + 27 : 0) : 0; } /* (a name on two lines, the part under it) */
 
 /* ---- what the page draws, made once: again when the details, the library, the language or the minute move ---- */
 /* one episode card's words and picture address, as draw_ep shows them */
@@ -786,7 +786,7 @@ static void draw_ep(int i, float x, float y, int parts) { /* parts: 1 the still 
   const char *info = r->info;
   if (info[0]) { text_draw(info, tx, ty, 24, 600, WHITE_A(184), 0, TW, al); ty += text_line_height(24); }
   const char *ov = r->ov;
-  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 500, WHITE_A(230), al, 34); else text_draw_wrapped(ov, tx, ty + 8 + (34 - text_line_height(25)) / 2, TW, 3, 25, 500, WHITE_A(230), 0, al, 34); }
+  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(234), al, 38); else text_draw_wrapped(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(234), 0, al, 38); }
 }
 /* best stream on, the focus resting 3 s on an episode: a small glass chip on its still says Down lists all its streams;
    it fades and rises in softly, then breathes very gently and a faint sheen crosses it now and then, for as long as it shows */
@@ -967,7 +967,7 @@ static void draw(void) {
     gfx_opacity_push(D.moreA.v * mk); gfx_offset_push(0, D.moreY.v + 10 * (1 - mk)); float yy = y + 16;
     const char *desc = DC.desc; float dh = DC.descH; if (*desc) {
       float bw = W * 0.65f;
-      text_draw_wrapped(desc, lx, yy, bw, 4, 26, 400, WHITE_A(234), 0, al, DESC_LH);
+      text_draw_wrapped(desc, lx, yy, bw, 4, 30, 500, WHITE_A(242), 0, al, DESC_LH);
       yy += dh;
     }
     if (D.nppl) { float py = yy + 22; /* breathing room under synopsis */ D.pplY = py + D.moreY.v; float rk = D.pRingPop.on ? ring_pop_k(timer_x(&D.pRingPop)) : 1;
@@ -978,7 +978,11 @@ static void draw(void) {
       /* in passes (the placeholders, the faces, the names, the ring): each pass is one batch */
       float nx = nudge_x(&D.nudge), ny = nudge_y(&D.nudge);
       #define PX(i) ((rtl ? lx - (i) * PP_STEP - 140 + D.pScroll.v : lx + (i) * PP_STEP - D.pScroll.v) + (rtl ? 1 : -1) * 36 * (1 - FK[i]))
-      gfx_clip_push(rtl ? 0 : lx - 12, py - 40, rtl ? lx + 12 : SB_W - lx + 12, 124 + 12 + 120); /* (the row scrolls: the faces past its start are cut there) */
+      /* (the row scrolls inside the space left of the cover: the poster column is never covered by faces or names) */
+      { int pOn = D.posterA.v > 0.02f;
+        float cx0 = rtl ? (pOn ? X0 + 330 + 28 : 0) : lx - 12;
+        float cx1 = rtl ? lx + 12 : (pOn ? X1 - 330 - 28 : SB_W);
+        gfx_clip_push(cx0, py - 40, cx1 - cx0, 124 + 12 + 126); }
       #define NX(i) (D.zone == 3 && (i) == D.pIdx ? nx : 0)
       #define NY(i) (D.zone == 3 && (i) == D.pIdx ? ny : 0)
       /* each face: its placeholder or photo, subtle glass ring, then actor name & character role */
@@ -997,8 +1001,8 @@ static void draw(void) {
         if (FK[i] < 0.999f) gfx_opacity_pop();
         if (D.col < 1) hit_add(PX(i), py, 140, 124 + 12 + 58, ppl_focus, NULL, i, 0); }
       for (int i = 0; i < D.nppl; i++) { float ny_ = 0; float x0 = PX(i); if (x0 > SB_W || x0 + 140 < 0) continue;
-        int nl = text_draw_wrapped(D.ppl[i].name, x0 + 70 + NX(i), py + 124 + 12 + NY(i) + ny_, 140, 2, 23, 500, i == pf ? WHITE_A((int)(255 * FK[i])) : WHITE_A((int)(232 * FK[i])), 0, ALIGN_CENTER, 28);
-        if (D.ppl[i].role[0]) text_draw(D.ppl[i].role, x0 + 70 + NX(i), py + 124 + 12 + NY(i) + (nl > 1 ? 56 : 28) + 3, 19, 400, i == pf ? col_alpha(ACC2 | 0xff000000u, FK[i]) : WHITE_A((int)(172 * FK[i])), 0, 140, ALIGN_CENTER); } /* character played, crisp & readable */
+        int nl = text_draw_wrapped(D.ppl[i].name, x0 + 70 + NX(i), py + 124 + 12 + NY(i) + ny_, 140, 2, 24, 600, i == pf ? WHITE_A((int)(255 * FK[i])) : WHITE_A((int)(238 * FK[i])), 0, ALIGN_CENTER, 29);
+        if (D.ppl[i].role[0]) text_draw(D.ppl[i].role, x0 + 70 + NX(i), py + 124 + 12 + NY(i) + (nl > 1 ? 58 : 29) + 3, 20, 400, i == pf ? col_alpha(ACC2 | 0xff000000u, FK[i]) : WHITE_A((int)(188 * FK[i])), 0, 140, ALIGN_CENTER); } /* character played, crisp & readable */
       gfx_clip_pop();
 
       #undef PX

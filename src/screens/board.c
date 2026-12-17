@@ -56,8 +56,8 @@
 #define DESC_PX 27
 #define DESC_LH (27 * 1.5f)
 #define TREND_Y 122.0f      /* Discover: the spotlight's "Trending now", fixed just under the bar's tabs */
-#define DD_PX 25            /* Discover's face: its description a size down */
-#define DD_LH (25 * 1.45f)
+#define DD_PX 27            /* Discover's face: its description, read comfortably from the sofa */
+#define DD_LH (27 * 1.42f)
 #define META_PX 25
 /* cp: each card's resolved picture and words beside its item (cpSt 0 not yet, 1 final, 2 its translation may still
    come); pf: the ranges last fetched ahead (per call site), fetched again only when they move or a picture changes */
@@ -812,7 +812,8 @@ static void hero_cast_fill(const Item *it, char *out, size_t cap) {
   cJSON_ArrayForEach(e, ca) {
     if (n >= 4) break;
     if (!cJSON_IsString(e) || !e->valuestring[0]) continue;
-    o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", e->valuestring);
+    char nb[128]; js_html_unescape(e->valuestring, nb, sizeof nb); if (!nb[0]) continue;
+    o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", nb);
     n++;
   }
   if (!n) {
@@ -820,7 +821,8 @@ static void hero_cast_fill(const Item *it, char *out, size_t cap) {
       if (n >= 4) break;
       if (strcasecmp(js_str(e, "category", ""), "Cast")) continue;
       const char *nm = js_str(e, "name", ""); if (!*nm) continue;
-      o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", nm);
+      char nb[128]; js_html_unescape(nm, nb, sizeof nb); if (!nb[0]) continue;
+      o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", nb);
       n++;
     }
   }
@@ -864,26 +866,26 @@ static const char *desc_fit_w(const char *d, float w, int maxL, int px, int wt, 
 #define CI_DESC_W 720.0f
 /* Cinema's description: always whole, never cut. Up to six lines of 24 over 720; longer, 22 over 860 (as many lines as
    it takes, the block growing upward). px, w, its line height and lines out */
-static void ci_desc_fit(const char *d, int *px, float *w, float *lh, int *n) { *px = 27; *w = 760; *lh = 38; *n = 0; if (!d[0]) return; /* (27 on 38: read from the sofa) */
-  int m = text_wrap_count(d, 760, 6, 27, 400, 0); if (m <= 5) { *n = m; return; }
-  *px = 24; *w = 880; *lh = 34; *n = text_wrap_count(d, 880, 64, 24, 400, 0); }
+static void ci_desc_fit(const char *d, int *px, float *w, float *lh, int *n) { *px = 28; *w = 760; *lh = 40; *n = 0; if (!d[0]) return; /* (28 on 40: read from the sofa) */
+  int m = text_wrap_count(d, 760, 6, 28, 500, 0); if (m <= 5) { *n = m; return; }
+  *px = 25; *w = 880; *lh = 36; *n = text_wrap_count(d, 880, 64, 25, 500, 0); }
 /* Classic: the title's art in a box of its own height (its foot always at the same place), the facts line and the
    description under it, the Play pill fixed over the rows: the description gets the room between, whole, as large as it
    fits (27, 24, then 22 px); only if it does not fit even then, as many whole sentences as do */
-#define CL_ART 120.0f
+#define CL_ART 96.0f
 static float play_h(int px);
 static int play_pill(Board *b);
-static float cl_desc_room(Board *b) { float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, top = HERO_Y + 14 + CL_ART + 20 + metaH + 12;
+static float cl_desc_room(Board *b) { float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, top = HERO_Y + 8 + CL_ART + 12 + metaH + 6;
   return (play_pill(b) ? rows_top(b) - 18 - play_h(26) - 12 : rows_top(b) - 14) - top; }
-static void cl_desc_fit(const char *d, float room, int *px, float *lh, int *n, const char **txt) { static const int P[3] = { 27, 24, 22 }; *txt = d; *n = 0; *px = 27; *lh = 27 * 1.45f; if (!d[0]) return;
-  for (int i = 0; i < 3; i++) { float l = P[i] * 1.45f; int maxL = (int)(room / l); if (maxL < 1) continue; int m = text_wrap_count(d, HERO_W, maxL + 1, P[i], 400, 0); if (m <= maxL) { *px = P[i]; *lh = l; *n = m; return; } }
-  int maxL = (int)(room / (22 * 1.45f)); if (maxL < 1) maxL = 1; *px = 22; *lh = 22 * 1.45f; *txt = desc_fit_w(d, HERO_W, maxL, 22, 400, n); }
+static void cl_desc_fit(const char *d, float room, int *px, float *lh, int *n, const char **txt) { static const int P[3] = { 28, 25, 23 }; *txt = d; *n = 0; *px = 28; *lh = 28 * 1.40f; if (!d[0]) return;
+  for (int i = 0; i < 3; i++) { float l = P[i] * 1.40f; int maxL = (int)(room / l); if (maxL < 1) continue; int m = text_wrap_count(d, HERO_W, maxL + 1, P[i], 500, 0); if (m <= maxL) { *px = P[i]; *lh = l; *n = m; return; } }
+  int maxL = (int)(room / (23 * 1.40f)); if (maxL < 1) maxL = 1; *px = 23; *lh = 23 * 1.40f; *txt = desc_fit_w(d, HERO_W, maxL, 23, 500, n); }
 /* the description's lines all rasterised, as each face draws it (the missing ones are asked for) */
 /* Home's words: Classic across the hero's width; the other layouts as wide and as many lines as their own (st: the layout shown) */
-static int desc_ready(Board *b, const char *d) { int st = b->kind == 0 ? style_shown() : 0; if (!d[0]) return 1; if (b->kind == 1) return text_wrapped_ready(d, 1080, 2, DESC_PX, 400, 0);
-  if (st == LY_CINEMA) { int n, px; float w, lh; ci_desc_fit(d, &px, &w, &lh, &n); return text_wrapped_ready(d, w, n, px, 400, 0); }
-  if (st == LY_UNFOLD) { int n; const char *f = desc_fit(d, 470, 4, 22, &n); return text_wrapped_ready(f, 470, n, 22, 400, 0); }
-  { int px, n; float lh; const char *t; cl_desc_fit(d, cl_desc_room(b), &px, &lh, &n, &t); return text_wrapped_ready(t, HERO_W, n, px, 400, 0); } }
+static int desc_ready(Board *b, const char *d) { int st = b->kind == 0 ? style_shown() : 0; if (!d[0]) return 1; if (b->kind == 1) return text_wrapped_ready(d, 1440, 2, DD_PX, 500, 0);
+  if (st == LY_CINEMA) { int n, px; float w, lh; ci_desc_fit(d, &px, &w, &lh, &n); return text_wrapped_ready(d, w, n, px, 500, 0); }
+  if (st == LY_UNFOLD) { int n; const char *f = desc_fit_w(d, 470, 4, 24, 500, &n); return text_wrapped_ready(f, 470, n, 24, 500, 0); }
+  { int px, n; float lh; const char *t; float room = cl_desc_room(b) - (b->view.castLine[0] ? text_line_height(21) + 8.0f : 0); if (room < 32) room = 32; cl_desc_fit(d, room, &px, &lh, &n, &t); return text_wrapped_ready(t, HERO_W, n, px, 500, 0); } }
 /* an episode's "S2 E4" (a series' card in Continue Watching or Upcoming) */
 static void ep_tag(const Item *it, char *out, size_t cap) { out[0] = 0; if (live_type(it->type) || (!it->cw && it->airAt <= 0)) return; const char *c = strrchr(it->videoId, ':'); if (!c) return;
   int ep = atoi(c + 1); if ((!strncmp(it->videoId, "kitsu:", 6) || !strncmp(it->videoId, "mal:", 4) || !strncmp(it->videoId, "anilist:", 8)) && c > strchr(it->videoId, ':')) { if (ep > 0) snprintf(out, cap, "E%d", ep); return; } /* (an anime id, "kitsu:43806:7": no season, as its card says) */
@@ -1000,7 +1002,7 @@ static HeroLay *hero_lay(Board *b) {
   if (l->ver == b->viewVer && l->lg == i18n_gen() && l->fg == text_font_gen() && l->spot == b->heroSpot && l->st == st) return l;
   l->ver = b->viewVer; l->lg = i18n_gen(); l->fg = text_font_gen(); l->spot = b->heroSpot; l->st = st;
   l->discName = text_wrap_count(v->name, 1700, 1, 58, 800, -1.6f);
-  l->discDesc = v->desc[0] ? text_wrap_count(v->desc, 1500, 2, DD_PX, 400, 0) : 0; /* (wide: the spotlight spans the screen) */
+  l->discDesc = v->desc[0] ? text_wrap_count(v->desc, 1500, 2, DD_PX, 500, 0) : 0; /* (wide: the spotlight spans the screen) */
   l->homeName = text_wrap_count(v->name, HERO_W, 2, 76, 800, -1.6f);
   l->lyName = st == LY_CINEMA ? text_wrap_count(v->name, 720, 2, 80, 800, -1.6f) : 1; /* (Cinema: the name in two lines at most; Unfold one) */
   meta_prep(&l->mp, v->metaLine, NULL, v->metaName, META_PX);
@@ -1054,7 +1056,7 @@ static void hero_draw_disc(Board *b, float a, float ta, float ma) {
     y += castH;
   }
   if (dl) {
-    text_draw_wrapped(v->desc, cx, y + 8.0f, 1440.0f, 2, DD_PX, 400, WHITE_A(230), 0, ALIGN_CENTER, DD_LH);
+    text_draw_wrapped(v->desc, cx, y + 8.0f, 1440.0f, 2, DD_PX, 500, WHITE_A(242), 0, ALIGN_CENTER, DD_LH);
   }
   gfx_opacity_pop(); gfx_offset_pop();
 }
@@ -1194,7 +1196,7 @@ static void ci_info(Board *b, float a, float ta, float ma) {
       text_draw(cl, x, dy, 22, 500, WHITE_A(196), 0, dw, al);
       dy += castH;
     }
-    if (dn) text_draw_wrapped(dd, x, dy, dw, dn, dpx, 400, WHITE_A(234), 0, al, dlh);
+    if (dn) text_draw_wrapped(dd, x, dy, dw, dn, dpx, 500, WHITE_A(244), 0, al, dlh);
   }
   if (plH > 0) { gfx_opacity_pop(); play_line(b, it, x, bot - play_h(26), 26, ta, al); gfx_opacity_push(ma); }
   if (resume && !plH) progress_draw(x, dTop + castH + dBoxH + 14, 360, it->progress, 1);
@@ -1215,7 +1217,7 @@ static void hero_draw(Board *b) {
   if (a <= 0.001f) return;
   if (st == LY_CINEMA) { gfx_offset_push(0, ry); ci_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
   gfx_opacity_push(a * ra); gfx_offset_push(0, ry);
-  int rtl = app_rtl(); float x = rtl ? SB_W - HERO_X : HERO_X, y = HERO_Y + 14; /* (Home's Classic hero: a little further from the top bar's pills, its three lines still fit above the rows) */ int align = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
+  int rtl = app_rtl(); float x = rtl ? SB_W - HERO_X : HERO_X, y = HERO_Y + 8; int align = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   /* Classic: from under the top bar's pills down */
   float nameW = HERO_W; int namePx = 76, nameN = 2;
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); float lw, lh; GLuint lt;
@@ -1254,15 +1256,15 @@ static void hero_draw(Board *b) {
   /* the pill: always in one place, just over the rows at the hero's edge, whatever the title's logo, line or words (it
      never moves as the focus moves); the description takes the lines left above it */
   int pl = play_pill(b); float pTop = rows_top(b) - 18 - play_h(26);
-  y += 18; meta_draw_p(&hl->mp, x, y, WHITE_A(248), align); y += metaH;
+  y += 12; meta_draw_p(&hl->mp, x, y, WHITE_A(248), align); y += metaH;
   float castH = 0;
   if (v->castLine[0]) {
     char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
-    text_draw(cl, x, y + 6.0f, 22, 500, WHITE_A(196), 0, nameW, align);
-    castH = text_line_height(22) + 10.0f; y += castH;
+    text_draw(cl, x, y + 2.0f, 21, 500, WHITE_A(202), 0, nameW, align);
+    castH = text_line_height(21) + 8.0f; y += castH;
   }
-  y += 8; { int px, n; float lh2; const char *dt; float room = cl_desc_room(b) - castH; cl_desc_fit(v->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
-    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(232), 0, align, lh2); }
+  y += 6; { int px, n; float lh2; const char *dt; float room = cl_desc_room(b) - castH; cl_desc_fit(v->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
+    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 500, WHITE_A(242), 0, align, lh2); }
   if (pl) { gfx_opacity_pop(); play_line(b, &b->viewIt, x, pTop, 26, ta, align); gfx_opacity_push(ma); }
   gfx_opacity_pop();
   gfx_offset_pop(); gfx_opacity_pop();
@@ -2312,10 +2314,10 @@ static void uf_unit(Board *b, Row *r, int ri, int ci, float cy, int active) {
         int dn = text_wrap_count(T("All your live add-ons, in one place."), 470, 2, 22, 400, 0); text_draw_wrapped(T("All your live add-ons, in one place."), tx, cy + 194 - 4, 470, 2, 22, 400, WHITE_A(205), 0, al, 28);
         if (tot > 0) { char nb[16], cb[16], line[160]; snprintf(nb, sizeof nb, "%d", tot); snprintf(cb, sizeof cb, "%d", nc); snprintf(line, sizeof line, "%s  \xc2\xb7  %s", T1("{n} channels", "n", nb), nc == 1 ? T("1 catalog") : T1("{n} catalogs", "n", cb)); text_draw(line, tx, cy + 194 - 4 + (dn > 0 ? dn : 1) * 28 + 12, 22, 500, WHITE_A(160), 0, 470, al); } }
       int pl = play_pill(b);
-      float ufCastH = (!chan && v->castLine[0]) ? 26.0f : 0.0f;
-      if (ufCastH > 0) { char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine); text_draw(cl, tx, cy + 186, 19, 500, WHITE_A(186), 0, 470, al); }
-      float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 16 - (190 + ufCastH)) / 28) : (ufCastH > 0 ? 3 : 4); if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
-      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit(v->desc, 470, mxl, 22, &dn); text_draw_wrapped(dd, tx, cy + 190 + ufCastH, 470, dn, 22, 400, WHITE_A(232), 0, al, 28); } /* (never cut mid-text: desc_fit) */
+      float ufCastH = (!chan && v->castLine[0]) ? 24.0f : 0.0f;
+      if (ufCastH > 0) { char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine); text_draw(cl, tx, cy + 185, 19, 500, WHITE_A(186), 0, 470, al); }
+      float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 12 - (190 + ufCastH)) / 31) : (ufCastH > 0 ? 3 : 4); if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
+      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit_w(v->desc, 470, mxl, 24, 500, &dn); text_draw_wrapped(dd, tx, cy + 190 + ufCastH, 470, dn, 24, 500, WHITE_A(238), 0, al, 31); } /* (never cut mid-text: desc_fit) */
       if (pl) play_line(b, &b->viewIt, tx, cy + pTop, 24, 1, al); /* (at the glass's foot) */
       else if (b->vLeft[0] && !chan && !r->wide) text_draw(b->vLeft, tx, cy + 336 - BL(22), 22, 600, WHITE_A(200), 0, 470, al);
       gfx_scale_pop(); gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); } }
@@ -3224,12 +3226,12 @@ static void pic_disc(BoardPic *p) { /* Discover: the spotlight over the picture,
     static float tw; static unsigned lg; if (lg != i18n_gen() || tw <= 0) { lg = i18n_gen(); tw = text_width(trending_up(), 25, 800, 5.0f); }
     float ly = TREND_Y + (text_line_height(22) - text_line_height(25)) / 2; text_draw(trending_up(), cx + 9, ly, 25, 800, WHITE_A(236), 5.0f, 0, ALIGN_CENTER);
     gfx_circle(rtl ? cx + 9 + tw / 2 + 16 : cx + 9 - tw / 2 - 16, ly + text_line_height(25) / 2, 5, acc_light() | 0xff000000u);
-    char lu[512]; sb_logo_of(hi, lu, sizeof lu); int dl = hi->description[0] ? text_wrap_count(hi->description, 1500, 2, DD_PX, 400, 0) : 0;
+    char lu[512]; sb_logo_of(hi, lu, sizeof lu); int dl = hi->description[0] ? text_wrap_count(hi->description, 1500, 2, DD_PX, 500, 0) : 0;
     float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, textH = 16 + metaH + (dl ? 10 + dl * DD_LH : 0), top = TREND_Y + text_line_height(22) + 22, bot = ROWS_TOP - 30, avail = bot - top - textH;
     float lw = 0, lh = 0; GLuint lt = 0; int hasLogo = logo_fit_area(lu, 100000, 760, avail < 90 ? 90 : avail > 210 ? 210 : avail, &lw, &lh, &lt); float headH = hasLogo ? lh : 58 * 1.04f, y = top + (bot - top - headH - textH) / 2;
     if (hasLogo) gfx_image(lt, cx - lw / 2, y, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1); else text_draw(hi->name, cx, y, 58, 800, WHITE_A(255), -1.6f, 1700, ALIGN_CENTER);
     y += headH + 16; meta_draw_p(pic_meta(hi, META_PX), cx, y, WHITE_A(255), ALIGN_CENTER); y += metaH;
-    if (dl) text_draw_wrapped(hi->description, cx, y + 10, 1500, 2, DD_PX, 400, WHITE_A(204), 0, ALIGN_CENTER, DD_LH);
+    if (dl) text_draw_wrapped(hi->description, cx, y + 10, 1500, 2, DD_PX, 500, WHITE_A(234), 0, ALIGN_CENTER, DD_LH);
     gfx_opacity_pop(); }
   { int n = 8; float x = SB_W / 2 - (n * 20 + 30 + n * 10) / 2.0f + 5, y = ROWS_TOP - 16; /* the dots: the current one wider and lit */
     for (int i = 0; i < n; i++) { float w = i ? 10 : 40, dx = rtl ? SB_W - x - w : x; gfx_rrect(dx, y, w, 10, 5, i ? WHITE_A(107) : acc_light() | 0xff000000u); x += w + 10; } }
