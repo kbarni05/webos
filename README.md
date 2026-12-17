@@ -11,7 +11,7 @@
 <p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.19)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.55)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;
@@ -36,7 +36,13 @@ LG TVs on **webOS 3 or later (ARM)**.
 
 ---
 
-## Highlights & Enhancements in This Fork (`v1.2.19`)
+## Highlights & Enhancements in This Fork (`v1.2.55`)
+
+### Latest upgrades (v1.2.48 – v1.2.55)
+- **Detail page & typography refresh:** unified cinema-scrim detail page, pre-play Parents Guide / profanity pills with age certification, editorial Source Sans 3 default font (IBM Plex Sans, Open Sans & Inter selectable live), larger readable synopses and episode descriptions, character roles on cast portraits, and clean cast rows that never overlap the cover.
+- **Home, Discover & trailers:** catalog-first Discover rail, reworked Cinema Ambient Light (GPU-blurred 16x9 lightmap with baked-in bar detection and 5 presets), independent Menu Aurora backdrop, 720p/480p background-trailer fallback ladder with fullscreen handover, and UI-language trailers with subtitle fallback.
+- **Loading experience:** breathing ORIGIN start screen with glass loading rail and live status words, two-line player loading screen (real status + playful line), tapered arc spinners, and comet-style skeleton shimmer that respects the Animations setting.
+- **Reliability & polish:** entity-safe credit names (`D&apos;` → `D'`), automatic cast deduplication, Kids profile settings lock (a child cannot change addons, content or profiles), missing Hungarian translations filled, Polish/Hungarian loading copy polished, and a CI check for translation coverage and release metadata.
 
 ### Settings, Display & Player Studio
 - **Redesigned 4-group Settings menu:** Cleanly organized into **Watch** (*Playback, Subtitles, Audio, Parents Guide*), **Customize** (*Display, Remote & Night, Appearance & Language, Content & Network*), **Sync & Account** (*Cloud Sync, Profiles, Trakt, Addons, Account*), and **System** (*About*) with accent section headers and a pinned contextual description bar.
@@ -96,6 +102,7 @@ Developed and tested on LG webOS TVs (webOS 3 to 26, ARM). [More](docs/compatibi
 - Glass styling inspired by [liquid-glass-react](https://github.com/rdev/liquid-glass-react) by rdev.
 - Torrents: modified [Nuvio Engine](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0).
 - Country flags: [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0).
+- UI fonts: Source Sans 3, IBM Plex Sans, Open Sans and Inter under the SIL Open Font License 1.1; see [assets/fonts/README.txt](assets/fonts/README.txt).
 
 ## Licence
 GPL-3.0, see [LICENSE](LICENSE). Third-party components and licences: [third_party/licenses/README.txt](third_party/licenses/README.txt).

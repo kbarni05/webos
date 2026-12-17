@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Check Hungarian i18n coverage and JSON files
+        run: python tools/check_i18n.py
+      - name: Validate release metadata
+        run: |
+          python - <<'PY'
+          import json, re, sys
+          app = json.load(open('pkg/appinfo.json', encoding='utf-8-sig'))
+          news = json.load(open('assets/whatsnew.json', encoding='utf-8-sig'))
+          assert app.get('version') == news.get('version'), (app.get('version'), news.get('version'))
+          print('version', app.get('version'), 'ok')
+          PY

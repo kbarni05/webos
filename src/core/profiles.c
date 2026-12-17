@@ -113,7 +113,7 @@ int profiles_add(const char *name, unsigned seed, int pal, char *outId, size_t c
   pr[npr++] = p; save(); if (outId) snprintf(outId, cap, "%s", p.id); fprintf(stderr, "[profiles] added %s (%d now)\n", p.id, profiles_count()); return 1; }
 int profiles_rename(const char *id, const char *name) { Profile *p = rec(id); if (!p || p->del || !name_ok(name)) return 0; if (!strcmp(p->name, name)) return 1; snprintf(p->name, sizeof p->name, "%s", name); stamp(p); save(); return 1; }
 int profiles_set_face(const char *id, unsigned seed, int pal) { Profile *p = rec(id); if (!p || p->del) return 0; p->seed = seed; p->pal = ((pal % PROF_PALETTES) + PROF_PALETTES) % PROF_PALETTES; stamp(p); save(); return 1; }
-int profiles_set_kids(const char *id, int on) { Profile *p = rec(id); if (!p || p->del) return 0; if (p->kids == (on ? 1 : 0)) return 1; p->kids = on ? 1 : 0; stamp(p); save(); return 1; }
+int profiles_set_kids(const char *id, int on) { Profile *p = rec(id); if (!p || p->del) return 0; if (!on && p->kids && profiles_kids_active() && !strcmp(id, profiles_active())) { fprintf(stderr, "[profiles] kids mode off refused: the person in use is a child\n"); return 0; } if (p->kids == (on ? 1 : 0)) return 1; p->kids = on ? 1 : 0; stamp(p); save(); return 1; }
 int profiles_move(const char *id, int dir) { if (!id || !*id || !dir) return 0; int at = -1; for (int i = 0; i < nlive; i++) if (!strcmp(pr[live[i]].id, id)) { at = i; break; }
   int to = at + (dir > 0 ? 1 : -1); if (at < 0 || to < 0 || to >= nlive || !strcmp(id, PROF_MAIN)) return 0;
   for (int i = 0; i < nlive; i++) pr[live[i]].ord = i; /* (the order as it shows: a clean sequence to swap in) */
@@ -125,6 +125,7 @@ int profiles_set_pin(const char *id, const char *pin4) { Profile *p = rec(id); i
   stamp(p); save(); fprintf(stderr, "[profiles] %s %s\n", id, pin4 ? "locked" : "unlocked"); return 1; }
 static void use_main_now(void);
 int profiles_delete(const char *id) { Profile *p = rec(id); if (!p || p->del || !strcmp(id, PROF_MAIN)) return 0;
+  if (!strcmp(id, profiles_active()) && profiles_kids_active()) { fprintf(stderr, "[profiles] delete refused: a child's profile is in use (switch to a parent first)\n"); return 0; }
   int wasActive = !strcmp(profiles_active(), id); if (wasActive) use_main_now();
   p->del = 1; p->name[0] = 0; p->pin[0] = 0; stamp(p); save();
   char f[1200]; profiles_file_of(id, f, sizeof f); store_remove_file(f); person_files_remove(id); fprintf(stderr, "[profiles] deleted %s\n", id); return 1; }

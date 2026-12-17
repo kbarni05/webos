@@ -212,7 +212,7 @@ static int key(int k) {
     else if (k == K_OK) {
       if (0) {}
       else if (W.row == ER_FACE || W.row == ER_COL) { W.sub = 1; W.gsel = W.row == ER_COL ? W.pal : face_kind(W.seed); tween_to(&W.subK, 1, 0.35f, EASE_OUT); }
-      else if (W.row == ER_KIDS) { const Profile *p = profiles_get(W.edId); if (p) { int on = !p->kids; profiles_set_kids(W.edId, on); sound_play(SND_TOGGLE); orbs_push(&W.co, on ? ORB_OK : ORB_BACK, 0.8f); } }
+      else if (W.row == ER_KIDS) { const Profile *p = profiles_get(W.edId); if (p) { int on = !p->kids; if (profiles_set_kids(W.edId, on)) { sound_play(SND_TOGGLE); orbs_push(&W.co, on ? ORB_OK : ORB_BACK, 0.8f); } else toast(T("Only a parent profile can change Kids mode"), 2600, NULL); } }
       else if (W.row == ER_ORDER) nudge_start(&W.nudge, K_LEFT);
       else if (W.row == ER_LOCK) { if (profiles_locked(W.edId)) { profiles_set_pin(W.edId, NULL); orbs_push(&W.co, ORB_OK, 0.8f); } else lock_open(W.edId, LP_SET); /* (as every lock opens: the face rises from the editor, the pad comes in) */ }
       else if (W.row == ER_DEL) { W.delHold = 1; W.delAt = app_now(); sound_play(SND_HOLD); } } /* (only a long hold deletes: a press just shows how) */
