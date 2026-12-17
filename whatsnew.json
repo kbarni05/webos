@@ -1,15 +1,15 @@
 {
-  "version": "1.2.47",
+  "version": "1.2.48",
   "items": [
     {
-      "icon": "set_keys",
-      "title": "Deep Performance, CPU & Cache Optimization",
-      "text": "Cached per-frame seekbar bookmark lookup and Detail Ends-at formatting, dropped stale off-screen decoded posters before GPU upload, added palQ dedup guard, swept expired stream caches & text measurement caches under memory pressure, and cleared idle texture pools automatically."
+      "icon": "trailer",
+      "title": "Trailer Revamp: Smooth Playback, Fullscreen Expand & Delay Controls",
+      "text": "Fixed Watch Trailer stuttering with automatic 1080p→720p→480p stutter step-down, gated trailer track probing, and clean decoder handover. Added a Liquid Glass Fullscreen pill (Play/Green or pointer) with optional Auto-Fullscreen countdown ring, configurable start delay (2s–12s), and Trailer Quality setting."
     },
     {
-      "icon": "set_trakt",
-      "title": "Unified Glass Ratings Bar, X-Ray AI Follow-Up Chips & VRAM Trim",
-      "text": "Unified frosted-glass multi-source rating bar on Detail pages, X-Ray AI follow-up chips, seek-preview W×H VRAM & player-exit leak fixes, and ~10 MB static BSS RAM savings."
+      "icon": "set_addon",
+      "title": "Liquid Glass Discover Category & Catalog Picker",
+      "text": "Replaced the cramped single-line Discover filter strip with a spacious Liquid Glass picker overlay featuring Addon filter chips, a 2-column scrollable catalog grid with addon badges, a 4-column genre/extra chip grid (supporting Year, Sort, Language & more), landscape grid support, and persistent last-used filters."
     },
     "And much more."
   ],
