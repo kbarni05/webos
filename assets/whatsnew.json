@@ -1,15 +1,15 @@
 {
-  "version": "1.2.56",
+  "version": "1.2.57",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Kids Mode Parent PIN Protection",
-      "text": "Leaving a Kids profile now requires a non-kids profile protected by a PIN: if no parent profile has a PIN yet, enabling Kids mode asks you to set one first, and choosing an unlocked parent profile is refused with a reminder. A child can only edit their own face and name in the profile editor, not other profiles or new ones."
+      "title": "More Player Studio Options",
+      "text": "Added a new Audio & Speed stop to the Player Studio: default playback speed, live audio delay (lip-sync), and auto-sync downloaded subtitles. The Subtitle effects stop now includes subtitle preference (Smart / All / Forced) and hearing-impaired (SDH/CC) preference, and Picture & Pointer gained a Stats for nerds switch."
     },
     {
       "icon": "ps_picture",
-      "title": "FAQ, Changelog, Sync Helper & Issue Templates",
-      "text": "Added README troubleshooting/FAQ and development check sections, a CHANGELOG covering recent releases, a feature request issue template, and tools/sync_shared.py to compare or copy shared C sources between the webOS and Android forks. All new texts are translated to Hungarian and pass the i18n check."
+      "title": "More Home Studio Options & Phone Settings",
+      "text": "Home Studio gained a new Display stop that changes UI font, glass style, animations and menu background glow live over Home, plus trailer quality is now adjustable right in the Trailers stop. The same new options (default playback speed, SDH preference) are available in the Android phone Settings, and new preferences sync across devices and profiles."
     },
     "And much more."
   ],

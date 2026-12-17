@@ -1,5 +1,10 @@
 # Changelog (recent releases)
 
+## v1.2.57
+- Player Studio: new **Audio & Speed** stop (default playback speed, live audio delay / lip-sync, auto-sync subtitles); Subtitle effects adds subtitle preference and HI/SDH preference; Picture & Pointer adds Stats for nerds.
+- Home Studio: new **Display** stop editing UI font, glass style, animations and menu background glow live over Home; Trailers adds trailer quality.
+- Android phone Settings gained default playback speed and HI/SDH preference; new options sync across devices and copy into new profiles.
+
 ## v1.2.56
 - Kids mode is fully parent-locked: leaving Kids mode needs a non-kids profile with a PIN, enabling Kids mode asks for a parent PIN to be set first, and a child cannot edit other profiles or add new ones.
 - Added a feature request issue template, FAQ/troubleshooting notes in the README, a full recent changelog, and a two-fork source sync helper (`tools/sync_shared.py`).

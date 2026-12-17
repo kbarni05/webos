@@ -1604,7 +1604,7 @@ static const float SPEEDS[6] = { 0.5f, 0.75f, 1, 1.25f, 1.5f, 2 };
 static float plRate = 1;
 static int speed_idx(void) { for (int k = 0; k < 6; k++) if (fabsf(SPEEDS[k] - plRate) < 0.01f) return k; return 2; }
 static void speed_face(char *o, size_t cap) { snprintf(o, cap, "%g\xc3\x97", plRate); }
-static void next_speed(void) { plRate = SPEEDS[(speed_idx() + 1) % 6]; video_set_rate(plRate); if (show_prefs_on()) { char sb[16]; snprintf(sb, sizeof sb, "%.2f", plRate); show_pref_put("spd", fabsf(plRate - 1.0f) < 0.01f ? NULL : sb); } }
+static void next_speed(void) { plRate = SPEEDS[(speed_idx() + 1) % 6]; video_set_rate(plRate); if (show_prefs_on()) { char sb[16]; snprintf(sb, sizeof sb, "%.2f", plRate); float dflt = (float)atof(store_get("playSpeed", "1")); show_pref_put("spd", fabsf(plRate - dflt) < 0.01f ? NULL : sb); } }
 static void speed_tick(void) { if (video_rate_refused() && plRate != 1) { plRate = 1; toast(T("This TV can\u2019t change the speed of this video"), 3000, NULL); } } /* (the TV said no: 1x, and the button says so) */
 static void next_aspect(void) {
   static const char *A[3] = { "fit", "fill", "zoom" }; static const char *N[3] = { "Original", "Fill the screen", "Zoom" }; int i = 0; for (int k = 0; k < 3; k++) if (!strcmp(A[k], P.aspect)) i = k;
@@ -2903,7 +2903,7 @@ static void prepare(const char *vid, double startAt, int keepSubs) {
   sync_stop(0); memset(&P, 0, sizeof P); sub_reset(); P.subReq = subReq; P.adxReq = adxReq; P.open = 1; P.openedAt = now_(); P.seekT = -1; P.curAud = -1; snprintf(P.curSub, sizeof P.curSub, "off");
   snprintf(P.type, sizeof P.type, "%s", type); snprintf(P.id, sizeof P.id, "%s", id); snprintf(P.vid, sizeof P.vid, "%s", v); if (aud_original_mode()) (void)tmdb_orig_lang(P.id); /* (Original audio: its language on its way while the film loads) */ snprintf(P.name, sizeof P.name, "%s", name); snprintf(P.poster, sizeof P.poster, "%s", poster); snprintf(P.bg, sizeof P.bg, "%s", bg); snprintf(P.logo, sizeof P.logo, "%s", logo);
   P.meta = meta; P.ext = keep; P.nExt = nkeep; P.adx = keepA; P.nAdx = nkeepA; P.startAt = startAt; aspect_load(); set_status("");
-  if (!again) { const char *sp = js_str(show_pref(), "spd", NULL); float sr = sp ? (float)atof(sp) : 1.0f; plRate = (sr >= 0.5f && sr <= 2.0f) ? sr : 1.0f; }
+  if (!again) { const char *sp = js_str(show_pref(), "spd", NULL); float sr = sp ? (float)atof(sp) : (float)atof(store_get("playSpeed", "1")); plRate = (sr >= 0.5f && sr <= 2.0f) ? sr : 1.0f; }
   video_set_rate(plRate); /* (per-show speed remembered across episodes & devices) */
   if (!strcmp(P.type, "series")) { const char *c = strrchr(P.vid, ':'); if (c && c > P.vid) { const char *q = c - 1; while (q > P.vid && *q != ':') q--; if (*q == ':') { P.season = atoi(q + 1); P.episode = atoi(c + 1); } } } /* known from the id, the metadata or not */
   memset(&P.pg.g, 0, sizeof P.pg.g); P.pg.age = 0; P.pg.certAge = -1; P.pg.guideIn = P.pg.certIn = 0; P.pg.asked = 0; P.pg.sess++; P.pg.at = P.pg.askAt = 0; mo_set(&P.pgA, 0); mo_set(&P.pgY, -10);
@@ -4918,6 +4918,7 @@ int player_studio_sub_fixed(void) { /* as player_sub_scope says 2, whatever styl
   if (!sub_pictures()) return 0; /* (Android TV's subtitle view takes our style) */
 #endif
   return sub_pictures() ? 1 : 2; }
+void player_apply_aud_delay(int ms) { if (ms < -500) ms = -500; if (ms > 500) ms = 500; P.audDelay = ms / 1000.0; fprintf(stderr, "[audio] lip-sync delay %+d ms (settings)\n", ms); } /* the next track and the Player studio's live preview pick it up at once */
 int player_studio_arabic(void) { if (player_studio_film() && strcmp(P.curSub, "off")) return sub_is_arabic(); if (!strncmp(i18n_lang(), "ar", 2)) return 1; const char *l = store_get("subsLang", "eng"); return !strncasecmp(l, "ar", 2); } /* the film's subtitles when one plays; else the app's language, or the default subtitles' */
 void player_studio_enter(void) { /* over the film: it pauses (playing again as the studio closes), the tray and the controls step away */
   if (!P.open || P.closing || !P.live || P.mode == 7) return; DM.wasPlaying = !paused(); if (DM.wasPlaying) { video_pause(); save_progress(1); }

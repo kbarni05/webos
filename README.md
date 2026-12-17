@@ -11,7 +11,7 @@
 <p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.56)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.57)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;
@@ -36,7 +36,7 @@ LG TVs on **webOS 3 or later (ARM)**.
 
 ---
 
-## Highlights & Enhancements in This Fork (`v1.2.56`)
+## Highlights & Enhancements in This Fork (`v1.2.57`)
 
 See [CHANGELOG.md](CHANGELOG.md) for the recent release notes (v1.2.52 – v1.2.56).
 

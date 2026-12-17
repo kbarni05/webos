@@ -2083,7 +2083,7 @@ static void uf_draw(Board *b, float A) {
     else row_ahead(b, r, i);
     y += h; }
   gfx_clip_pop(); }
-enum { C_LAYOUT, C_COLOUR, C_TRAILERS, C_ROWS, C_SPOILERS, C_CLOCK, C_SAVER, C_APPLY, NCATS }; /* (Apply: the rail's last stop, OK there closes it all kept) */ /* (the studio's stops: its code is further down) */
+enum { C_LAYOUT, C_COLOUR, C_TRAILERS, C_ROWS, C_SPOILERS, C_DISPLAY, C_CLOCK, C_SAVER, C_APPLY, NCATS }; /* (Apply: the rail's last stop, OK there closes it all kept) */ /* (the studio's stops: its code is further down) */
 /* Unfold: the flat page and one soft glow (one quad), both in the theme's colour: a chosen accent's own; with a dynamic one
    (From the logo / From the artwork) the focused title's, from its logo or its artwork as that setting says, gliding to the
    next title's in about half a second (a channel, or a title whose colours are still worked out: the accent as it is) */
@@ -2568,9 +2568,10 @@ static void home_size_tick(float dt) { Board *b = &boards[0]; float t = home_k()
 #include "core/bgtrailer.h"
 #include "core/json.h"
 extern const uint32_t *settings_accent_rgb(int i); /* (core/app.c: the accent's colours) */
-static const char *const CAT_NAME[NCATS] = { "Layout", "Colour", "Trailers", "Rows", "Spoilers", "Clock", "Screensaver", "Apply" };
-static const char *const CAT_ICON[NCATS] = { "st_layout", "st_colour", "st_trailer", "st_rows", "st_spoil", "st_clock", "st_saver", "check" };
-static const char *const CAT_KEY[NCATS] = { "homeStyle", "accent", "trailerPlace", NULL, "spoilers", "clockFormat", "ssDelay", NULL };
+static const char *const CAT_NAME[NCATS] = { "Layout", "Colour", "Trailers", "Rows", "Spoilers", "Display", "Clock", "Screensaver", "Apply" };
+static const char *const CAT_ICON[NCATS] = { "st_layout", "st_colour", "st_trailer", "st_rows", "st_spoil", "set_look", "st_clock", "st_saver", "check" };
+static const char *const CAT_KEY[NCATS] = { "homeStyle", "accent", "trailerPlace", NULL, "spoilers", NULL, "clockFormat", "ssDelay", NULL };
+static const char *st_step_key(int act) { switch (act) { case 2: return "bgTrailerDelay"; case 3: return "bgTrailerAutoFull"; case 4: return "trailerQuality"; case 5: return "uiFont"; case 6: return "uiGlass"; case 7: return "uiMotion"; case 8: return "menuGlow"; } return ""; }
 #define NLAY 3
 static const char *const LAY_NAME[NLAY] = { "Classic", "Cinema", "Unfold" }; /* (LY_CLASSIC, LY_CINEMA, LY_UNFOLD) */
 static const char *const LAY_VAL[NLAY] = { "0", "1", "3" }; /* (homeStyle's numbers: 2 was Billboard's) */
@@ -2648,7 +2649,13 @@ static void st_layout(SLay *L, int cat, int confirm) {
     if (!off && st_no_trailer()) { L->ntY = y; L->ntl = text_wrap_count(T("No trailer for this title"), ST_W, 2, 24, 500, 0); y += L->ntl * 30 + 14; } /* (the choice still saves) */
     float h = si_row(L, IK_STEP, 1, y, "Volume", NULL); L->it[L->n - 1].off = off; y += h + 12;
     h = si_row(L, IK_STEP, 2, y, "Start delay", NULL); L->it[L->n - 1].off = off; y += h + 12;
-    h = si_row(L, IK_STEP, 3, y, "Auto fullscreen", NULL); L->it[L->n - 1].off = off; y += h + 12; break; }
+    h = si_row(L, IK_STEP, 3, y, "Auto fullscreen", NULL); L->it[L->n - 1].off = off; y += h + 12;
+    y += si_row(L, IK_STEP, 4, y, "Trailer quality", NULL) + 12; break; }
+  case C_DISPLAY:
+    y += si_row(L, IK_STEP, 5, y, "UI font", NULL) + 12;
+    y += si_row(L, IK_STEP, 6, y, "Glass", NULL) + 12;
+    y += si_row(L, IK_STEP, 7, y, "Animations", NULL) + 12;
+    y += si_row(L, IK_STEP, 8, y, "Menu background glow", NULL) + 12; break;
   case C_SPOILERS: n = settings_choices("spoilers", v, lb, 3); for (int i = 0; i < n; i++) y += si_row(L, IK_OPT, 0, y, lb[i], v[i]) + 12;
     L->sampleY = y + 6; y += 6 + 214 + 14 + 36 + 2 * 32 + 12; break;
   case C_CLOCK: n = settings_choices("clockFormat", v, lb, 2); for (int i = 0; i < n; i++) y += si_row(L, IK_OPT, 0, y, lb[i], v[i]) + 12; break;
@@ -2822,13 +2829,13 @@ static void st_leave_quiet(void) { if (!ED.on) return; extern float topnav_editk
   store_preview_clear(); accent_scope(NULL, NULL, NULL); accent_fade_time(0); app_clock_refresh(); tween_set(&ED.pill, 0); tween_set(&ED.rk, 0); tween_set(&ED.ak, 0); topnav_editk = 0; }
 static void st_close(Board *b) { st_finish(b, 0); }
 static void st_reset_all(Board *b) { store_preview_clear(); store_set("homeLayout", "");
-  if (!home_rows_only()) { static const char *const K[] = { "accent", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "trailerPlace", "bgTrailerVol", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality" }; store_set("homeScale", "100"); store_set("homeStyle", "0"); for (size_t i = 0; i < sizeof K / sizeof K[0]; i++) store_set(K[i], settings_look_default(K[i])); }
+  if (!home_rows_only()) { static const char *const K[] = { "accent", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "trailerPlace", "bgTrailerVol", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiFont", "uiGlass", "uiMotion", "menuGlow" }; store_set("homeScale", "100"); store_set("homeStyle", "0"); for (size_t i = 0; i < sizeof K / sizeof K[0]; i++) store_set(K[i], settings_look_default(K[i])); text_set_ui_font(store_get("uiFont", "sourcesans")); }
   board_home_relayout(); int n = first_visible_row(b, 0, 1); if (b->rowIdx >= b->n || b->rows[b->rowIdx].shelved) b->rowIdx = n >= 0 ? n : 0; app_edit_kick(-1, 1); fprintf(stderr, "[home] studio: reset\n"); }
 static void st_scale(Board *b, int k) { int v = atoi(store_get("homeScale", "100")), mx = scale_max(); if (v < 40 || v > 130) v = 100; if (v > mx) v = mx; v += (k == K_RIGHT ? 10 : -10); if (v < 40 || v > mx) { nudge_start(&b->nudge, k); return; } char t[8]; snprintf(t, sizeof t, "%d", v); store_set("homeScale", t); board_home_rescale(); app_edit_kick(k == K_RIGHT ? 1 : -1, 1); sound_play(SND_TOGGLE); }
 static void st_volume(Board *b, int k) { const char *v[10]; int n = settings_choices("bgTrailerVol", v, NULL, 10), ci = 0; const char *cur = store_get("bgTrailerVol", settings_look_default("bgTrailerVol")); for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i;
   int nx = ci + (k == K_RIGHT ? 1 : -1); if (nx < 0 || nx >= n) { nudge_start(&b->nudge, k); return; } store_set("bgTrailerVol", v[nx]); btr_volume_apply(); sound_play(SND_TOGGLE); } /* (heard at once on the trailer playing) */
 static void st_choice_step(Board *b, const char *key, int k) { const char *v[10]; int n = settings_choices(key, v, NULL, 10), ci = 0; const char *cur = store_get(key, settings_look_default(key)); for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i;
-  int nx = ci + (k == K_RIGHT ? 1 : -1); if (nx < 0 || nx >= n) { nudge_start(&b->nudge, k); return; } store_set(key, v[nx]); sound_play(SND_TOGGLE); }
+  int nx = ci + (k == K_RIGHT ? 1 : -1); if (nx < 0 || nx >= n) { nudge_start(&b->nudge, k); return; } store_set(key, v[nx]); if (!strcmp(key, "uiFont")) text_set_ui_font(v[nx]); sound_play(SND_TOGGLE); }
 static void st_commit(Board *b, const SItem *t) { const char *key = CAT_KEY[ED.cat]; if (!key || !t->val) return; store_preview(key, NULL);
   if (!strcmp(store_kept(key, st_def(ED.cat)), t->val)) { nudge_start(&b->nudge, K_OK); return; } store_set(key, t->val); app_edit_kick(1, 0.8f); sound_play(SND_TOGGLE); }
 static int edit_key(Board *b, int k) {
@@ -2844,7 +2851,7 @@ static int edit_key(Board *b, int k) {
     return 1; }
   st_build(); if (ED.sel >= SL.n || SL.it[ED.sel].off) ED.sel = st_first(); SItem *t = &SL.it[ED.sel];
   if (k == K_BACK) { if (ED.confirm) { st_fade_from(0); ED.confirm = 0; st_build(); st_sel(st_act_item(A_RESET)); } else { ED.inCard = 0; ED.confirm = 0; } sound_play(SND_TAB); return 1; } /* (to the rail: an unkept preview is undone) */
-  if ((k == K_LEFT || k == K_RIGHT) && t->kind == IK_STEP) { if (t->act == 0) st_scale(b, k); else if (t->act == 1) st_volume(b, k); else if (t->act == 2) st_choice_step(b, "bgTrailerDelay", k); else st_choice_step(b, "bgTrailerAutoFull", k); return 1; } /* (each step kept at once) */
+  if ((k == K_LEFT || k == K_RIGHT) && t->kind == IK_STEP) { if (t->act == 0) st_scale(b, k); else if (t->act == 1) st_volume(b, k); else st_choice_step(b, st_step_key(t->act), k); return 1; } /* (each step kept at once) */
   if (k == K_OK) {
     if (t->kind == IK_OPT || t->kind == IK_SW || t->kind == IK_TILE) st_commit(b, t);
     else if (t->kind == IK_SWITCH) { int on = strcmp(store_get("bgTrailer", settings_look_default("bgTrailer")), "false") != 0; store_set("bgTrailer", on ? "false" : "true"); btr_key(0); app_edit_kick(on ? -1 : 1, 0.7f); sound_play(SND_TOGGLE); } /* (off: any preview stops) */
@@ -2990,7 +2997,7 @@ static void st_item_draw(Board *b, int cat, const SItem *t, float X, float Y, in
   else if (t->kind == IK_STEP && t->act == 1) { const char *v[10]; int n = settings_choices("bgTrailerVol", v, NULL, 10); const char *cur = store_get("bgTrailerVol", settings_look_default("bgTrailerVol")); int ci = 0; for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i; /* Volume: ten steps */
     float vw = text_width("100", 26, 700, 0), sw = n * 13 - 4, sx0 = rtl ? ex + vw + 12 : ex - vw - 12 - sw; text_draw(cur, ex, cy - text_line_height(26) / 2.0f, 26, 700, tc, 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
     for (int i = 0; i < n; i++) { float qx = rtl ? sx0 + (n - 1 - i) * 13 : sx0 + i * 13; gfx_rrect(qx, cy - 7, 9, 14, 3, WHITE_A((int)((i <= ci ? 235 : 60) * a))); } }
-  else if (t->kind == IK_STEP) { const char *key = t->act == 2 ? "bgTrailerDelay" : "bgTrailerAutoFull"; const char *v[10], *lb[10]; int n = settings_choices(key, v, lb, 10); const char *cur = store_get(key, settings_look_default(key)); int ci = 0; for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i;
+  else if (t->kind == IK_STEP) { const char *key = st_step_key(t->act); const char *v[10], *lb[10]; int n = settings_choices(key, v, lb, 10); const char *cur = store_get(key, settings_look_default(key)); int ci = 0; for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i;
     float d = rtl ? 1 : -1, px = rtl ? ex : ex - 28, vx = ex + d * (28 + 10 + 38), mxx = rtl ? ex + 28 + 10 + 76 + 10 : ex - 28 - 10 - 76 - 10 - 28, iy = cy - 14;
     icon_draw("plus", px, iy, 28, WHITE_A((int)((ci >= n - 1 ? 70 : 240) * a))); icon_draw("minus", mxx, iy, 28, WHITE_A((int)((ci <= 0 ? 70 : 240) * a)));
     text_draw(T(lb[ci]), vx, cy - text_line_height(24) / 2.0f, 24, 700, tc, 0, 76, ALIGN_CENTER); }

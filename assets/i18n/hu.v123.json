@@ -551,5 +551,12 @@
   "Only a parent profile can change Kids mode": "A Gyerek módot csak szülői profil változtathatja meg",
   "Ask a parent to enter their PIN to leave Kids mode": "A Gyerek módból kilépéshez egy szülői profil PIN-kódja kell",
   "Set a PIN on a parent profile first to lock Kids mode": "Előbb állíts be PIN-kódot egy szülői profilhoz, hogy a Gyerek mód zárolható legyen",
-  "Switch to a parent profile to edit profiles": "A profilok szerkesztéséhez válts szülői profilra"
+  "Switch to a parent profile to edit profiles": "A profilok szerkesztéséhez válts szülői profilra",
+  "Default playback speed": "Alap lejátszási sebesség",
+  "Audio & Speed": "Hang és sebesség",
+  "Speed, lip-sync & subtitle sync": "Sebesség, ajakszinkron és feliratszinkron",
+  "Matching & timing": "Illesztés és időzítés",
+  "Subtitles & sync": "Feliratok és szinkron",
+  "Aspect ratio, ambient light & Magic Remote pointer": "Képarány, környezeti fény és Magic Remote mutató",
+  "Default speed, lip-sync & subtitle matching": "Alap sebesség, ajakszinkron és feliratillesztés"
 }
