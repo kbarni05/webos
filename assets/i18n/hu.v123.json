@@ -514,5 +514,18 @@
   "Explore": "Felfedezés",
   "See all": "Összes",
   "Retry": "Újra",
-  "Best fit": "Legjobb"
+  "Best fit": "Legjobb",
+  "Ambient light": "Környezeti fény",
+  "Ambient reactivity": "Fényreakció sebessége",
+  "How quickly ambient light follows scene colour changes": "Milyen gyorsan kövesse a környezeti fény a jelenetek színváltását",
+  "Scene-reactive cinema ambient light along letterbox and pillarbox bars": "Jelenetkövető mozis környezeti fény a fekete sávokban lejátszás közben",
+  "Balanced": "Kiegyensúlyozott",
+  "Dynamic": "Dinamikus",
+  "Warm Bias": "Meleg előfény",
+  "Cycle ambient glow": "Környezeti fény váltása",
+  "Ambient glow: Off": "Környezeti fény: Ki",
+  "Ambient glow: Subtle": "Környezeti fény: Finom",
+  "Ambient glow: Cinema": "Környezeti fény: Mozi",
+  "Ambient glow: Vivid": "Környezeti fény: Élénk",
+  "Ambient glow: Warm Bias": "Környezeti fény: Meleg előfény"
 }

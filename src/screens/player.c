@@ -1686,6 +1686,14 @@ static void warm_night_cycle(void) { /* (v1.2.10: cycle Warm night blue-light fi
   i = (i + 1) % 3; store_set("warmNight", V[i]);
   toast(T(LB[i]), 1800, NULL);
 }
+static void ambient_glow_cycle(void) { /* (v1.2.50: cycle Cinema Ambient Light preset live) */
+  static const char *const V[5] = { "off", "subtle", "cinema", "vivid", "warm" };
+  static const char *const LB[5] = { "Ambient glow: Off", "Ambient glow: Subtle", "Ambient glow: Cinema", "Ambient glow: Vivid", "Ambient glow: Warm Bias" };
+  const char *cur = store_get("ambientGlow", "cinema"); int i = 0;
+  for (int k = 0; k < 5; k++) if (!strcmp(cur, V[k])) { i = k; break; }
+  i = (i + 1) % 5; store_set("ambientGlow", V[i]);
+  toast(T(LB[i]), 1800, NULL);
+}
 static double abA = -1, abB = -1, abLastSeek = 0;
 static void ab_loop_reset(void) { abA = -1; abB = -1; abLastSeek = 0; }
 static void ab_loop_toggle(void) {
@@ -2651,6 +2659,7 @@ static void color_action(const char *actName) {
   else if (!strcmp(actName, "bookmark")) scene_bookmark_act(); /* (v1.2.3: scene bookmark) */
   else if (!strcmp(actName, "dim")) oled_dim_cycle(); /* (v1.2.3: night mode / OLED dimmer) */
   else if (!strcmp(actName, "warm")) warm_night_cycle(); /* (v1.2.10: warm night blue-light filter) */
+  else if (!strcmp(actName, "ambient")) ambient_glow_cycle(); /* (v1.2.50: cycle cinema ambient light) */
   else if (!strcmp(actName, "subprev")) sub_jump_prev(); /* (v1.2.10: jump to previous subtitle line) */
   else if (!strcmp(actName, "abloop")) ab_loop_toggle(); /* (v1.2.10: A-B scene loop) */
 }
@@ -2866,10 +2875,12 @@ static void roll_draw(float cx, float y, float lh, uint32_t col) {
 static void draw_osd(void); static void draw_tray(void); static void live_card_draw(void);
 /* another source or episode from inside the player: the controls as they are on screen at that moment, taken ONCE as
    a picture, fade off as the controls do (.2 s) while the art comes back over them (.45 s); freed once gone */
-static GfxTarget handSnap; static Mo handA;
+static GfxTarget handSnap; static Mo handA; static int inHandSnap;
 static void hand_snap(void) {
   if (!handSnap.fbo && !gfx_target_create(&handSnap, 1280, 720)) return;
+  inHandSnap = 1;
   gfx_target_begin(&handSnap, RGBA(0, 0, 0, 0)); draw_osd(); draw_tray(); gfx_target_end();
+  inHandSnap = 0;
   mo_set(&handA, 1); mo_to(&handA, 0, .2f, C_EASE, 0);
 }
 static void hand_tick(float dt) { mo_tick(&handA, dt); if (handSnap.fbo && !handA.on && handA.v <= 0.001f) gfx_target_free(&handSnap); }
@@ -3120,7 +3131,8 @@ int player_cast_state(double *pos, double *du, char *title, int cap) {
   *pos = video_time(); *du = dur();
   return vs == VID_ENDED ? 4 : vs == VID_ERROR ? 5 : paused() ? 3 : vs == VID_LOADING || vs == VID_BUFFERING ? 1 : 2;
 }
-static void finish_close(void) { ab_loop_reset(); if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); subs_free(P.dualCues, P.nDualCues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
+static void amb_free(void);
+static void finish_close(void) { ab_loop_reset(); amb_free(); if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); subs_free(P.dualCues, P.nDualCues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
 static int closeNext, closeSim, closeArt; static double closeAt, closeT0; /* closeArt: closed on the loading screen (its line and words fade as the logo flies back) */
 /* what plays, for a crash report's context (core/crashrep.c reads the last such line): its kind, container, picture and
    sound, and torrent / HLS / direct / the phone's file; never a title or an address */
@@ -3957,112 +3969,232 @@ static void bar_draw(const BarV *b) {
       gfx_offset_pop(); gfx_scale_pop(); gfx_opacity_pop();
       } /* (with previews, the pictures in the middle take over: drawn after the controls) */
     gfx_offset_pop(); gfx_opacity_pop(); } }
+/* ---- v1.2.50 Reworked Cinema Ambient Light Engine (webOS): GPU-blurred 16x9 lightmap + live seekprev scene tracking + baked-in bar detection + OLED black floor ---- */
+#define AMB_GW 16
+#define AMB_GH 9
+static struct {
+  char forId[SB_ID];
+  float tgt[AMB_GW * AMB_GH][3];
+  float cur[AMB_GW * AMB_GH][3];
+  unsigned char up[AMB_GW * AMB_GH * 4];
+  int hasCur, hasScene, palReady;
+  float pal[4][3];
+  float barTop, barBot;
+  double lastSampleAt;
+  GLuint srcTex;
+  GfxTarget blur[2];
+  int fboTried, fboOk;
+} AMB;
+static void amb_free(void) {
+  if (AMB.srcTex) { gfx_tex_free(AMB.srcTex); AMB.srcTex = 0; }
+  for (int i = 0; i < 2; i++) if (AMB.blur[i].fbo) gfx_target_free(&AMB.blur[i]);
+  memset(&AMB, 0, sizeof AMB);
+}
+static void amb_rgb_f(uint32_t c, float out[3]) {
+  out[0] = ((c >> 16) & 255) / 255.0f;
+  out[1] = ((c >> 8) & 255) / 255.0f;
+  out[2] = (c & 255) / 255.0f;
+}
+static void amb_grade(float r, float g, float b, float satBoost, int warmBias, float out[3]) {
+  float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+  float fk = clampf((lum - 0.02f) / 0.06f, 0.0f, 1.0f);
+  fk = fk * fk * (3.0f - 2.0f * fk); /* OLED true-black floor */
+  if (warmBias) {
+    float v = (0.36f + 0.60f * powf(clampf(lum, 0.0f, 1.0f), 0.72f)) * fk;
+    out[0] = v; out[1] = v * 0.955f; out[2] = v * 0.875f;
+    return;
+  }
+  r = clampf(lum + (r - lum) * satBoost, 0.0f, 1.0f);
+  g = clampf(lum + (g - lum) * satBoost, 0.0f, 1.0f);
+  b = clampf(lum + (b - lum) * satBoost, 0.0f, 1.0f);
+  out[0] = powf(r, 0.92f) * fk;
+  out[1] = powf(g, 0.92f) * fk;
+  out[2] = powf(b, 0.92f) * fk;
+}
+static void amb_draw(float W, float H) {
+  if (!P.live || P.isTrailer || strcmp(P.aspect, "fit") != 0) return;
+  const char *ag = store_get("ambientGlow", "cinema");
+  if (!strcmp(ag, "off")) return;
+  int vw = video_width(), vh = video_height();
+  if (vw <= 0 || vh <= 0) return;
+
+  if (strcmp(AMB.forId, P.id) != 0) {
+    snprintf(AMB.forId, sizeof AMB.forId, "%s", P.id);
+    AMB.palReady = 0; AMB.hasScene = 0; AMB.barTop = 0; AMB.barBot = 0; AMB.lastSampleAt = 0;
+    amb_rgb_f(ACC2 | 0xff000000u, AMB.pal[0]);
+    amb_rgb_f(ACC | 0xff000000u, AMB.pal[1]);
+    amb_rgb_f(col_mix(ACC | 0xff000000u, RGB(28, 36, 62), 0.45f), AMB.pal[2]);
+    amb_rgb_f(col_mix(ACC2 | 0xff000000u, RGB(24, 20, 46), 0.45f), AMB.pal[3]);
+  }
+
+  int warmBias = !strcmp(ag, "warm");
+  int vivid = !strcmp(ag, "vivid"), cinema = !strcmp(ag, "cinema");
+  float satBoost = vivid ? 1.56f : cinema ? 1.38f : 1.24f;
+  float presetA = warmBias ? 0.42f : vivid ? 0.72f : cinema ? 0.50f : 0.34f;
+  const char *sp = store_get("ambientSpeed", "balanced");
+  float rate = !strcmp(sp, "dynamic") ? 4.8f : !strcmp(sp, "calm") ? 0.85f : 2.0f;
+
+  /* 1. Try real scene-reactive sampling from seekprev keyframes (zero extra network/decode) */
+  double now = now_();
+  if (now - AMB.lastSampleAt >= 0.25) {
+    AMB.lastSampleAt = now;
+    unsigned char grid[AMB_GW * AMB_GH * 3];
+    float bt = 0.0f, bb = 0.0f;
+    if (sp_ambient_sample(video_time(), grid, &bt, &bb)) {
+      AMB.hasScene = 1;
+      AMB.barTop += (bt - AMB.barTop) * 0.35f;
+      AMB.barBot += (bb - AMB.barBot) * 0.35f;
+      for (int i = 0; i < AMB_GW * AMB_GH; i++) {
+        amb_grade(grid[i * 3] / 255.0f, grid[i * 3 + 1] / 255.0f, grid[i * 3 + 2] / 255.0f, satBoost, warmBias, AMB.tgt[i]);
+      }
+    } else {
+      AMB.hasScene = 0;
+    }
+  }
+
+  /* 2. Seamless artwork 4-tone cinema mood fallback when seekprev isn't active yet */
+  if (!AMB.hasScene) {
+    const char *artSrc = P.bg[0] ? P.bg : P.poster;
+    if (!AMB.palReady && artSrc[0]) {
+      Palette pal;
+      if (img_palette(artSrc, 320, 180, 0, &pal) == 1) {
+        AMB.palReady = 1;
+        Swatch s0 = pal.vibrant.ok ? pal.vibrant : pal.light.ok ? pal.light : pal.muted;
+        Swatch s1 = pal.muted.ok && fabsf(pal.muted.h - s0.h) > 16.0f ? pal.muted : (pal.dark.ok ? pal.dark : s0);
+        Swatch s2 = pal.light.ok && fabsf(pal.light.h - s0.h) > 18.0f ? pal.light : s1;
+        Swatch s3 = pal.dark.ok ? pal.dark : s0;
+        if (s0.ok) {
+          amb_rgb_f(hsl2rgb(s0.h, clampf(s0.s * 1.15f, 0.36f, 0.88f), clampf(s0.l, 0.36f, 0.60f)), AMB.pal[0]);
+          amb_rgb_f(hsl2rgb(s1.ok ? s1.h : fmodf(s0.h + 40.0f, 360.0f), clampf((s1.ok ? s1.s : s0.s) * 1.05f, 0.28f, 0.82f), clampf(s1.ok ? s1.l : 0.44f, 0.30f, 0.56f)), AMB.pal[1]);
+          amb_rgb_f(hsl2rgb(s2.ok ? s2.h : fmodf(s0.h + 150.0f, 360.0f), clampf((s2.ok ? s2.s : s0.s) * 0.95f, 0.24f, 0.78f), clampf(s2.ok ? s2.l : 0.40f, 0.28f, 0.54f)), AMB.pal[2]);
+          amb_rgb_f(hsl2rgb(s3.ok ? s3.h : fmodf(s0.h + 210.0f, 360.0f), clampf((s3.ok ? s3.s : s0.s) * 0.90f, 0.22f, 0.74f), clampf(s3.ok ? s3.l : 0.34f, 0.26f, 0.48f)), AMB.pal[3]);
+        }
+      }
+    }
+    float tm = (float)now;
+    float w1 = 0.5f + 0.5f * sinf(tm * 0.23f), w2 = 0.5f + 0.5f * cosf(tm * 0.17f);
+    for (int gy = 0; gy < AMB_GH; gy++) {
+      float fy0 = (float)gy / (float)(AMB_GH - 1);
+      for (int gx = 0; gx < AMB_GW; gx++) {
+        float fx0 = (float)gx / (float)(AMB_GW - 1);
+        float u = clampf(fx0 + 0.14f * sinf(tm * 0.21f + fy0 * 2.2f), 0.0f, 1.0f);
+        float v = clampf(fy0 + 0.14f * cosf(tm * 0.19f + fx0 * 2.4f), 0.0f, 1.0f);
+        float r = (1 - u) * (1 - v) * AMB.pal[0][0] + u * (1 - v) * AMB.pal[1][0] + (1 - u) * v * AMB.pal[2][0] + u * v * AMB.pal[3][0];
+        float g = (1 - u) * (1 - v) * AMB.pal[0][1] + u * (1 - v) * AMB.pal[1][1] + (1 - u) * v * AMB.pal[2][1] + u * v * AMB.pal[3][1];
+        float b = (1 - u) * (1 - v) * AMB.pal[0][2] + u * (1 - v) * AMB.pal[1][2] + (1 - u) * v * AMB.pal[2][2] + u * v * AMB.pal[3][2];
+        float br = 0.86f + 0.14f * (w1 * (1.0f - fx0) + w2 * fx0);
+        amb_grade(r * br, g * br, b * br, satBoost * 0.92f, warmBias, AMB.tgt[gy * AMB_GW + gx]);
+      }
+    }
+  }
+
+  /* 3. Compute exact active video bounds (container fit + detected baked-in cinema letterbox) */
+  float fit = fminf(W / (float)vw, H / (float)vh);
+  float fw = vw * fit, fh = vh * fit;
+  float fx = (W - fw) * 0.5f, fy = (H - fh) * 0.5f;
+  float ay = fy, ab = fy + fh;
+  if (fx < 8.0f && fy < 8.0f && AMB.barTop >= 0.045f && AMB.barBot >= 0.045f) {
+    float btPx = fh * AMB.barTop - 4.0f; if (btPx < 0.0f) btPx = 0.0f;
+    float bbPx = fh * AMB.barBot - 4.0f; if (bbPx < 0.0f) bbPx = 0.0f;
+    ay = fy + btPx;
+    ab = fy + fh - bbPx;
+  }
+  float leftW = fx, rightW = W - (fx + fw), topH = ay, botH = H - ab;
+  if (leftW < 6.0f && rightW < 6.0f && topH < 6.0f && botH < 6.0f) return;
+
+  /* 4. Smooth frame-rate-independent temporal filter + GPU 2-pass Gaussian blur into 64x36 lightmap */
+  float dt = clampf(app_dt(), 0.001f, 0.1f);
+  float lk = AMB.hasCur ? (1.0f - expf(-dt * rate)) : 1.0f;
+  AMB.hasCur = 1;
+  for (int i = 0; i < AMB_GW * AMB_GH; i++) {
+    for (int c = 0; c < 3; c++) AMB.cur[i][c] += (AMB.tgt[i][c] - AMB.cur[i][c]) * lk;
+    AMB.up[i * 4 + 0] = (unsigned char)(clampf(AMB.cur[i][0], 0.0f, 1.0f) * 255.0f + 0.5f);
+    AMB.up[i * 4 + 1] = (unsigned char)(clampf(AMB.cur[i][1], 0.0f, 1.0f) * 255.0f + 0.5f);
+    AMB.up[i * 4 + 2] = (unsigned char)(clampf(AMB.cur[i][2], 0.0f, 1.0f) * 255.0f + 0.5f);
+    AMB.up[i * 4 + 3] = 255;
+  }
+  if (!AMB.srcTex) AMB.srcTex = gfx_tex_create(AMB.up, AMB_GW, AMB_GH, 4, 1);
+  else gfx_tex_update(AMB.srcTex, AMB.up, 0, 0, AMB_GW, AMB_GH, 4);
+  if (!AMB.srcTex) return;
+
+  if (!AMB.fboTried && !inHandSnap) {
+    AMB.fboTried = 1;
+    AMB.fboOk = gfx_target_create(&AMB.blur[0], 64, 36) && gfx_target_create(&AMB.blur[1], 64, 36);
+    if (!AMB.fboOk) {
+      for (int i = 0; i < 2; i++) if (AMB.blur[i].fbo) gfx_target_free(&AMB.blur[i]);
+    }
+  }
+  GLuint drawTex = AMB.srcTex;
+  int flipped = 0;
+  if (AMB.fboOk) {
+    if (!inHandSnap) {
+      float lh = 36.0f * SB_W / 64.0f;
+      gfx_target_begin(&AMB.blur[0], 0xff000000u);
+      gfx_image(AMB.srcTex, 0, 0, SB_W, lh, 0, WHITE_A(255), 0, 0, 1, 1);
+      gfx_target_end();
+      static const float sp2[2] = { 1.6f, 2.8f };
+      for (int p = 0; p < 2; p++) {
+        gfx_blur_pass(&AMB.blur[1], AMB.blur[0].tex, 64, 36, 0, sp2[p]);
+        gfx_blur_pass(&AMB.blur[0], AMB.blur[1].tex, 64, 36, 1, sp2[p]);
+      }
+    }
+    drawTex = AMB.blur[0].tex;
+    flipped = 1;
+  }
+
+  /* 5. Optical projection strictly inside bar regions with mirrored edge bleed, falloff & subtitle safe zone */
+  float dimF = 1.0f - 0.55f * P.dim.v;
+  float oledF = 1.0f - clampf(atoi(store_get("oledDim", "0")) / 100.0f, 0.0f, 0.65f);
+  float baseA = presetA * dimF * oledF;
+  if (baseA <= 0.005f) return;
+  int subsActive = strcmp(P.curSub, "off") != 0;
+  float botMul = subsActive ? 0.74f : 0.86f;
+  int alphaI = (int)(255.0f * clampf(baseA, 0.0f, 0.95f));
+  int botAlphaI = (int)(255.0f * clampf(baseA * botMul, 0.0f, 0.95f));
+
+  if (topH >= 6.0f) {
+    gfx_clip_push(0, 0, W, topH);
+    float v0 = flipped ? 0.84f : 0.16f, v1 = flipped ? 1.0f : 0.0f;
+    gfx_image(drawTex, 0, 0, W, topH, 0, WHITE_A(alphaI), 0.0f, v0, 1.0f, v1);
+    gfx_rrect_v(0, 0, W, topH, 0, BLACK_A(234), BLACK_A(16));
+    gfx_rrect_v(0, topH - 5.0f, W, 5.0f, 0, BLACK_A(0), BLACK_A(76));
+    gfx_clip_pop();
+  }
+  if (botH >= 6.0f) {
+    gfx_clip_push(0, ab, W, botH);
+    float v0 = flipped ? 0.0f : 1.0f, v1 = flipped ? 0.16f : 0.84f;
+    gfx_image(drawTex, 0, ab, W, botH, 0, WHITE_A(botAlphaI), 0.0f, v0, 1.0f, v1);
+    gfx_rrect_v(0, ab, W, botH, 0, BLACK_A(18), BLACK_A(240));
+    gfx_rrect_v(0, ab, W, 5.0f, 0, BLACK_A(76), BLACK_A(0));
+    gfx_clip_pop();
+  }
+  float midY = topH >= 6.0f ? topH : 0.0f;
+  float midH = (botH >= 6.0f ? ab : H) - midY;
+  if (midH > 4.0f) {
+    float mv0 = flipped ? 1.0f : 0.0f, mv1 = flipped ? 0.0f : 1.0f;
+    if (leftW >= 6.0f) {
+      gfx_clip_push(0, midY, leftW, midH);
+      gfx_image(drawTex, 0, midY, leftW, midH, 0, WHITE_A(alphaI), 0.16f, mv0, 0.0f, mv1);
+      gfx_rrect_h(0, midY, leftW, midH, 0, BLACK_A(234), BLACK_A(16));
+      gfx_rrect_h(leftW - 5.0f, midY, 5.0f, midH, 0, BLACK_A(0), BLACK_A(76));
+      gfx_clip_pop();
+    }
+    if (rightW >= 6.0f) {
+      float rx0 = fx + fw;
+      gfx_clip_push(rx0, midY, rightW, midH);
+      gfx_image(drawTex, rx0, midY, rightW, midH, 0, WHITE_A(alphaI), 1.0f, mv0, 0.84f, mv1);
+      gfx_rrect_h(rx0, midY, rightW, midH, 0, BLACK_A(16), BLACK_A(234));
+      gfx_rrect_h(rx0, midY, 5.0f, midH, 0, BLACK_A(76), BLACK_A(0));
+      gfx_clip_pop();
+    }
+  }
+}
 static void draw_osd(void) {
   { float t = (float)now_(); lglass_light(0.018f * sinf(t * 0.157f) + 0.012f * sinf(t * 0.263f + 1.3f) + 0.008f * sinf(t * 0.411f + 4.1f)); } /* the glass's light wandering, slowly and a little */
   float W = SB_W, H = SB_H, bx = 72, rowTop = H - 54 - 94, L25 = text_line_height(25), barTop = rowTop - 30 - L25, ttlBot = barTop - 32;
   bake();
   /* the shades: the bottom for the controls, the top for the clock, the vignette when paused */
-  /* #12 Cinema Ambient Mode (webOS): exact letterbox/pillarbox-only living glow from title palette + blurred artwork wash */
-  if (P.live && !P.isTrailer && !strcmp(P.aspect, "fit")) {
-    const char *ag = store_get("ambientGlow", "subtle");
-    if (strcmp(ag, "off") != 0) {
-      int vw = video_width(), vh = video_height();
-      if (vw > 0 && vh > 0) {
-        float fit = fminf(W / (float)vw, H / (float)vh);
-        float fw = vw * fit, fh = vh * fit;
-        float fx = (W - fw) * 0.5f, fy = (H - fh) * 0.5f;
-        int pillar = fx >= 8.0f, letter = fy >= 8.0f;
-        if (pillar || letter) {
-          /* Extract 2-tone cinematic palette from playing title's artwork (smoothly interpolated, OLED-safe drift) */
-          static char ambFor[SB_ID]; static uint32_t ambTgtA, ambTgtB, ambCurA, ambCurB; static int ambReady;
-          if (strcmp(ambFor, P.id) != 0) {
-            snprintf(ambFor, sizeof ambFor, "%s", P.id);
-            ambTgtA = ACC2 | 0xff000000u; ambTgtB = ACC | 0xff000000u;
-            if (!ambCurA) { ambCurA = ambTgtA; ambCurB = ambTgtB; }
-            ambReady = 0;
-          }
-          const char *artSrc = P.bg[0] ? P.bg : P.poster;
-          if (!ambReady && artSrc[0]) {
-            Palette pal;
-            if (img_palette(artSrc, 320, 180, 0, &pal) == 1) {
-              ambReady = 1;
-              Swatch s1 = pal.vibrant.ok ? pal.vibrant : pal.light.ok ? pal.light : pal.muted;
-              Swatch s2 = pal.muted.ok && fabsf(pal.muted.h - s1.h) > 18.0f ? pal.muted : (pal.dark.ok ? pal.dark : s1);
-              if (s1.ok) {
-                float sat1 = clampf(s1.s * 1.15f, 0.35f, 0.88f), lit1 = clampf(s1.l, 0.38f, 0.62f);
-                ambTgtA = hsl2rgb(s1.h, sat1, lit1);
-                float h2 = s2.ok ? s2.h : fmodf(s1.h + 38.0f, 360.0f);
-                float sat2 = clampf((s2.ok ? s2.s : s1.s) * 1.05f, 0.28f, 0.82f), lit2 = clampf(s2.ok ? s2.l : 0.42f, 0.32f, 0.55f);
-                ambTgtB = hsl2rgb(h2, sat2, lit2);
-              }
-            }
-          }
-          float lk = clampf(app_dt() * 1.8f, 0.01f, 0.12f);
-          ambCurA = col_mix(ambCurA, ambTgtA, lk);
-          ambCurB = col_mix(ambCurB, ambTgtB, lk);
-          int vivid = !strcmp(ag, "vivid");
-          float dimF = 1.0f - 0.55f * P.dim.v;
-          float oledF = 1.0f - clampf(atoi(store_get("oledDim", "0")) / 100.0f, 0.0f, 0.6f);
-          float tm = (float)now_();
-          float breath = 0.88f + 0.12f * sinf(tm * 0.55f);
-          float baseA = (vivid ? 0.36f : 0.18f) * breath * dimF * oledF;
-          float drift1 = sinf(tm * 0.27f) * 64.0f, drift2 = cosf(tm * 0.21f) * 58.0f;
-          GLuint rad = gfx_radial_tex();
-          float asp = 16.0f / 9.0f;
-          GLuint artTex = artSrc[0] ? img_get(artSrc, 640, 360, &asp) : 0;
-          float washA = (vivid ? 0.20f : 0.10f) * dimF * oledF;
-          if (pillar) {
-            float rw = W - (fx + fw);
-            /* Left pillarbox bar: [0 .. fx] */
-            gfx_clip_push(0, 0, fx, H);
-            if (artTex && washA > 0.01f) {
-              gfx_image(artTex, -40, -24 + drift1 * 0.15f, fx + 80, H + 48, 0, WHITE_A((int)(255 * washA)), 0, 0, 0.35f, 1);
-              gfx_rrect_h(0, 0, fx, H, 0, BLACK_A(215), BLACK_A(55));
-            }
-            float rx = fx * 1.55f, ry = H * 0.56f;
-            gfx_alpha_tex(rad, fx - rx, H * 0.30f + drift1 - ry, rx * 2, ry * 2, col_alpha(ambCurA, baseA));
-            gfx_alpha_tex(rad, fx - rx, H * 0.72f + drift2 - ry, rx * 2, ry * 2, col_alpha(ambCurB, baseA * 0.92f));
-            gfx_rrect_h(fx - 8, 0, 8, H, 0, BLACK_A(0), BLACK_A(85)); /* soft optical seam at video border */
-            gfx_clip_pop();
-            /* Right pillarbox bar: [fx+fw .. W] */
-            gfx_clip_push(fx + fw, 0, rw, H);
-            if (artTex && washA > 0.01f) {
-              gfx_image(artTex, fx + fw - 40, -24 - drift1 * 0.15f, rw + 80, H + 48, 0, WHITE_A((int)(255 * washA)), 0.65f, 0, 1, 1);
-              gfx_rrect_h(fx + fw, 0, rw, H, 0, BLACK_A(55), BLACK_A(215));
-            }
-            gfx_alpha_tex(rad, fx + fw - rx, H * 0.34f - drift2 - ry, rx * 2, ry * 2, col_alpha(ambCurB, baseA));
-            gfx_alpha_tex(rad, fx + fw - rx, H * 0.70f - drift1 - ry, rx * 2, ry * 2, col_alpha(ambCurA, baseA * 0.92f));
-            gfx_rrect_h(fx + fw, 0, 8, H, 0, BLACK_A(85), BLACK_A(0));
-            gfx_clip_pop();
-          } else if (letter) {
-            float bh = H - (fy + fh);
-            /* Top letterbox bar: [0 .. fy] */
-            gfx_clip_push(0, 0, W, fy);
-            if (artTex && washA > 0.01f) {
-              gfx_image(artTex, -32 + drift1 * 0.2f, -20, W + 64, fy + 40, 0, WHITE_A((int)(255 * washA)), 0, 0, 1, 0.25f);
-              gfx_rrect_v(0, 0, W, fy, 0, BLACK_A(215), BLACK_A(55));
-            }
-            float rx = W * 0.54f, ry = fy * 1.75f;
-            gfx_alpha_tex(rad, W * 0.30f + drift1 - rx, fy - ry, rx * 2, ry * 2, col_alpha(ambCurA, baseA));
-            gfx_alpha_tex(rad, W * 0.72f + drift2 - rx, fy - ry, rx * 2, ry * 2, col_alpha(ambCurB, baseA * 0.92f));
-            gfx_rrect_v(0, fy - 6, W, 6, 0, BLACK_A(0), BLACK_A(80));
-            gfx_clip_pop();
-            /* Bottom letterbox bar: [fy+fh .. H] (extra subtle attenuation so bottom subtitles stay crisp) */
-            float botMul = 0.82f;
-            gfx_clip_push(0, fy + fh, W, bh);
-            if (artTex && washA > 0.01f) {
-              gfx_image(artTex, -32 - drift1 * 0.2f, fy + fh - 20, W + 64, bh + 40, 0, WHITE_A((int)(255 * washA * botMul)), 0, 0.75f, 1, 1);
-              gfx_rrect_v(0, fy + fh, W, bh, 0, BLACK_A(55), BLACK_A(215));
-            }
-            gfx_alpha_tex(rad, W * 0.34f - drift2 - rx, fy + fh - ry, rx * 2, ry * 2, col_alpha(ambCurB, baseA * botMul));
-            gfx_alpha_tex(rad, W * 0.70f - drift1 - rx, fy + fh - ry, rx * 2, ry * 2, col_alpha(ambCurA, baseA * 0.92f * botMul));
-            gfx_rrect_v(0, fy + fh, W, 6, 0, BLACK_A(80), BLACK_A(0));
-            gfx_clip_pop();
-          }
-        }
-      }
-    }
-  }
+  amb_draw(W, H);
   if (P.dim.v > 0.001f) { gfx_opacity_push(P.dim.v); gfx_rrect_v(0, H * 0.44f, W, H * 0.56f * 0.54f, 0, BLACK_A(0), BLACK_A(140)); gfx_rrect_v(0, H * 0.44f + H * 0.56f * 0.54f, W, H * 0.56f * 0.46f, 0, BLACK_A(140), BLACK_A(224)); gfx_opacity_pop(); }
   if (P.dimT.v > 0.001f) { gfx_opacity_push(P.dimT.v); gfx_rrect_v(0, 0, W, 240, 0, BLACK_A(140), BLACK_A(0)); gfx_opacity_pop(); }
   if (P.vig.v > 0.001f) gfx_alpha_tex(vigTex, 0, 0, W, H, BLACK_A((int)(255 * P.vig.v)));
@@ -4919,7 +5051,7 @@ void player_draw(void) {
       if (lpk_take_back(P.id)) { keepVideo = 1; finish_close(); return; } close_player(0, 0); }
     return; }
   zap_shade();
-  if (P.live && P.artA.v < 0.999f && P.mode == 7) { draw_subs(); draw_tray(); pstudio_draw(); } /* the Player studio: the paused film and its own lines, the tray leaving, then the studio (no controls under it) */
+  if (P.live && P.artA.v < 0.999f && P.mode == 7) { amb_draw(SB_W, SB_H); draw_subs(); draw_tray(); pstudio_draw(); } /* the Player studio: the paused film, its live ambient glow and lines, the tray leaving, then the studio */
   else if (P.live && P.artA.v < 0.999f) { prev_shade(); draw_osd(); if (stripT >= 0 && seekK.v > 0.01f && !live_bcast()) prev_strip(stripT, stripFrom, 1); draw_tray(); if (pstudio_showing()) pstudio_draw(); } /* (the previews over the controls, under a tray) */ /* (the studio just closed: its rail and card leaving over the controls coming back) */
   else if (P.quiet && P.mode != 6) live_card_draw(); /* switching channels, nothing running yet: the corner pill alone */
   else if (P.artA.v < 0.999f) hand_draw();

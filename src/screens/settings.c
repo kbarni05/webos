@@ -108,7 +108,8 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } };
   static const Opt DMO[] = { { "0", "Off" }, { "15", "15%" }, { "30", "30%" }, { "45", "45%" } };
   static const Opt WNO[] = { { "off", "Off" }, { "warm", "Warm" }, { "candle", "Candle" } };
-  static const Opt AGO[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "vivid", "Vivid" } };
+  static const Opt AGO[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
+  static const Opt ASO[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
   static const Opt SLPO[] = { { "0", "Off" }, { "15", "15 min" }, { "30", "30 min" }, { "60", "60 min" }, { "90", "90 min" }, { "ep", "End of episode" } };
   static const Opt TZO[] = { { "off", "Off" }, { "UTC", "UTC" }, { "UTC-8", "UTC-8" }, { "UTC-5", "UTC-5" }, { "UTC-3", "UTC-3" }, { "UTC+1", "UTC+1" }, { "UTC+2", "UTC+2" }, { "UTC+3", "UTC+3" }, { "UTC+5:30", "UTC+5:30" }, { "UTC+8", "UTC+8" }, { "UTC+9", "UTC+9" }, { "UTC+10", "UTC+10" } };
   static const Opt LSO[] = { { "0", "Auto" }, { "30", "30s" }, { "60", "60s" }, { "85", "85s" }, { "120", "120s" } };
@@ -116,7 +117,7 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   static const Opt BLO[] = { { "0", "Off" }, { "2", "2 episodes" }, { "3", "3 episodes" }, { "5", "5 episodes" } };
   static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } };
   static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = {
-    { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 3, "subtle" }, { "playerPtr", OO, 2, "false" },
+    { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 5, "cinema" }, { "ambientSpeed", ASO, 3, "balanced" }, { "playerPtr", OO, 2, "false" },
     { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "nextCard", NC, 2, "large" },
     { "bingeWatch", OO, 2, "true" }, { "nextCountdown", NCO, 5, "10" }, { "bingeLimit", BLO, 4, "0" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" },
@@ -131,7 +132,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[6], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -413,11 +414,11 @@ static void build(void) {
     set_s(&playBase[19], "addonTimeout", "Addon timeout", "How long to wait for slow stream addons", ATO, 6, "60"); }
   { static const Opt UPO[] = { { "14", "14 days" }, { "30", "30 days" }, { "60", "60 days" }, { "90", "90 days" } }; /* (#7) */
     set_s(&playBase[20], "upcomingDays", "Upcoming episodes calendar", "How many days ahead to show in Upcoming episodes", UPO, 4, "30"); }
-  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "warm", "Cycle warm night filter" }, { "subprev", "Previous subtitle line" }, { "abloop", "A-B loop" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3 + v1.2.10) */
-    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 16, "replay");
-    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 16, "subs");
-    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 16, "skip85");
-    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 16, "sleep"); }
+  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "warm", "Cycle warm night filter" }, { "ambient", "Cycle ambient glow" }, { "subprev", "Previous subtitle line" }, { "abloop", "A-B loop" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3 + v1.2.10 + v1.2.50) */
+    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 17, "replay");
+    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 17, "subs");
+    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 17, "skip85");
+    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 17, "sleep"); }
   { static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } }; /* (v1.2.3 QoL) */
     set_s(&playBase[25], "watchedPct", "Mark watched at", "Count a movie or episode as watched once you reach this point", WPO, 4, "90"); }
   set_s(&playBase[26], "hideAdult", "Hide adult content", "Filter out addons and catalogs marked as adult in Search and Discover", OO, 2, "true"); /* (#137) */
@@ -487,9 +488,11 @@ static void build(void) {
     set_s(&dispS[0], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); dispS[0].sec = "Motion"; }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
     set_s(&dispS[1], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
-  { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "vivid", "Vivid" } };
-    set_s(&dispS[2], "ambientGlow", "Ambient cinema glow", "Soft ambient glow along letterbox edges during playback", AG, 3, "subtle"); }
-  dispS[3] = lookB[1]; dispS[3].sec = "Clock & screensaver"; dispS[4] = lookB[0];
+  { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
+    set_s(&dispS[2], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[2].sec = "Ambient light"; }
+  { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
+    set_s(&dispS[3], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
+  dispS[4] = lookB[1]; dispS[4].sec = "Clock & screensaver"; dispS[5] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -510,7 +513,7 @@ static void build(void) {
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
     { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
-    { "Customize", "Display", "st_clock", "Animations, glass, ambient glow, clock & screensaver", NULL, dispS, 5, 0 },
+    { "Customize", "Display", "st_clock", "Animations, glass, ambient glow, clock & screensaver", NULL, dispS, 6, 0 },
     { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
     { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },
