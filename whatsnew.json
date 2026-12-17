@@ -1,15 +1,15 @@
 {
-  "version": "1.2.59",
+  "version": "1.2.60",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Local-Network Streams Fixed (Big Fix)",
-      "text": "Home-network addons, NAS/media servers and phone/torrent-server streams now work: .local and single-label LAN hostnames resolve via mDNS/LLMNR/hosts, self-signed HTTPS on private LAN addresses is accepted, addon links given as localhost or relative paths are joined to the addon's LAN address, and LAN streams stay on the app relay so the TV player gets a clean local address."
+      "title": "Streams No Longer Exit to the Title Page (Big Fix)",
+      "text": "A stream that ended prematurely (an AIOStreams/debrid proxy error or limit page, a cut connection, an empty or HTML answer) was treated as the end of the film and closed the player back to the details page. The player now detects an early end, shows Reconnecting… and reloads the same stream at the last position (2 tries, 3 on the home network); if it still fails, the error screen stays up instead of exiting."
     },
     {
       "icon": "ps_picture",
-      "title": "Reconnect & Relay QoL",
-      "text": "LAN streams get 3 reconnect attempts with growing pauses (1.2 s / 1.8 s / 2.4 s), remote torrent-server streams report real HTTP errors and use the relay, and relay file names with spaces or accents are percent-encoded."
+      "title": "Proxy Error Pages & Relay QoL",
+      "text": "The relay now detects HTML/JSON/zero-length answers where video should be and reports an error to the player instead of passing the error page as a video. Long file names keep their extension in the relay address."
     },
     "And much more."
   ],
