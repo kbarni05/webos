@@ -93,12 +93,13 @@ float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int alig
 #define PH_TW 256
 #define PH_TH 32
 #define PH_LEAN 0.404f  /* tan 22 degrees: the 158 degree sheen's angle, as the light's lean */
-#define PH_SPEED 760.0f /* units a second: a light crosses a poster in about a third of a second, one every 1.8 s */
-#define PH_PEAK 0.085f  /* the light's strength at its middle: low, a gleam on frosted glass, never a white band */
-#define PH_HALF 440.0f  /* half the light's width */
+#define PH_SPEED 640.0f /* units a second: a calm gleam crosses a poster in about half a second, one every 2.2 s */
+#define PH_PEAK 0.105f  /* the light's strength at its middle: a soft gleam on frosted glass, never a white band */
+#define PH_HALF 370.0f  /* half the main swell's width */
 #define PH_TINT RGB(0xdc, 0xd8, 0xf2) /* a cool lavender white: the light takes the surface's hue */
 void gfx_xform_point(float *x, float *y); /* layout -> screen with the current transform (gfx.c) */
-static float ph_profile(float d) { float x = 1 - fabsf(d) / PH_HALF; if (x <= 0) return 0; return x * x * x * (x * (x * 6 - 15) + 10); } /* one wide soft swell: an S-curve (smootherstep) from the middle out, no core, no edge */
+static float ph_swell(float d, float half) { float x = 1 - fabsf(d) / half; if (x <= 0) return 0; return x * x * x * (x * (x * 6 - 15) + 10); } /* wide soft swell: an S-curve, no core, no edge */
+static float ph_profile(float d) { return ph_swell(d, PH_HALF) + 0.30f * ph_swell(d + PH_HALF * 0.64f, PH_HALF * 0.42f); } /* a comet: the main swell with a quieter echo trailing behind it */
 /* the light's value (0..1) at a point of the tile (X in 0..PH_P, Y in 0..PH_VH); periodic in X */
 static float ph_tile(float X, float Y) { float d = fmodf(X + PH_LEAN * (Y - PH_VH / 2) - PH_P / 2, PH_P); if (d < 0) d += PH_P; return ph_profile(d - PH_P / 2); }
 static AtlasSlot phStrip; static int phStripOk;
@@ -171,12 +172,14 @@ static float ph_at(float ph, int rtl, float x, float y) {
 }
 #define PH_SURF RGB(0x1e, 0x1c, 0x27)
 void ph_surface(float x, float y, float w, float h, float r) { gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, 0.062f), col_mix(PH_SURF, 0xffffffffu, 0.014f)); if (w > 8 && h > 8) gfx_ring(x, y, w, h, r, 1, WHITE_A(12)); }
+void ph_wait(float x, float y, float w, float h, float r) { ph_box(x, y, w, h, r); }
 void ph_box(float x, float y, float w, float h, float r) {
   if (w <= 0 || h <= 0) return;
   if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2; if (r < 0) r = 0;
-  float br = ph_breath() * 0.012f, top = 0.062f + br, bot = 0.014f + br;
+  float breath = ph_breath();
+  float br = breath * 0.015f, top = 0.062f + br, bot = 0.014f + br;
   gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, top), col_mix(PH_SURF, 0xffffffffu, bot));
-  if (w > 8 && h > 8) gfx_ring(x, y, w, h, r, 1, WHITE_A(12 + (int)(6 * ph_breath()))); /* the glass's thin lit edge (edges only: little to fill) */
+  if (w > 8 && h > 8) { gfx_ring(x, y, w, h, r, 1, WHITE_A(12 + (int)(8 * breath))); gfx_rrect_v(x + 1, y + 1, w - 2, fminf(h * 0.42f, 26.0f), r > 1 ? r - 1 : 0, WHITE_A(7 + (int)(5 * breath)), WHITE_A(0)); } /* the glass's thin lit edge and a quiet top sheen */
   float ph = ph_phase(); int rtl = app_rtl();
   const AtlasSlot *s = ph_strip_slot(); if (!s) return; GLuint tex = atlas_tex(s->page);
   float scl = gfx_scale(); int R = (int)(r * scl + 0.5f); float rq = R / scl; /* the radius the nine-slice corners are drawn at */
@@ -204,6 +207,48 @@ void ph_text(float x, float y, float w, int n, int px, float lineH, int align) {
   float bh = px * 0.62f, lh = lineH > 0 ? lineH : text_line_height(px);
   for (int i = 0; i < n; i++) { float bw = (n > 1 && i == n - 1) ? w * 0.58f : w, bx = align == ALIGN_CENTER ? x - bw / 2 : align == ALIGN_RIGHT ? x - bw : x;
     ph_box(bx, y + i * lh + (lh - bh) / 2, bw, bh, bh / 2); }
+}
+/* the app's loading motions: one tapered arc turning on a faint ring (head bright, tail fading) */
+void ui_spinner(float cx, float cy, float r) {
+  if (r <= 0.5f) return;
+  float th = fmaxf(2.0f, r * 0.24f);
+  gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(36));
+  float ph = (float)fmod(app_now() / 1.05, 1.0) * 6.2832f;
+  int n = (int)(r * 1.5f); if (n < 14) n = 14; if (n > 36) n = 36;
+  float span = 2.35f, rr = r - th * 0.5f, rad = fmaxf(1.25f, th * 0.50f);
+  for (int i = 0; i < n; i++) {
+    float u = (float)i / (float)(n - 1), an = ph - span * 0.5f + span * u;
+    float a = 0.06f + 0.90f * u * u, rd = rad * (0.55f + 0.55f * u);
+    gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rd, col_alpha(ACC2 | 0xff000000u, a));
+  }
+  float ah = ph + span * 0.5f; gfx_circle(cx + cosf(ah) * rr, cy + sinf(ah) * rr, rad * 1.12f, WHITE_A(244));
+}
+/* a soft comet gliding along a slim glass rail; p: 0..1 of its turn */
+void ui_loading_bar(float x, float y, float w, float p) {
+  if (w <= 2) return;
+  float h = 4.0f, r = h * 0.5f;
+  gfx_rrect(x, y, w, h, r, WHITE_A(30));
+  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(16));
+  p = p - floorf(p);
+  float span = w * 0.46f, travel = w + span, head = x - span + travel * p;
+  float gl = span * 1.18f, gx = head - gl * 0.5f;
+  gfx_clip_push(x, y - 6, w, h + 12);
+  gfx_rrect(gx, y - 3.5f, gl, h + 7, (h + 7) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.11f));
+  gfx_rrect_h(head - span, y, span * 0.72f, h, r, col_alpha(ACC2, 0.0f), col_alpha(ACC2, 0.88f));
+  gfx_rrect_h(head - span * 0.25f, y, span * 0.25f, h + 0.5f, r, ACC2, col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.62f));
+  gfx_circle(head - 1.5f, y + h * 0.5f, h * 0.78f, col_alpha(col_mix(ACC2, 0xffffffffu, 0.75f), 0.88f));
+  gfx_clip_pop();
+}
+/* the same rail filled to a fraction, its edge softly lit */
+void ui_progress_bar(float x, float y, float w, float frac) {
+  if (w <= 2) return;
+  if (frac < 0) frac = 0; if (frac > 1) frac = 1;
+  float h = 4.0f, r = h * 0.5f, fw = w * frac;
+  gfx_rrect(x, y, w, h, r, WHITE_A(34));
+  if (fw > 0.5f) {
+    gfx_rrect_h(x, y, fw, h, r, ACC, ACC2);
+    if (frac < 0.999f) { gfx_circle(x + fw - 1.5f, y + h * 0.5f, 5.0f, col_alpha(ACC2 | 0xff000000u, 0.28f)); gfx_circle(x + fw - 1.5f, y + h * 0.5f, 2.2f, col_mix(ACC2, 0xffffffffu, 0.65f)); }
+  }
 }
 /* a picture in its box, or the waiting look under it until it has faded in (the picture's corners are its own) */
 int ph_picture(GLuint tex, float x, float y, float w, float h, float r, uint32_t tint) {

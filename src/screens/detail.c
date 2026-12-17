@@ -839,6 +839,7 @@ static void draw(void) {
     float px = rtl ? X0 : X1 - 330, py = 130, pin = !t ? 0 : OUTK > 0 ? 1 - OUTK : D.posterIn.on ? timer_x(&D.posterIn) : 1; pin = pin < 0.5f ? 2 * pin * pin : 1 - powf(-2 * pin + 2, 2) / 2;
     /* late (half a second in): it will fade in in place, no slide */
     if (!t && src && *src && now - D.openAt > 0.5 && !img_shaped_failed(src, 330, 495, 16, 0)) D.posterPh = 1;
+    if (!t && src && *src && !img_shaped_failed(src, 330, 495, 16, 0)) { gfx_opacity_push(D.posterA.v); ph_box(px, py, 330, 495, 16); gfx_opacity_pop(); } /* the cover's waiting look while it loads */
     int wait = 0; /* (no waiting look: a late cover simply fades in, in its place) */
     if (t || wait) { gfx_opacity_push(D.posterA.v); gfx_offset_push(D.posterX.v * (rtl ? -1 : 1), 0); gfx_scale_push(D.posterS.v, D.posterS.v, px + 165, py + 247);
       float slide = D.posterPh ? 0 : 40; /* late (its placeholder was up): it fades in place over it; on time: it slides in a little as the page opens */
@@ -963,6 +964,7 @@ static void draw(void) {
     y += flh; }
   /* more: clean editorial synopsis over cinema scrim, then cast & crew with character roles */
   float moreTop = y;
+  if (D.moreA.v > 0.001f && D.moreWait) { gfx_opacity_push(D.moreA.v); ph_text(lx, y + 16, W * 0.65f, 2, 30, DESC_LH, al); gfx_opacity_pop(); } /* the synopsis' waiting bars while the details come */
   if (D.moreA.v > 0.001f && !D.moreWait) { float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;
     gfx_opacity_push(D.moreA.v * mk); gfx_offset_push(0, D.moreY.v + 10 * (1 - mk)); float yy = y + 16;
     const char *desc = DC.desc; float dh = DC.descH; if (*desc) {

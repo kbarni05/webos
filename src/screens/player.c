@@ -288,10 +288,10 @@ static void moment(void) { /* once a wait: a film, a resume, the nth episode in 
     time_t tt = time(NULL); struct tm lt; localtime_r(&tt, &lt); char d[16]; strftime(d, sizeof d, "%Y-%m-%d", &lt);
     if (strcmp(store_get("wlDay", ""), d)) { WA.firstToday = 1; store_set("wlDay", d); } }
 }
-static const char *loading_line(const char *st) {
+static const char *loading_line(const char *st, const char **flavor) {
   static WlSlot slot; moment();
   WlStep step = WL_FIND; int calm = !P.live && !P.failed && calm_step(st, &step);
-  return xline_wait(&slot, loadGen, st, calm, step, WA.resume ? WL_ACT_RESUME : WA.firstToday ? WL_ACT_FIRSTTODAY : WA.film ? WL_ACT_FILM : WL_ACT_NONE, WA.binge);
+  return xline_wait2(&slot, loadGen, st, calm, step, WA.resume ? WL_ACT_RESUME : WA.firstToday ? WL_ACT_FIRSTTODAY : WA.film ? WL_ACT_FILM : WL_ACT_NONE, WA.binge, flavor);
 }
 /* a status stays long enough to be read (1.2 s and a little more per letter, 3 s at most) before the next one takes its
    place; a failure, the same words with other digits (a counter) and a new play's first words come at once */
@@ -3612,7 +3612,7 @@ static void draw_art(void) {
     static TMemo nmW; if (nm) { nl = tm_wrap(&nmW, nmS, SB_W * 0.8f, 3, nPx, 800, -1.5f); lh = nl * nPx * 1.05f; }
     int tag = P.isTrailer || !strcmp(P.type, "other"), ln = !ss && !P.failed; float L24 = text_line_height(24), L25 = text_line_height(25);
     float pwh = ss ? 0 : 92 * bez(C_INOUT, P.pwA.v); /* (Play now: 36 apart and 56 tall, its room opening smoothly) */
-    float tot = lh + (tag && !ss ? 28 + L24 : 0) + (ln ? 49 : 0) + (ss ? 0 : 20 + fmaxf(34, L25)) + pwh, y = SB_H / 2 - tot / 2;
+    float tot = lh + (tag && !ss ? 28 + L24 : 0) + (ln ? 46 : 0) + (ss ? 0 : 18 + fmaxf(32, L25) + (P.failed ? 0 : 26)) + pwh, y = SB_H / 2 - tot / 2;
     float o = 1; if ((!P.live || P.pw.on) && !ss) { float p = fmodf((float)(now_() - P.openedAt) / 3.6f + .5f, 1); /* from full strength: it lands as it flew */ o = p < .5f ? .9f + .1f * bez(C_INOUT, p * 2) : 1 - .1f * bez(C_INOUT, (p - .5f) * 2); } /* breathing */
     if (P.closing) {} /* (the page's copy flies back) */
     else if (t) { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", P.id); sx_image(sk, t, SB_W / 2 - lw / 2, y, lw, lh, 0, WHITE_A((int)(255 * o)), 0, 0, 1, 1); }
@@ -3620,12 +3620,15 @@ static void draw_art(void) {
     y += lh; if (bk < 1) gfx_opacity_push(bk);
     if (tag && !ss) { y += 28; static UMemo tgU; static TMemo tgW; const char *tg = um_upper(&tgU, trailer_name()); float tw = tm_width(&tgW, tg, 24, 700, 8), totW = 84 + 22 + tw + 14 + 84, x0 = SB_W / 2 - totW / 2, ly = y + L24 / 2 - 1;
       gfx_rrect_h(x0, ly, 84, 2, 0, col_alpha(ACC, 0), ACC2); text_draw(tg, x0 + 84 + 22, y, 24, 700, WHITE_A(255), 8, 0, ALIGN_LEFT); gfx_rrect_h(x0 + 84 + 22 + tw + 14, ly, 84, 2, 0, ACC2, col_alpha(ACC, 0)); y += L24; }
-    if (ln) { y += 46; float pa = P.pwA.v; /* previews first: the running bar becomes the previews' own (70 % fills it) */
-      if (pa > 0.001f) { float x0 = SB_W / 2 - 130; gfx_opacity_push(pa * P.lnA.v); gfx_rrect(x0, y, 260, 3, 1.5f, WHITE_A(46)); if (P.pwF.v > 0.004f) gfx_rrect_h(x0, y, 260 * P.pwF.v, 3, 1.5f, ACC, ACC2); gfx_opacity_pop(); }
-      if (P.lnA.v * (1 - pa) > 0.001f) { float x0 = SB_W / 2 - 130, p = bez(C_INOUT, clock_ph(1.5)), sx = x0 - 117 + 380.25f * p; /* 45 % of the line, from -100 % to 225 % of itself */
-        gfx_opacity_push(P.lnA.v * (1 - pa)); gfx_clip_push(x0, y, 260, 3); gfx_rrect_h(sx, y, 58.5f, 3, 2, col_alpha(ACC, 0), ACC2); gfx_rrect_h(sx + 58.5f, y, 58.5f, 3, 2, ACC2, col_alpha(ACC, 0)); gfx_clip_pop(); gfx_opacity_pop(); }
-      y += 3; }
-    if (!ss) { y += 20; xline_draw(&stX[0], loading_line(status), SB_W / 2, y, 25, P.failed ? RGB(0xff, 0xb9, 0xb9) : WHITE_A(168), SB_W - 200, ALIGN_CENTER); y += fmaxf(34, L25); }
+    if (ln) { y += 42; float pa = P.pwA.v; /* previews first: the gliding comet becomes the previews' own bar (70 % fills it) */
+      float x0 = SB_W / 2 - 150;
+      if (pa > 0.001f) { gfx_opacity_push(pa * P.lnA.v); ui_progress_bar(x0, y, 300, P.pwF.v > 0.004f ? P.pwF.v : 0); gfx_opacity_pop(); }
+      if (P.lnA.v * (1 - pa) > 0.001f) { gfx_opacity_push(P.lnA.v * (1 - pa)); ui_loading_bar(x0, y, 300, clock_ph(1.7)); gfx_opacity_pop(); }
+      y += 4; }
+    if (!ss) { static XLine stF; const char *flv = "", *msg = loading_line(status, &flv); y += 18;
+      xline_draw(&stX[0], msg, SB_W / 2, y, 25, P.failed ? RGB(0xff, 0xb9, 0xb9) : WHITE_A(208), SB_W - 220, ALIGN_CENTER); y += fmaxf(32, L25);
+      if (!P.failed) xline_draw(&stF, flv ? flv : "", SB_W / 2, y + 2, 22, WHITE_A(136), SB_W - 240, ALIGN_CENTER);
+      y += 26; }
     if (pwh > 0.5f) { /* Play now: one quiet pill, the OK key and its words, rising into place */
       float a = bez(C_EASE, P.pwA.v), kw = key_hint(-9999, 0, K_OK, T("Play now"), WHITE_A(255), 0), w = kw + 2 * 26, h = 56, x = SB_W / 2 - w / 2, py = y + 36 + 10 * (1 - a);
       gfx_opacity_push(a); gfx_rrect(x, py, w, h, h / 2, WHITE_A(26)); gfx_ring(x, py, w, h, h / 2, 1.5f, WHITE_A(56));
@@ -4206,8 +4209,7 @@ static void draw_osd(void) {
   if (P.vig.v > 0.001f) gfx_alpha_tex(vigTex, 0, 0, W, H, BLACK_A((int)(255 * P.vig.v)));
   draw_subs();
   /* buffering: a quarter of the ring turning */
-  if (P.bufA.v > 0.001f) { gfx_opacity_push(P.bufA.v); float cx = W / 2, cy = H / 2 - 62 + 40; gfx_ring(cx - 40, cy - 40, 80, 80, 40, 5, WHITE_A(36));
-    float ph = clock_ph(0.9) * 6.2832f; for (int i = 0; i <= 20; i++) { float an = ph - 2.356f + 1.5708f * i / 20; gfx_circle(cx + cosf(an) * 37.5f, cy + sinf(an) * 37.5f, 2.5f, ACC2); }
+  if (P.bufA.v > 0.001f) { gfx_opacity_push(P.bufA.v); float cx = W / 2, cy = H / 2 - 62 + 40; ui_spinner(cx, cy, 38);
     /* smart buffer & network status glass capsule beneath the buffering spinner */
     { char netLine[200] = ""; double ahead = video_buffered_end() - video_time(); if (ahead < 0) ahead = 0;
       int active = 0;
@@ -4540,7 +4542,7 @@ static float item_h(TItem *it) {
 }
 static void draw_card(TItem *it, float x, float y, float w, float h, int f) {
   int on = it->on; uint32_t base = f ? ((it->k == 2 || (it->k == 3 && on) || it->k == 4) ? WHITE_A(18) : 0) : WHITE_A(11); /* rows: .045; focused: the plate shows through (.07 on some kinds) */
-  if (it->k == 0) { float tx = x + 10; if (it->spin) { float cx = x + 10 + 11, cy = y + 18 + 13; gfx_ring(cx - 11, cy - 11, 22, 22, 11, 3, WHITE_A(51)); float ph = clock_ph(0.9) * 6.2832f; for (int i = 0; i <= 8; i++) { float an = ph - 2.356f + 1.5708f * i / 8; gfx_circle(cx + cosf(an) * 9.5f, cy + sinf(an) * 9.5f, 1.5f, ACC2); } tx += 34; } text_draw(it->lb, tx, y + 18, 24, 400, WHITE_A(184), 0, 0, ALIGN_LEFT); return; }
+  if (it->k == 0) { float tx = x + 10; if (it->spin) { float cx = x + 10 + 11, cy = y + 18 + 13; ui_spinner(cx, cy, 10); tx += 34; } text_draw(it->lb, tx, y + 18, 24, 400, WHITE_A(184), 0, 0, ALIGN_LEFT); return; }
   if (base && (it->k == 2 || it->k == 3)) gfx_rrect(x, y, w, h, 20, base); if (it->k == 3 && on && !f) gfx_ring(x, y, w, h, 20, 2, acc_a(0.7f));
   if (it->k == 2 && it->hid && (spoil_blurable(it->th) || spoil_blurable(P.bg))) { float th = 189; gfx_clip_push(x, y, w, th); spoil_picture(spoil_blurable(it->th) ? it->th : P.bg, x, y, w, th + 20, 20); /* (no still of its own: the show's backdrop blurred) */ gfx_clip_pop(); spoil_mark(x + w / 2, y + th / 2, 54, 0, 0); /* not watched yet: its still soft and dark, its words kept back when asked */
     float ty = y + th + 14; text_draw(it->lb, x + 18, ty + (30 - text_line_height(24)) / 2, 24, 700, WHITE_A(255), 0, w - 36, ALIGN_LEFT); ty += 30; if (it->sub[0]) { text_draw(it->sub, x + 18, ty + 4, 22, 600, WHITE_A(184), 0, w - 36, ALIGN_LEFT); ty += 4 + text_line_height(22); }
@@ -4820,7 +4822,7 @@ static void draw_tray(void) {
         float tx = 6 + (it->tool ? 18 : 14);
         if (!it->tool) {
           float cx = tx + 12, cy = yy + h / 2;
-          if (it->spin) { gfx_ring(cx - 11, cy - 11, 22, 22, 11, 3, WHITE_A(51)); float ph = clock_ph(0.9) * 6.2832f; for (int q = 0; q <= 8; q++) { float an = ph - 2.356f + 1.5708f * q / 8; gfx_circle(cx + cosf(an) * 9.5f, cy + sinf(an) * 9.5f, 1.5f, ACC2); } } /* chosen, its lines still loading: the notes' spinner in place of the tick */
+          if (it->spin) ui_spinner(cx, cy, 10); /* chosen, its lines still loading: the notes' spinner in place of the tick */
           else if (on) {
             float ca = i == TM.onIdx[c] ? TM.chkA[c].v : 1;
             gfx_circle(cx, cy, 12, col_alpha(ACC, ca));
