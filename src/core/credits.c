@@ -125,6 +125,104 @@ static void on_find(int st, const unsigned char *b, size_t n, void *ud) {
   char p[96]; snprintf(p, sizeof p, series ? "/tv/%d/aggregate_credits" : "/movie/%d/credits", tid);
   if (!tmdb_request(p, on_credits, q)) { free(q); cine_start(t); }
 }
+static void on_cine(int st, const unsigned char *b, size_t n, void *ud);
+static void tiffara_start(Title *t);
+static void imdb_thumb_url(const char *raw, char *out, size_t cap) {
+  out[0] = 0; if (!raw || !*raw) return;
+  const char *v1 = strstr(raw, "._V1_.");
+  if (v1 && (size_t)(v1 - raw) + 20 < cap) {
+    size_t pre = (size_t)(v1 - raw);
+    snprintf(out, cap, "%.*s._V1_UX240_.%s", (int)pre, raw, v1 + 6);
+  } else snprintf(out, cap, "%s", raw);
+}
+static void tiffara_role(const cJSON *x, char *out, size_t cap) {
+  out[0] = 0; const cJSON *ch = js_arr(x, "characters"), *e; int k = 0; size_t o = 0;
+  cJSON_ArrayForEach(e, ch) {
+    if (!cJSON_IsString(e) || !e->valuestring[0]) continue;
+    if (k >= 2) break;
+    if (k && o + 4 < cap) o += (size_t)snprintf(out + o, cap - o, " / ");
+    o += (size_t)snprintf(out + o, cap - o, "%s", e->valuestring);
+    k++;
+  }
+}
+static int has_person_ci(const Title *t, const char *name) {
+  for (int i = 0; i < t->n; i++) if (!strcasecmp(t->c[i].name, name)) return i;
+  return -1;
+}
+static void tiffara_apply(Title *t, const cJSON *j) {
+  const cJSON *arr = js_arr(j, "credits"), *x; if (!arr) return;
+  /* Pass 1: enrich existing Cinemeta directors/writers/stars with character roles & IMDb headshots */
+  cJSON_ArrayForEach(x, arr) {
+    const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
+    if (!dname || !*dname) continue;
+    int idx = has_person_ci(t, dname);
+    if (idx < 0) continue;
+    char role[96], img[300];
+    tiffara_role(x, role, sizeof role);
+    const cJSON *pi = js_obj(nm, "primaryImage");
+    imdb_thumb_url(pi ? js_str(pi, "url", "") : "", img, sizeof img);
+    if (role[0] && !t->c[idx].role[0] && t->c[idx].kind == CRED_CAST) snprintf(t->c[idx].role, sizeof t->c[idx].role, "%s", role);
+    if (img[0] && !t->c[idx].img[0]) snprintf(t->c[idx].img, sizeof t->c[idx].img, "%s", img);
+  }
+  /* If Cinemeta returned nothing, pull directors & writers from Tiffara too */
+  if (t->n == 0 && strcmp(t->type, "series")) {
+    int nd = 0, nw = 0;
+    cJSON_ArrayForEach(x, arr) {
+      const char *cat = js_str(x, "category", "");
+      const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
+      if (!dname || !*dname || has_person_ci(t, dname) >= 0) continue;
+      int kind = -1;
+      if (!strcmp(cat, "director") && nd < 2) { kind = CRED_DIRECTOR; nd++; }
+      else if (!strcmp(cat, "writer") && nw < 2) { kind = CRED_WRITER; nw++; }
+      if (kind < 0) continue;
+      put(t, dname, "", NULL, 0, kind);
+      const cJSON *pi = js_obj(nm, "primaryImage");
+      if (t->n > 0 && pi) imdb_thumb_url(js_str(pi, "url", ""), t->c[t->n - 1].img, sizeof t->c[t->n - 1].img);
+    }
+  }
+  /* Pass 2: append additional cast members with character names (preferring those with portraits first) */
+  for (int pass = 0; pass < 2; pass++) {
+    cJSON_ArrayForEach(x, arr) {
+      if (t->n >= 20) break;
+      const char *cat = js_str(x, "category", "");
+      if (strcmp(cat, "actor") && strcmp(cat, "actress")) continue;
+      const cJSON *nm = js_obj(x, "name"); const char *dname = nm ? js_str(nm, "displayName", "") : "";
+      if (!dname || !*dname || has_person_ci(t, dname) >= 0) continue;
+      char role[96], img[300];
+      tiffara_role(x, role, sizeof role);
+      const cJSON *pi = js_obj(nm, "primaryImage");
+      imdb_thumb_url(pi ? js_str(pi, "url", "") : "", img, sizeof img);
+      if (pass == 0 && (!role[0] || !img[0])) continue;
+      if (pass == 1 && !role[0]) continue;
+      put(t, dname, role, NULL, 0, CRED_CAST);
+      if (t->n > 0 && img[0]) snprintf(t->c[t->n - 1].img, sizeof t->c[t->n - 1].img, "%s", img);
+    }
+  }
+}
+static void on_tiffara(int st, const unsigned char *b, size_t n, void *ud) {
+  Req *q = ud; Title *t = (q->i >= 0 && q->i < KEEP && !strcmp(titles[q->i].id, q->id)) ? &titles[q->i] : NULL;
+  free(q); if (!t) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  if (j) {
+    tiffara_apply(t, j);
+    if (b && n) { char k[64]; snprintf(k, sizeof k, "credt1:%s", t->id); cache_write(k, b, n); }
+    net_json_free(j);
+  }
+  wiki_enrich_title(t);
+  gen++;
+  fprintf(stderr, "[credits] %s: %d people after Tiffara roles\n", t->id, t->n);
+}
+static void tiffara_start(Title *t) {
+  char k[64]; snprintf(k, sizeof k, "credt1:%s", t->id); size_t len = 0;
+  unsigned char *d = cache_read(k, 7 * 86400, &len);
+  if (d) {
+    cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d);
+    if (j) { tiffara_apply(t, j); cJSON_Delete(j); wiki_enrich_title(t); gen++; return; }
+  }
+  char u[192]; snprintf(u, sizeof u, "https://api.tiffara.com/titles/%s/credits?pageSize=50", t->id);
+  Req *q = req_new(t);
+  if (!q || !net_get(u, on_tiffara, q)) { free(q); wiki_enrich_title(t); }
+}
 static void on_cine(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; Req *q = ud; Title *t = req_title(q); free(q); if (!t) return;
   cJSON *root = st == 200 ? net_json(b) : NULL; const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "meta");
@@ -134,7 +232,8 @@ static void on_cine(int st, const unsigned char *b, size_t n, void *ud) {
     cJSON_ArrayForEach(e, js_arr(m, "writer")) { if (nw >= 2 || !cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_WRITER); nw++; }
     cJSON_ArrayForEach(e, js_arr(m, "cast")) { if (!cJSON_IsString(e) || !e->valuestring[0]) continue; put(t, e->valuestring, "", NULL, 0, CRED_CAST); }
   }
-  net_json_free(root); t->state = 1; wiki_enrich_title(t); gen++; fprintf(stderr, "[credits] %s: %d people from Cinemeta\n", t->id, t->n);
+  net_json_free(root); t->state = 1; gen++; fprintf(stderr, "[credits] %s: %d people from Cinemeta\n", t->id, t->n);
+  tiffara_start(t);
 }
 static void cine_start(Title *t) {
   char u[192]; snprintf(u, sizeof u, "https://v3-cinemeta.strem.io/meta/%s/%s.json", !strcmp(t->type, "series") ? "series" : "movie", t->id);

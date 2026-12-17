@@ -132,7 +132,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[7], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[8], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -484,17 +484,19 @@ static void build(void) {
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
   set_s(&lookB[0], "ssDelay", "Screensaver", "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, look_def("ssDelay"));
   /* Display: the app's motion, the glass, the clock and the screensaver (the panels that are about how it shows) */
+  { static const Opt UF[] = { { "sourcesans", "Source Sans 3" }, { "plex", "IBM Plex Sans" }, { "opensans", "Open Sans" }, { "inter", "Inter" } };
+    set_s(&dispS[0], "uiFont", "UI font", "Editorial typeface used across menus, details and cards", UF, 4, "sourcesans"); dispS[0].sec = "Typography & glass"; }
   { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
-    set_s(&dispS[0], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); dispS[0].sec = "Motion"; }
+    set_s(&dispS[1], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
-    set_s(&dispS[1], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
+    set_s(&dispS[2], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
   { static const Opt MG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
-    set_s(&dispS[2], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
+    set_s(&dispS[3], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
   { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
-    set_s(&dispS[3], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[3].sec = "Player ambient light"; }
+    set_s(&dispS[4], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[4].sec = "Player ambient light"; }
   { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
-    set_s(&dispS[4], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
-  dispS[5] = lookB[1]; dispS[5].sec = "Clock & screensaver"; dispS[6] = lookB[0];
+    set_s(&dispS[5], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
+  dispS[6] = lookB[1]; dispS[6].sec = "Clock & screensaver"; dispS[7] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -515,7 +517,7 @@ static void build(void) {
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
     { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
-    { "Customize", "Display", "st_clock", "Animations, glass, menu glow, player light & clock", NULL, dispS, 7, 0 },
+    { "Customize", "Display", "st_clock", "UI font, animations, glass, menu glow, player light & clock", NULL, dispS, 8, 0 },
     { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
     { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },
@@ -586,6 +588,7 @@ int settings_apply_pref(const char *k, const char *v) {
   if (!strcmp(k, "bgTrailer") || !strcmp(k, "seekPreviews") || !strcmp(k, "uiSound")) play_layout();
   if (!strcmp(k, "playFromHome")) board_invalidate();
   if (!strcmp(k, "accent")) accent_apply();
+  if (!strcmp(k, "uiFont")) text_set_ui_font(v);
   return 1;
 }
 static void ab_tick(void) {
@@ -614,6 +617,7 @@ static void set_val(Setting *o, const char *v, int dir) {
   if (!strcmp(o->k, "bingeWatch")) store_set("enableNextVideo", v);
   if (!strcmp(o->k, "p2pTcpOnly")) p2p_connections_changed();
   if (!strcmp(o->k, "accent")) accent_apply();
+  if (!strcmp(o->k, "uiFont")) text_set_ui_font(v);
   /* only the row changes: a value slides in from the side pressed */
   if (S.idx < MAXROWS && !is_switch(o)) { RowA *r = &S.ra[S.idx]; r->vAt = app_now(); r->vDir = dir; }
 }
@@ -853,7 +857,7 @@ static void tick(float dt) {
       if (cJSON_IsObject(obj)) { int applied = 0; const cJSON *it; cJSON_ArrayForEach(it, obj) {
           if (!it->string || !strcmp(it->string, "user") || !strcmp(it->string, "authKey")) continue;
           if (cJSON_IsString(it) && it->valuestring) { store_set(it->string, it->valuestring); applied++; } }
-        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
+        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_set_ui_font(store_get("uiFont", "sourcesans")); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
       cJSON_Delete(obj); } }
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }

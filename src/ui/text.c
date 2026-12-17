@@ -33,7 +33,11 @@
    One FT_Face per (family, weight): the variable fonts are set to that weight once, and glyph
    rendering never changes the coordinates again (changing them per glyph is what makes variable
    fonts slow). Sizes are set per line with FT_Set_Pixel_Sizes. */
-enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_SUB = 2, FAM_ARABIC_FULL = FAM_SUB + TEXT_SUBFONTS, FAM_FB = FAM_ARABIC_FULL + 1 }; /* fam >= FAM_FB: the fallback file fam - FAM_FB; FAM_SUB + i: subtitle font i (0-9 Latin, 10-19 Arabic); FAM_ARABIC_FULL: Noto Sans Arabic, for a run with letters Cairo (FAM_ARABIC) lacks */
+#define TEXT_UIFONTS 4
+enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_SUB = 2, FAM_ARABIC_FULL = FAM_SUB + TEXT_SUBFONTS, FAM_UI_ALT = FAM_ARABIC_FULL + 1, FAM_FB = FAM_UI_ALT + TEXT_UIFONTS }; /* fam >= FAM_FB: fallback files; FAM_UI_ALT + i: selectable editorial UI typefaces */
+static const char *const UIFONT_FILE[TEXT_UIFONTS] = { "SourceSans3.ttf", "IBMPlexSans.ttf", "OpenSans.ttf", "InterVariable.ttf" };
+static int activeUiFont = 0; static unsigned uiFontGen = 1;
+static _Thread_local int shapeUiFont;
 /* the subtitle fonts (assets/fonts/subs, one weight each), read on first use; a weight carries the choice: bits 12-16
    the Latin one (1-10, 0 none), bits 17-21 the Arabic one (text_sub_weight) */
 static const char *const SUBFILE[TEXT_SUBFONTS] = { "roboto", "opensans", "notosans", "lato", "montserrat", "sourcesans3", "firasans", "atkinson", "merriweather", "robotoslab",
@@ -52,7 +56,7 @@ static int emoji_has(uint32_t cp) {
 }
 /* bitmap: 1 = colour PNG glyphs only (drawn as a mask), -1 = FreeType could not open it; ftpx: the FT size of a fallback face */
 typedef struct { int fam, weight; FT_Face face; hb_font_t *hb; int px, ftpx, bitmap; } Font;
-#define MAX_FONTS 40
+#define MAX_FONTS 80
 #define MAX_FB 64
 #define CPC_N 1024
 /* one font set per thread: the drawing thread's, and the text thread's (FreeType faces are not shared across threads).
@@ -77,16 +81,20 @@ static Font *font_get(int fam, int weight) {
   if (fam >= FAM_SUB && fam < FAM_SUB + TEXT_SUBFONTS && !fontData[fam] && !fontLen[fam]) { pthread_mutex_lock(&subMu); /* (a subtitle font: read once, whichever thread asks first) */
     if (!fontData[fam] && !fontLen[fam]) { char p[1200]; unsigned char *d = NULL; snprintf(p, sizeof p, "%s/fonts/subs/%s.ttf", assetBase, SUBFILE[fam - FAM_SUB]); long n = read_file(p, &d); if (n > 0) { fontLen[fam] = n; fontData[fam] = d; } else fontLen[fam] = -1; fprintf(stderr, "[text] subtitle font %s: %s\n", SUBFILE[fam - FAM_SUB], n > 0 ? "ready" : "missing"); }
     pthread_mutex_unlock(&subMu); }
+  if (fam >= FAM_UI_ALT && fam < FAM_UI_ALT + TEXT_UIFONTS && !fontData[fam] && !fontLen[fam]) { pthread_mutex_lock(&subMu);
+    if (!fontData[fam] && !fontLen[fam]) { char p[1200]; unsigned char *d = NULL; snprintf(p, sizeof p, "%s/fonts/%s", assetBase, UIFONT_FILE[fam - FAM_UI_ALT]); long n = read_file(p, &d); if (n > 0) { fontLen[fam] = n; fontData[fam] = d; } else fontLen[fam] = -1; fprintf(stderr, "[text] UI font %s: %s\n", UIFONT_FILE[fam - FAM_UI_ALT], n > 0 ? "ready" : "missing"); }
+    pthread_mutex_unlock(&subMu); }
   if (nfonts >= MAX_FONTS || !fontData[fam]) return NULL;
   Font *f = &fonts[nfonts];
   if (FT_New_Memory_Face(ft, fontData[fam], fontLen[fam], 0, &f->face)) return NULL;
-  /* the weight axis of the variable font */
+  /* the weight and optical-size axes of the variable font */
   FT_MM_Var *mm = NULL;
   if (!FT_Get_MM_Var(f->face, &mm) && mm) {
     FT_Fixed coords[8]; unsigned a;
     for (a = 0; a < mm->num_axis && a < 8; a++) {
       coords[a] = mm->axis[a].def;
       if (mm->axis[a].tag == FT_MAKE_TAG('w', 'g', 'h', 't')) { FT_Fixed w = (FT_Fixed)weight << 16; if (w < mm->axis[a].minimum) w = mm->axis[a].minimum; if (w > mm->axis[a].maximum) w = mm->axis[a].maximum; coords[a] = w; }
+      else if (mm->axis[a].tag == FT_MAKE_TAG('o', 'p', 's', 'z')) { FT_Fixed op = (FT_Fixed)28 << 16; if (op < mm->axis[a].minimum) op = mm->axis[a].minimum; if (op > mm->axis[a].maximum) op = mm->axis[a].maximum; coords[a] = op; }
     }
     FT_Set_Var_Design_Coordinates(f->face, mm->num_axis < 8 ? mm->num_axis : 8, coords);
     FT_Done_MM_Var(ft, mm);
@@ -230,7 +238,8 @@ int text_init(const char *assetDir, float surfaceScale) {
     if (ed) { while ((ee = readdir(ed)) && nEmojiCps < EMOJI_MAX) { const char *nm = ee->d_name; char *end = NULL; unsigned long cp = strtoul(nm, &end, 16); if (cp > 0x7f && end && !strcmp(end, ".png")) emojiCps[nEmojiCps++] = (uint32_t)cp; } closedir(ed); }
     if (nEmojiCps > 1) qsort(emojiCps, (size_t)nEmojiCps, sizeof emojiCps[0], cmp_u32);
     fprintf(stderr, "[text] %d colour emoji pictures\n", nEmojiCps); }
-  snprintf(p, sizeof p, "%s/fonts/InterVariable.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
+  snprintf(p, sizeof p, "%s/fonts/SourceSans3.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
+  if (!fontLen[0]) { snprintf(p, sizeof p, "%s/fonts/InterVariable.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]); }
   snprintf(p, sizeof p, "%s/fonts/Cairo.ttf", assetDir); fontLen[FAM_ARABIC] = read_file(p, &fontData[FAM_ARABIC]); /* the Arabic face: Cairo, read better on a TV than Noto Sans Arabic */
   snprintf(p, sizeof p, "%s/fonts/NotoSansArabic.ttf", assetDir); fontLen[FAM_ARABIC_FULL] = read_file(p, &fontData[FAM_ARABIC_FULL]); /* (what Cairo lacks: presentation forms some old subtitle files carry, Kurdish, Pashto, Sindhi letters) */
   if (!fontLen[0]) { fprintf(stderr, "[text] no font at %s\n", p); return 0; }
@@ -241,6 +250,17 @@ int text_init(const char *assetDir, float surfaceScale) {
 }
 void text_set_rtl(int r) { uiRtl = !!r; shapeRtl = uiRtl; }
 int text_rtl(void) { return uiRtl; }
+void text_trim(void);
+void text_set_ui_font(const char *id) {
+  int nf = 0;
+  if (id && !strcmp(id, "plex")) nf = 1;
+  else if (id && !strcmp(id, "opensans")) nf = 2;
+  else if (id && !strcmp(id, "inter")) nf = 3;
+  if (nf == activeUiFont && shapeUiFont == nf) return;
+  activeUiFont = nf; shapeUiFont = nf; uiFontGen++;
+  text_trim();
+}
+unsigned text_font_gen(void) { return uiFontGen; }
 static unsigned frameNo;
 static Uint64 frameT0;
 void text_frame_begin(void) { budgetLines = 0; frameNo++; atlas_frame(); frameT0 = SDL_GetPerformanceCounter(); syncMs = 0; text_take(); }
@@ -369,8 +389,9 @@ static float shape_run(Shaped *out, Font *f, const uint32_t *cps, int a, int b, 
   if (f->fam >= FAM_FB) { hb_buffer_set_script(buf, sc ? sc : HB_SCRIPT_COMMON); hb_buffer_set_flags(buf, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES); }
   else hb_buffer_set_script(buf, f->fam == FAM_ARABIC || f->fam >= FAM_SUB + 10 ? HB_SCRIPT_ARABIC : HB_SCRIPT_LATIN);
   hb_buffer_set_language(buf, hb_language_get_default());
-  hb_feature_t feats[2] = { { HB_TAG('c','v','1','1'), 1, 0, (unsigned)-1 }, { HB_TAG('s','s','0','1'), 1, 0, (unsigned)-1 } }; /* the web app's Inter features */
-  hb_shape(f->hb, buf, f->fam == FAM_LATIN ? feats : NULL, f->fam == FAM_LATIN ? 2 : 0);
+  hb_feature_t feats[2] = { { HB_TAG('c','v','1','1'), 1, 0, (unsigned)-1 }, { HB_TAG('s','s','0','1'), 1, 0, (unsigned)-1 } }; /* Inter stylistic sets only */
+  int isInter = (f->fam == FAM_UI_ALT + 3);
+  hb_shape(f->hb, buf, isInter ? feats : NULL, isInter ? 2 : 0);
   unsigned n = hb_buffer_get_length(buf);
   hb_glyph_info_t *gi = hb_buffer_get_glyph_infos(buf, NULL); hb_glyph_position_t *gp = hb_buffer_get_glyph_positions(buf, NULL);
   float x = penX;
@@ -454,7 +475,8 @@ static float shape_line(Shaped *out, const uint32_t *cps, int n, int px, int wei
     Run *r = &runs[map[k]];
     if (r->fid == FID_TAG) { pen += shape_tag(out, cps, r->a, r->b, px, tracking, pen); continue; }
     if (r->fid == FID_EMOJI) { pen += shape_emoji(out, cps[r->a], px, tracking, pen); continue; }
-    Font *f = r->fid >= FAM_FB ? fb_font(r->fid - FAM_FB) : font_get(r->fid, rw); if (!f) f = font_get(FAM_LATIN, rw); if (!f) continue;
+    int ufam = (r->fid == FAM_LATIN && shapeUiFont > 0 && shapeUiFont < TEXT_UIFONTS) ? (FAM_UI_ALT + shapeUiFont) : r->fid;
+    Font *f = ufam >= FAM_FB ? fb_font(ufam - FAM_FB) : font_get(ufam, rw); if (!f) f = font_get(FAM_LATIN, rw); if (!f) continue;
     if ((r->fid == FAM_LATIN && sl) || (r->fid == FAM_ARABIC && sa)) { /* the viewer's subtitle font, where it has every letter of the run (else the app's own) */
       Font *s2 = font_get(FAM_SUB + (r->fid == FAM_LATIN ? sl - 1 : 10 + sa - 1), rw); int all = s2 != NULL;
       for (int q = r->a; q < r->b && all; q++) { uint32_t c = cps[q]; if (c > 0x20 && c != 0xa0 && !is_ign(c)) all = font_has(s2, c); }
@@ -627,7 +649,7 @@ static int fit_ellipsis(uint32_t *cps, int n, int px, int weight, float tracking
    text work) is still made at once, so a small change shows in the same frame. */
 #define TEXT_SYNC_MS 2.5
 #define TQ 256
-typedef struct { char *key; unsigned hash; char *utf8; int px, weight, rtl; float tracking, maxW; } TReq;
+typedef struct { char *key; unsigned hash; char *utf8; int px, weight, rtl, uiFont; float tracking, maxW; } TReq;
 typedef struct { char *key; unsigned hash; unsigned char *bmp; int w, h, asc, top, cut; float width; FlagAt fl[SB_LINE_FLAGS]; int nfl; } TRes;
 static TReq tq[TQ]; static int tqh, tqn; static TRes tr[TQ]; static int trn;
 static pthread_mutex_t tmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t tcv = PTHREAD_COND_INITIALIZER;
@@ -639,7 +661,7 @@ static void *text_worker(void *a) { plat_thread_background(4); (void)a;
   static FontSet ws; FS = &ws; if (FT_Init_FreeType(&ws.lib)) return NULL; ws.inter = font_get(FAM_LATIN, 400);
   for (;;) {
     pthread_mutex_lock(&tmu); while (!tqn) pthread_cond_wait(&tcv, &tmu); TReq q = tq[tqh]; tqh = (tqh + 1) % TQ; tqn--; pthread_mutex_unlock(&tmu);
-    shapeRtl = q.rtl;
+    shapeRtl = q.rtl; shapeUiFont = q.uiFont;
     int n; uint32_t *cps = to_cps(q.utf8, &n, 1); int spx = (int)(q.px * sscale + 0.5f); float str = q.tracking * sscale;
     Shaped sh = { 0 }; shape_line(&sh, cps, n, spx, q.weight, str); int cut = 0;
     if (q.maxW > 0 && sh.width > q.maxW * sscale) { fit_ellipsis(cps, n, spx, q.weight, str, q.maxW * sscale, &sh); cut = 1; }
@@ -652,7 +674,7 @@ static void *text_worker(void *a) { plat_thread_background(4); (void)a;
 static int text_ask(const char *key, unsigned h, const char *utf8, int px, int weight, float tracking, float maxW) {
   if (npend >= TQ) return 0;
   pthread_mutex_lock(&tmu); if (tqn >= TQ) { pthread_mutex_unlock(&tmu); return 0; }
-  TReq *q = &tq[(tqh + tqn) % TQ]; q->key = strdup(key); q->hash = h; q->utf8 = strdup(utf8); q->px = px; q->weight = weight; q->rtl = uiRtl; q->tracking = tracking; q->maxW = maxW; tqn++;
+  TReq *q = &tq[(tqh + tqn) % TQ]; q->key = strdup(key); q->hash = h; q->utf8 = strdup(utf8); q->px = px; q->weight = weight; q->rtl = uiRtl; q->uiFont = activeUiFont; q->tracking = tracking; q->maxW = maxW; tqn++;
   pthread_cond_signal(&tcv); pthread_mutex_unlock(&tmu);
   pend[npend].key = strdup(key); pend[npend].hash = h; npend++;
   return 1;
@@ -672,7 +694,7 @@ static char *key_int(char *p, long v) { char t[24]; int n = 0; unsigned long u =
 static long key_round(float f) { return (long)(f >= 0 ? f + 0.5f : f - 0.5f); }
 static char keybuf[4200];
 static void build_key(char *b, size_t cap, const char *utf8, int px, int weight, float tracking, float maxW) {
-  char *q = b; q = key_int(q, px); *q++ = '|'; q = key_int(q, weight); *q++ = '|'; q = key_int(q, key_round(tracking * 100)); *q++ = '|'; q = key_int(q, key_round(maxW)); *q++ = '|'; q = key_int(q, uiRtl); *q++ = '|';
+  char *q = b; q = key_int(q, px); *q++ = '|'; q = key_int(q, weight); *q++ = '|'; q = key_int(q, key_round(tracking * 100)); *q++ = '|'; q = key_int(q, key_round(maxW)); *q++ = '|'; q = key_int(q, uiRtl); *q++ = '|'; q = key_int(q, activeUiFont); *q++ = '|';
   size_t n = strlen(utf8), room = cap - (size_t)(q - b) - 1; if (n > room) n = room; memcpy(q, utf8, n); q[n] = 0;
 }
 static const SbLine *text_line_(const char *utf8, int px, int weight, float tracking, float maxW);
@@ -808,6 +830,12 @@ static int wrap_lines(const char *utf8, float maxW, int maxLines, int px, int we
     cps_to_utf8(cps + at, fitEnd - at, lines[nl], 1024); nl++;
     at = fitEnd; if (at < n && cps[at] == '\n') at++;
     if (nl == maxLines && at < n) { *ellipsisLast = 1; }
+  }
+  if (nl && *ellipsisLast) {
+    char *last = lines[nl - 1]; size_t L = strlen(last);
+    while (L > 0 && (last[L - 1] == ' ' || last[L - 1] == ',' || last[L - 1] == ';' || last[L - 1] == ':' || last[L - 1] == '-')) last[--L] = 0;
+    if (L + 4 < 1024 && !(L >= 3 && (unsigned char)last[L - 3] == 0xe2 && (unsigned char)last[L - 2] == 0x80 && (unsigned char)last[L - 1] == 0xa6))
+      memcpy(last + L, "\xe2\x80\xa6", 4);
   }
   if (nl && maxW > 0 && !*ellipsisLast && text_width(lines[nl - 1], px, weight, tracking) > maxW) *ellipsisLast = 1; /* a last line still wider (a word too long for it, nothing after): cut by the ellipsis too, never past the box */
   free(cand); free(cps); return nl;

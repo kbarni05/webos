@@ -1,5 +1,6 @@
 #include "ui/xline.h"
 #include "screens/board.h"
+#include "core/json.h"
 #include "screens/homeedit.h"
 #include "ui/strip.h"
 #include "screens/btrailer.h"
@@ -68,9 +69,9 @@ typedef struct { char title[96]; ItemList items; int col, wide, lcat, label, hid
   unsigned char shape, answered, cpLand, home, ukSet, dim; Tween uk, fc; } Row; /* (dim: hidden by the person, made and shown dimmed only while Arrange rows is open) */ /* shape: a layout's own (SH_*); answered: its catalog has answered; cpLand: its cards prepared with landscape art; home: one of Home's rows (its layout applies); uk: Unfold's opening (0 compact, 1 the stage); fc: the column its unit is at, as drawn (gliding from card to card) */ /* skipAlt: the offset to try instead when the first next page brought nothing new (an addon that pages only by its page size) */
 #define NFEAT 12 /* (For you's picks, or the trending titles when there are none yet) */
 /* what the hero shows: put in while it is invisible, all together */
-typedef struct { char id[SB_ID], type[24], name[256], metaName[256], metaLine[96], desc[1024], logo[512]; int wait; unsigned sig; } HeroView;
+typedef struct { char id[SB_ID], type[24], name[256], metaName[256], metaLine[96], castLine[180], desc[1024], logo[512]; int wait; unsigned sig; } HeroView;
 /* what the drawing measures in the view, made once per view (and language): wrap counts, the meta line */
-typedef struct { unsigned ver, lg; int spot, discName, discDesc, homeName, st, lyName; MetaParts mp, mpL; } HeroLay; /* (lyName, mpL: the layout's name lines and facts) */
+typedef struct { unsigned ver, lg, fg; int spot, discName, discDesc, homeName, st, lyName; MetaParts mp, mpL; } HeroLay; /* (lyName, mpL: the layout's name lines and facts) */
 typedef struct {
   int kind;                       /* 0 home, 1 disc */
   Row rows[MAXROWS]; int n, rowIdx, built; unsigned gen, libVer, adSig; /* (adSig: the addons on, for the profile in use, when its rows were asked for: core/stremio.c sb_addons_sig) */
@@ -803,6 +804,27 @@ static float fade_out(const Board *b) { return hero_live(&b->hero) ? 0.20f : 0.1
 static float fade_in(const Board *b) { return hero_live(&b->hero) ? 0.34f : 0.20f; }
 static double logo_wait(const Item *it) { return hero_live(it) ? 2.0 : 1.1; }
 /* what the hero would show now (the translation and the logo as far as they are in) */
+static void hero_cast_fill(const Item *it, char *out, size_t cap) {
+  out[0] = 0; if (!it || !it->id[0] || hero_live(it)) return;
+  const cJSON *m = sb_meta_cached(it->type, it->id); if (!m) return;
+  int n = 0; size_t o = 0;
+  const cJSON *ca = js_arr(m, "cast"), *e;
+  cJSON_ArrayForEach(e, ca) {
+    if (n >= 4) break;
+    if (!cJSON_IsString(e) || !e->valuestring[0]) continue;
+    o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", e->valuestring);
+    n++;
+  }
+  if (!n) {
+    cJSON_ArrayForEach(e, js_arr(m, "links")) {
+      if (n >= 4) break;
+      if (strcasecmp(js_str(e, "category", ""), "Cast")) continue;
+      const char *nm = js_str(e, "name", ""); if (!*nm) continue;
+      o += (size_t)snprintf(out + o, cap - o, "%s%s", n ? ", " : "", nm);
+      n++;
+    }
+  }
+}
 static void hero_view(Board *b, HeroView *v) {
   const Item *it = &b->hero; const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
   snprintf(v->id, sizeof v->id, "%s", it->id); snprintf(v->type, sizeof v->type, "%s", it->type); logo_src(it, v->logo, sizeof v->logo); v->wait = 0;
@@ -810,9 +832,10 @@ static void hero_view(Board *b, HeroView *v) {
   snprintf(v->name, sizeof v->name, "%s", L && L->name && L->name[0] ? L->name : it->name);
   snprintf(v->metaName, sizeof v->metaName, "%s", L && L->name && L->name[0] && !(L->logo && L->logo[0]) && strcmp(L->name, it->name) ? L->name : "");
   snprintf(v->metaLine, sizeof v->metaLine, "%s", it->metaLine);
+  hero_cast_fill(it, v->castLine, sizeof v->castLine);
   snprintf(v->desc, sizeof v->desc, "%s", L && L->overview && L->overview[0] ? L->overview : it->description);
-  unsigned h = 2166136261u; const char *parts[6] = { v->logo, v->wait ? "W" : "T", v->logo[0] ? "" : v->name, v->metaName, v->metaLine, hero_live(it) ? "" : v->desc }; /* (a channel's words arriving late never fade it again) */
-  for (int i = 0; i < 6; i++) { for (const char *p = parts[i]; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; h = (h ^ 0x1f) * 16777619u; }
+  unsigned h = 2166136261u; const char *parts[7] = { v->logo, v->wait ? "W" : "T", v->logo[0] ? "" : v->name, v->metaName, v->metaLine, v->castLine, hero_live(it) ? "" : v->desc }; /* (a channel's words arriving late never fade it again) */
+  for (int i = 0; i < 7; i++) { for (const char *p = parts[i]; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; h = (h ^ 0x1f) * 16777619u; }
   v->sig = h;
 }
 /* a description fitted to at most maxL lines of w (px, weight 400), never cut inside a word: whole when it fits; else as
@@ -974,8 +997,8 @@ static uint32_t acc_light(void) { return col_mix(ACC, 0xffffffffu, 0.2f); }
 static HeroLay *hero_lay(Board *b) {
   HeroLay *l = &b->lay; HeroView *v = &b->view;
   int st = b->kind == 0 ? style_shown() : 0;
-  if (l->ver == b->viewVer && l->lg == i18n_gen() && l->spot == b->heroSpot && l->st == st) return l;
-  l->ver = b->viewVer; l->lg = i18n_gen(); l->spot = b->heroSpot; l->st = st;
+  if (l->ver == b->viewVer && l->lg == i18n_gen() && l->fg == text_font_gen() && l->spot == b->heroSpot && l->st == st) return l;
+  l->ver = b->viewVer; l->lg = i18n_gen(); l->fg = text_font_gen(); l->spot = b->heroSpot; l->st = st;
   l->discName = text_wrap_count(v->name, 1700, 1, 58, 800, -1.6f);
   l->discDesc = v->desc[0] ? text_wrap_count(v->desc, 1500, 2, DD_PX, 400, 0) : 0; /* (wide: the spotlight spans the screen) */
   l->homeName = text_wrap_count(v->name, HERO_W, 2, 76, 800, -1.6f);
@@ -1001,7 +1024,8 @@ static void hero_draw_disc(Board *b, float a, float ta, float ma) {
      the logo takes what the line and the words leave (as large as that allows, by its area), and the block sits in the
      middle of it: no band left empty above or below */
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); int dl = hl->discDesc;
-  float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, textH = 16 + metaH + (dl ? 10 + dl * DD_LH : 0);
+  float castH = v->castLine[0] ? text_line_height(21) + 8.0f : 0.0f;
+  float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, textH = 14 + metaH + castH + (dl ? 8 + dl * DD_LH : 0);
   float top = spot ? TREND_Y + text_line_height(22) + 22 : TREND_Y, bot = spot ? ROWS_TOP - 30 : ROWS_TOP - 10, avail = bot - top - textH;
   float maxLogoH = avail < 90 ? 90 : avail > 210 ? 210 : avail;
   float lw = 0, lh = 0, headH; GLuint lt = 0; int drewLogo = logo_fit_area(v->logo, 100000, 760, maxLogoH, &lw, &lh, &lt);
@@ -1023,16 +1047,14 @@ static void hero_draw_disc(Board *b, float a, float ta, float ma) {
     if (na > 0.003f) { float ny = drewLogo ? y + lh / 2 - titlePx * 1.04f / 2 : y; gfx_opacity_push(na); if (drewLogo) text_draw_wrapped(v->name, cx, ny, 1700, 1, (int)titlePx, 800, WHITE_A(255), -1.6f, ALIGN_CENTER, titlePx * 1.04f); else sx_text_wrapped(sk, v->name, cx, ny, 1700, 1, (int)titlePx, 800, WHITE_A(255), -1.6f, ALIGN_CENTER, titlePx * 1.04f); gfx_opacity_pop(); }
     if (drewLogo) sx_image(sk, lt, cx - lw / 2, y, lw, lh, 0, WHITE_A((int)(255 * b->logoIn.v * la)), 0, 0, 1, 1); } /* the name as text art moves across like a logo */
   gfx_opacity_pop(); gfx_opacity_push(a * ma);
-  y += headH + 16; meta_draw_p(&hl->mp, cx, y, WHITE_A(255), ALIGN_CENTER); y += metaH;
+  y += headH + 14; meta_draw_p(&hl->mp, cx, y, WHITE_A(245), ALIGN_CENTER); y += metaH;
+  if (v->castLine[0]) {
+    char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
+    text_draw(cl, cx, y + 4.0f, 21, 500, WHITE_A(196), 0, 1440.0f, ALIGN_CENTER);
+    y += castH;
+  }
   if (dl) {
-    float maxW = 1480.0f, tw = text_width(v->desc, DD_PX, 500, 0);
-    float bw = fminf(tw + 52.0f, maxW + 44.0f), bh = dl * DD_LH + 18.0f;
-    float bx = cx - bw * 0.5f, by = y + 6.0f;
-    gfx_shadow(bx, by + 6, bw, bh, 18, 22, BLACK_A(86));
-    gfx_rrect(bx, by, bw, bh, 18, RGBA(10, 10, 18, 170));
-    gfx_rrect_v(bx, by, bw, bh * 0.55f, 18, WHITE_A(14), WHITE_A(0));
-    gfx_ring(bx, by, bw, bh, 18, 1.1f, WHITE_A(34));
-    text_draw_wrapped(v->desc, cx, by + 9.0f, bw - 40.0f, 2, DD_PX, 500, WHITE_A(242), 0, ALIGN_CENTER, DD_LH);
+    text_draw_wrapped(v->desc, cx, y + 8.0f, 1440.0f, 2, DD_PX, 400, WHITE_A(230), 0, ALIGN_CENTER, DD_LH);
   }
   gfx_opacity_pop(); gfx_offset_pop();
 }
@@ -1155,8 +1177,9 @@ static void progress_draw(float x, float y, float w, float p, float a) { if (p <
 static void ci_info(Board *b, float a, float ta, float ma) {
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); const Item *it = &b->viewIt; int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT; float x = rtl ? SB_W - 48 : 48, W = 720;
   int chan = live_type(v->type), all = !strcmp(v->id, LIVE_ALL_ID), resume = it->cw && it->progress > 0, dn = 0, dpx = 24; float dw = W, dlh = 30; const char *dd = !chan && !all ? v->desc : ""; ci_desc_fit(dd, &dpx, &dw, &dlh, &dn);
-  float dPadX = 22.0f, dPadY = 12.0f, dBoxH = dn ? dn * dlh + 2 * dPadY : 0;
-  float plH = play_pill(b) ? play_h(26) + 30 : 0, bot = ci_base() - 56, blk = dBoxH + plH + (resume && !plH ? 20 : 0), dTop = bot - (blk > 30 ? blk : 30), fBase = dTop - 16, hBot = fBase - BL(28) - 28;
+  float castH = (!chan && !all && v->castLine[0]) ? text_line_height(22) + 8.0f : 0.0f;
+  float dBoxH = dn ? dn * dlh : 0;
+  float plH = play_pill(b) ? play_h(26) + 30 : 0, bot = ci_base() - 56, blk = castH + dBoxH + plH + (resume && !plH ? 20 : 0), dTop = bot - (blk > 30 ? blk : 30), fBase = dTop - 14, hBot = fBase - BL(28) - 24;
   gfx_opacity_push(a);
   float top; if (all) { gfx_opacity_push(ta); top = hBot - 112; livewall_word(x, top, 112, W, al); gfx_opacity_pop(); }
   else if (chan) { int nl = text_wrap_count(v->name, W, 2, 80, 800, -1.6f); if (nl < 1) nl = 1; top = hBot - nl * 80 * 1.04f; gfx_opacity_push(ta); text_draw_wrapped(v->name, x, top, W, 2, 80, 800, WHITE_A(255), -1.6f, al, 80 * 1.04f); gfx_opacity_pop(); } /* (a channel: its name is its logo) */
@@ -1165,17 +1188,16 @@ static void ci_info(Board *b, float a, float ta, float ma) {
   gfx_opacity_push(ta); { float fy = fBase - BL(28), fw = facts_draw(b, &hl->mpL, x, fy, 28, WHITE_A(225), resume && plH ? W - 300 : W, 1);
     if (resume && plH) progress_draw(rtl ? x - fw - 28 : x + fw + 28, fy + text_line_height(28) / 2.0f - 3, 240, it->progress, 1); } gfx_opacity_pop(); /* (Play from Home on: a resumed title's line after its time left, on the same line, leaving the pill its room) */
   gfx_opacity_push(ma);
-  if (dn) {
-    float bw = dw + 2 * dPadX, bx = rtl ? x - bw : x, by = dTop;
-    gfx_shadow(bx, by + 6, bw, dBoxH, 20, 26, BLACK_A(92));
-    gfx_rrect(bx, by, bw, dBoxH, 20, RGBA(10, 10, 18, 172));
-    gfx_rrect_v(bx, by, bw, dBoxH * 0.55f, 20, WHITE_A(14), WHITE_A(0));
-    gfx_ring(bx, by, bw, dBoxH, 20, 1.1f, WHITE_A(34));
-    gfx_rrect(rtl ? bx + bw - 10 : bx + 6, by + 12, 3.5f, dBoxH - 24, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.78f));
-    text_draw_wrapped(dd, rtl ? bx + bw - dPadX : bx + dPadX, by + dPadY, dw, dn, dpx, 500, WHITE_A(244), 0, al, dlh);
+  { float dy = dTop;
+    if (castH > 0) {
+      char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
+      text_draw(cl, x, dy, 22, 500, WHITE_A(196), 0, dw, al);
+      dy += castH;
+    }
+    if (dn) text_draw_wrapped(dd, x, dy, dw, dn, dpx, 400, WHITE_A(234), 0, al, dlh);
   }
-  if (plH > 0) { gfx_opacity_pop(); play_line(b, it, x, bot - play_h(26), 26, ta, al); gfx_opacity_push(ma); } /* the pill and its hint under the description, always at the same place: their foot on the block's (the trailer: they stay with the title) */
-  if (resume && !plH) progress_draw(x, dTop + dBoxH + 14, 360, it->progress, 1); /* (Play from Home off: under the description, as it always was) */
+  if (plH > 0) { gfx_opacity_pop(); play_line(b, it, x, bot - play_h(26), 26, ta, al); gfx_opacity_push(ma); }
+  if (resume && !plH) progress_draw(x, dTop + castH + dBoxH + 14, 360, it->progress, 1);
   gfx_opacity_pop(); gfx_opacity_pop(); }
 static void hero_draw(Board *b) {
   float melt = btr_melt(), ta = 1 - (b->kind == 1 ? 0.81f : 0.22f) * melt, ma = 1 - 0.9f * melt; /* the trailer: the title stays at .78 (Discover's big one goes with the rows), the rest .1 */
@@ -1232,18 +1254,15 @@ static void hero_draw(Board *b) {
   /* the pill: always in one place, just over the rows at the hero's edge, whatever the title's logo, line or words (it
      never moves as the focus moves); the description takes the lines left above it */
   int pl = play_pill(b); float pTop = rows_top(b) - 18 - play_h(26);
-  y += 20; meta_draw_p(&hl->mp, x, y, WHITE_A(255), align); y += metaH;
-  y += 10; { int px, n; float lh2; const char *dt; float room = cl_desc_room(b) - 22.0f; cl_desc_fit(v->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
-    if (n > 0) {
-      float padX = 20.0f, padY = 11.0f, bw = nameW, bh = n * lh2 + 2 * padY;
-      float bx = rtl ? x - bw : x;
-      gfx_shadow(bx, y + 6, bw, bh, 18, 24, BLACK_A(88));
-      gfx_rrect(bx, y, bw, bh, 18, RGBA(10, 10, 18, 170));
-      gfx_rrect_v(bx, y, bw, bh * 0.55f, 18, WHITE_A(14), WHITE_A(0));
-      gfx_ring(bx, y, bw, bh, 18, 1.1f, WHITE_A(34));
-      gfx_rrect(rtl ? bx + bw - 9.5f : bx + 6, y + 11, 3.5f, bh - 22, 1.75f, col_alpha(ACC2 | 0xff000000u, 0.78f));
-      text_draw_wrapped(dt, rtl ? bx + bw - padX : bx + padX, y + padY, bw - 2 * padX, n, px, 500, WHITE_A(242), 0, align, lh2);
-    } }
+  y += 18; meta_draw_p(&hl->mp, x, y, WHITE_A(248), align); y += metaH;
+  float castH = 0;
+  if (v->castLine[0]) {
+    char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
+    text_draw(cl, x, y + 6.0f, 22, 500, WHITE_A(196), 0, nameW, align);
+    castH = text_line_height(22) + 10.0f; y += castH;
+  }
+  y += 8; { int px, n; float lh2; const char *dt; float room = cl_desc_room(b) - castH; cl_desc_fit(v->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
+    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(232), 0, align, lh2); }
   if (pl) { gfx_opacity_pop(); play_line(b, &b->viewIt, x, pTop, 26, ta, align); gfx_opacity_push(ma); }
   gfx_opacity_pop();
   gfx_offset_pop(); gfx_opacity_pop();
@@ -2293,8 +2312,10 @@ static void uf_unit(Board *b, Row *r, int ri, int ci, float cy, int active) {
         int dn = text_wrap_count(T("All your live add-ons, in one place."), 470, 2, 22, 400, 0); text_draw_wrapped(T("All your live add-ons, in one place."), tx, cy + 194 - 4, 470, 2, 22, 400, WHITE_A(205), 0, al, 28);
         if (tot > 0) { char nb[16], cb[16], line[160]; snprintf(nb, sizeof nb, "%d", tot); snprintf(cb, sizeof cb, "%d", nc); snprintf(line, sizeof line, "%s  \xc2\xb7  %s", T1("{n} channels", "n", nb), nc == 1 ? T("1 catalog") : T1("{n} catalogs", "n", cb)); text_draw(line, tx, cy + 194 - 4 + (dn > 0 ? dn : 1) * 28 + 12, 22, 500, WHITE_A(160), 0, 470, al); } }
       int pl = play_pill(b);
-      float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 16 - 190) / 28) : 4; if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
-      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit(v->desc, 470, mxl, 22, &dn); text_draw_wrapped(dd, tx, cy + 194 - 4, 470, dn, 22, 500, WHITE_A(238), 0, al, 28); } /* (never cut mid-text: desc_fit) */
+      float ufCastH = (!chan && v->castLine[0]) ? 26.0f : 0.0f;
+      if (ufCastH > 0) { char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine); text_draw(cl, tx, cy + 186, 19, 500, WHITE_A(186), 0, 470, al); }
+      float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 16 - (190 + ufCastH)) / 28) : (ufCastH > 0 ? 3 : 4); if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
+      if (!chan && v->desc[0]) { int dn; const char *dd = desc_fit(v->desc, 470, mxl, 22, &dn); text_draw_wrapped(dd, tx, cy + 190 + ufCastH, 470, dn, 22, 400, WHITE_A(232), 0, al, 28); } /* (never cut mid-text: desc_fit) */
       if (pl) play_line(b, &b->viewIt, tx, cy + pTop, 24, 1, al); /* (at the glass's foot) */
       else if (b->vLeft[0] && !chan && !r->wide) text_draw(b->vLeft, tx, cy + 336 - BL(22), 22, 600, WHITE_A(200), 0, 470, al);
       gfx_scale_pop(); gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); } }

@@ -416,13 +416,17 @@ static int hls_address(const char *u) {
   const char *q = strpbrk(u, "?#"); size_t n = q ? (size_t)(q - u) : strlen(u);
   return (n > 5 && !strncasecmp(u + n - 5, ".m3u8", 5)) || (n > 4 && !strncasecmp(u + n - 4, ".m3u", 4)) || strstr(u, ".m3u8") != NULL;
 }
+static int dash_address(const char *u) {
+  const char *q = strpbrk(u, "?#"); size_t n = q ? (size_t)(q - u) : strlen(u);
+  return (n > 4 && !strncasecmp(u + n - 4, ".mpd", 4)) || strstr(u, ".mpd") != NULL;
+}
 static void start_load(void) {
   if (!ready && !video_init(NULL)) { pthread_mutex_lock(&mu); S.st = VID_ERROR; S.error = 1; snprintf(S.err, sizeof S.err, "no media service"); pthread_mutex_unlock(&mu); return; }
   stop_session(); txtPending = -2; pthread_mutex_lock(&mu); S.st = VID_LOADING; S.curTxt = -1; if (timed.on) { S.pos = timed.off; S.dur = timed.dur; } pthread_mutex_unlock(&mu); unsigned mine = session;
   pthread_mutex_lock(&planeMu); cropSX = -1; noCrop = 0; pthread_mutex_unlock(&planeMu);
   char payload[8192 + 512]; const char *win = expWin[0] ? expWin : "window_id_dummy";
   static int forceType = -1; if (forceType < 0) forceType = getenv("SB_HLS_TYPE") != NULL; /* development: the HLS name on webOS 3/4 too (an HLS film failed there at once with 601) */
-  const char *tr = (!acbOs || forceType) && hls_address(url) ? "\"mediaTransportType\":\"HLS\"," : ""; /* (#81: beside "option", where LG's mediaOption puts it; inside it, the TV never read it) webOS 5+: an HLS playlist named as one, as the TV's web engine does (left
+  const char *tr = (!acbOs || forceType) && hls_address(url) ? "\"mediaTransportType\":\"HLS\"," : (!acbOs || forceType) && dash_address(url) ? "\"mediaTransportType\":\"DASH\"," : ""; /* (#81: beside "option", where LG's mediaOption puts it; inside it, the TV never read it) webOS 5+: an HLS playlist named as one, as the TV's web engine does (left
      to guess, a live one buffers and never completes its load); webOS 3/4 load as before */
   char uj[8192]; size_t uo = 0; /* the address as a JSON string: a quote, backslash or control character in it (a debrid link's raw file name) made the payload invalid and the load failed */
   const char *c = url; for (; *c && uo + 7 < sizeof uj; c++) { unsigned char ch = (unsigned char)*c;

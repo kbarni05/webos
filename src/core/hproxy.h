@@ -7,6 +7,8 @@
 #include <stddef.h>
 /* the local address for url with reqHdrs / respHdrs ("Name: value" lines); 0 when the proxy cannot start (then url) */
 int hproxy_url(const char *url, const char *reqHdrs, const char *respHdrs, char *out, size_t cap);
+/* serves a small in-memory text manifest/blob (e.g., DASH .mpd for localized trailers) at http://127.0.0.1:<port>/b/<id>/<name> */
+int hproxy_blob(const char *name, const char *ctype, const char *body, size_t len, char *out, size_t cap);
 
 /* A file the TV plays through here so the app sees its bytes as they pass (the subtitle reader takes its subtitle
    blocks from them: no second download beside the film). A new local address each call; the tap's ud is held (ref +1)

@@ -316,12 +316,29 @@ static void conv_serve(int fd, unsigned id, const char *path, int head) {
   pthread_mutex_unlock(&c->runMu); conv_unref(c);
 }
 
+#define NBLOB 8
+typedef struct { unsigned id; char ctype[64]; char *body; size_t len; } Blob;
+static Blob blobs[NBLOB]; static int blobAt; static unsigned nextBlob = 1;
+static void blob_serve(int fd, unsigned id, int head) {
+  char ctype[64] = "application/octet-stream"; char *cp = NULL; size_t len = 0;
+  pthread_mutex_lock(&mu);
+  for (int i = 0; i < NBLOB; i++) if (blobs[i].id == id && blobs[i].body) {
+    snprintf(ctype, sizeof ctype, "%s", blobs[i].ctype);
+    len = blobs[i].len; cp = malloc(len + 1); if (cp) memcpy(cp, blobs[i].body, len); break;
+  }
+  pthread_mutex_unlock(&mu);
+  if (!cp) { const char *b = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); return; }
+  char h[256]; int hl = snprintf(h, sizeof h, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", ctype, len);
+  send_all(fd, h, (size_t)hl); if (!head) send_all(fd, cp, len); free(cp);
+}
+
 static void *serve(void *a) {
   plat_thread_background(5);
   int fd = (int)(intptr_t)a; char req[8192]; size_t got = 0;
   while (got < sizeof req - 1) { ssize_t k = recv(fd, req + got, sizeof req - 1 - got, 0); if (k <= 0) break; got += (size_t)k; req[got] = 0; if (strstr(req, "\r\n\r\n")) break; }
   req[got] = 0; char method[8] = "", path[8192] = ""; unsigned id = 0; /* (a playlist's address of ours carries a whole address) */
   if (sscanf(req, "%7s %8191s", method, path) == 2 && sscanf(path, "/h/%u/", &id) == 1) { conv_serve(fd, id, path, !strcmp(method, "HEAD")); close(fd); return NULL; }
+  if (sscanf(path, "/b/%u/", &id) == 1) { blob_serve(fd, id, !strcmp(method, "HEAD")); close(fd); return NULL; }
   if (sscanf(path, "/s/%u", &id) == 1) {
     Ent e; int found = 0; pthread_mutex_lock(&mu); for (int i = 0; i < NENT; i++) if (ents[i].id == id) { e = ents[i]; found = 1; } pthread_mutex_unlock(&mu);
     if (found) {
@@ -394,5 +411,16 @@ int hproxy_url(const char *url, const char *req, const char *resp, char *out, si
   const char *q = strchr(url, '?'), *sl = url; for (const char *p = url; *p && (!q || p < q); p++) if (*p == '/') sl = p + 1;
   size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) nl = 0;
   snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%.*s", port, e->id, (int)nl, sl);
+  pthread_mutex_unlock(&mu); return 1;
+}
+int hproxy_blob(const char *name, const char *ctype, const char *body, size_t len, char *out, size_t cap) {
+  if (!body || !len || !start()) { if (out && cap) out[0] = 0; return 0; }
+  char *cp = malloc(len + 1); if (!cp) { if (out && cap) out[0] = 0; return 0; }
+  memcpy(cp, body, len); cp[len] = 0;
+  pthread_mutex_lock(&mu);
+  Blob *b = &blobs[blobAt]; blobAt = (blobAt + 1) % NBLOB;
+  free(b->body); b->id = nextBlob++; b->body = cp; b->len = len;
+  snprintf(b->ctype, sizeof b->ctype, "%s", ctype && *ctype ? ctype : "application/octet-stream");
+  snprintf(out, cap, "http://127.0.0.1:%d/b/%u/%s", port, b->id, name && *name ? name : "blob");
   pthread_mutex_unlock(&mu); return 1;
 }

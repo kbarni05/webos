@@ -889,8 +889,9 @@ static void auto_sub_(void) {
     fprintf(stderr, "[subs] no %s for this show here: the settings' %s\n", w, want_sub()); pk = ""; pn = ""; w = want_sub(); goto again; }
 }
 /* a trailer's captions (IMDb's or YouTube's): handed over with the trailer, read when the CC button turns them on */
-static TrailerSub trSubs[TRAILER_MAX_SUBS], trNext[TRAILER_MAX_SUBS]; static int trSubsN, trNextN;
+static TrailerSub trSubs[TRAILER_MAX_SUBS], trNext[TRAILER_MAX_SUBS]; static int trSubsN, trNextN, trLoc, trNextLoc;
 void player_trailer_subs(const TrailerSub *subs, int n) { if (n > TRAILER_MAX_SUBS) n = TRAILER_MAX_SUBS; if (n < 0 || !subs) n = 0; if (n) memcpy(trNext, subs, n * sizeof *subs); trNextN = n; }
+void player_trailer_localized(int localized) { trNextLoc = !!localized; }
 static void on_tr_cues(Cue *cues, int n, void *ud) {
   if (!P.open || (unsigned)(uintptr_t)ud != P.trSubTok || strncmp(P.curSub, "ext:", 4)) { subs_free(cues, n); return; }
   subs_free(P.cues, P.ncues); P.cues = cues; P.ncues = n; SL.wait = 0; fprintf(stderr, "[subs] trailer captions: %d lines\n", n);
@@ -900,7 +901,10 @@ static void on_tr_cues(Cue *cues, int n, void *ud) {
 static void cc_toggle(void) {
   if (!trSubsN) return;
   if (strcmp(P.curSub, "off")) { subs_off(); return; }
-  const char *w = want_sub(); int pick = 0; for (int i = 0; i < trSubsN; i++) if (lang_match(trSubs[i].lang, w)) { pick = i; break; }
+  const char *uiL = i18n_lang(), *w = want_sub(); int pick = -1;
+  if (uiL && *uiL) for (int i = 0; i < trSubsN; i++) if (lang_match(trSubs[i].lang, uiL)) { pick = i; break; }
+  if (pick < 0 && w && *w) for (int i = 0; i < trSubsN; i++) if (lang_match(trSubs[i].lang, w)) { pick = i; break; }
+  if (pick < 0) pick = 0;
   snprintf(P.curSub, sizeof P.curSub, "ext:%s", trSubs[pick].url); P.pick.list = 0; subs_free(P.cues, P.ncues); P.cues = NULL; P.ncues = 0; sub_begin();
   P.trSubTok++; trailer_sub_load(&trSubs[pick], on_tr_cues, (void *)(uintptr_t)P.trSubTok);
 }
@@ -2969,9 +2973,9 @@ static void play_stream(const Stream *s, const char *vid, double startAt) {
   int adopt = AD.on && !strcmp(AD.src, s->url) && !P.open; AD.on = 0;
   prepare(vid, startAt, 1); P.quiet = quietNext || adopt; quietNext = 0; P.adopt = adopt; adoptFull = adopt && AD.w >= SB_W - 1 && AD.h >= SB_H - 1; if (adopt) { mo_set(&P.artA, 0); growR[0] = AD.x; growR[1] = AD.y; growR[2] = AD.w; growR[3] = AD.h; growRad = AD.r > 0 ? AD.r : 26; } /* (switching channels: no art, the corner pill alone says it tunes) */
   snprintf(P.src, sizeof P.src, "%s", nextSrc); P.srcDl = nextDl; nextSrc[0] = 0; nextDl = 0; /* (this play's source line, or none: set once prepare has made the play's state) */
-  if (!strcmp(P.type, "other")) { memcpy(trSubs, trNext, sizeof trSubs); trSubsN = trNextN; snprintf(P.trName, sizeof P.trName, "%.*s", (int)strcspn(s->name, "\n"), s->name); }
-  else trSubsN = 0;
-  trNextN = 0;
+  if (!strcmp(P.type, "other")) { memcpy(trSubs, trNext, sizeof trSubs); trSubsN = trNextN; trLoc = trNextLoc; snprintf(P.trName, sizeof P.trName, "%.*s", (int)strcspn(s->name, "\n"), s->name); }
+  else { trSubsN = 0; trLoc = 0; }
+  trNextN = 0; trNextLoc = 0;
   P.st = *s; snprintf(P.url, sizeof P.url, "%s", s->url); snprintf(P.alt, sizeof P.alt, "%s", nextAlt); nextAlt[0] = 0;
   for (int i = 0; i < 2; i++) { snprintf(P.trDown[i], sizeof P.trDown[0], "%s", nextTrDown[i]); nextTrDown[i][0] = 0; } P.trDownI = 0;
   if ((s->hdrs[0] || s->rhdrs[0]) && !strncmp(s->url, "http", 4)) { hproxy_url(s->url, s->hdrs, s->rhdrs, P.url, sizeof P.url); fprintf(stderr, "[player] the stream wants its own headers: through %s\n", P.url); } /* every request for it carries them */
@@ -2983,6 +2987,8 @@ static void play_stream(const Stream *s, const char *vid, double startAt) {
   if (!strncmp(P.url, "p2p://", 6)) { /* the engine finds the peers and the file while the title art shows how it goes */
     P.resolving = 1; set_status(""); p2pTok++; p2p_resolve(P.url, on_p2p, (void *)(uintptr_t)p2pTok); return; } /* the loading line alone while it is quick; a reason once it is slow */
   start_video();
+  /* Non-localized trailer in a non-English UI: auto-enable UI-language subtitles when available */
+  if (P.isTrailer && trSubsN > 0 && !trLoc && i18n_lang() && strncmp(i18n_lang(), "en", 2) != 0) cc_toggle();
 }
 /* "Play the best stream automatically": the title art comes up at once with one quiet line about the wait, Back
    cancels, and the pick plays through the normal path */
