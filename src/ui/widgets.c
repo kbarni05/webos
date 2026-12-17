@@ -140,10 +140,12 @@ static const AtlasSlot *ph_strip_slot(void) {
   phStripOk = atlas_put(px, PH_TW, PH_TH, 0, 1, &phStrip);
   return phStripOk ? &phStrip : NULL;
 }
+/* the motion clock scaled by Settings > Display > Animations (Off: placeholders rest still) */
+static float ph_clock(void) { float m = motion_factor(); return m <= 0.0001f ? 0.0f : (float)app_now() / m; }
 /* where the lights are now: the screen x where a tile starts (tiles repeat every PH_P) */
-static float ph_phase(void) { return fmodf((float)fmod(app_now() * PH_SPEED, PH_P), PH_P); }
+static float ph_phase(void) { return fmodf((float)fmod(ph_clock() * PH_SPEED, PH_P), PH_P); }
 /* the surface breathes very slightly, once per light passing */
-static float ph_breath(void) { float p = (float)fmod(app_now() * PH_SPEED / PH_P, 1.0); return 0.5f - 0.5f * cosf(p * 6.2832f); }
+static float ph_breath(void) { float p = (float)fmod(ph_clock() * PH_SPEED / PH_P, 1.0); return 0.5f - 0.5f * cosf(p * 6.2832f); }
 /* a screen x in the light's own frame (mirrored layouts: the lights drift the other way) */
 static float ph_lx(float X, int rtl) { return rtl ? SB_W - X : X; }
 /* the light over one rectangle of a placeholder (layout units), uv taken at its screen position, cut at the tiles' seams */
@@ -213,7 +215,7 @@ void ui_spinner(float cx, float cy, float r) {
   if (r <= 0.5f) return;
   float th = fmaxf(2.0f, r * 0.24f);
   gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(36));
-  float ph = (float)fmod(app_now() / 1.05, 1.0) * 6.2832f;
+  float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f;
   int n = (int)(r * 1.5f); if (n < 14) n = 14; if (n > 36) n = 36;
   float span = 2.35f, rr = r - th * 0.5f, rad = fmaxf(1.25f, th * 0.50f);
   for (int i = 0; i < n; i++) {
