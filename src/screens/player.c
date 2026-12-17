@@ -3425,6 +3425,12 @@ void player_tick(float dt) {
   close_step(); if (P.closing) return;
   if (P.resolving) { const char *st = p2p_status(); if (strcmp(st, status)) set_status(st); return; } /* the art: nothing for a few seconds, then why it is slow ("Finding peers…", "Getting the file list…") */
   VidState vs = video_state();
+  int earlyEnd = 0; /* an endOfStream before the film is near its end: the server cut the stream or a proxy sent an error page, not the end */
+  if (vs == VID_ENDED && !P.failed && P.started && !P.ended && !P.isTrailer && !live_title()) {
+    double d = dur(), tt = video_time();
+    int nearEnd = d > 0 ? (tt >= d * 0.92 || tt >= d - 4.0) : (P.played > 10.0 || tt > 10.0);
+    if (!nearEnd) { earlyEnd = 1; fprintf(stderr, "[player] stream ended early at %.0f s of %.0f s after %.1f s played: reconnecting instead of closing\n", tt, d, P.played); }
+  }
   /* Trakt: what plays, every frame (it decides when to tell; trailers and live broadcasts never) */
   if (!P.isTrailer && !live_bcast() && !wrong_file()) { int ep = episodic(); ScrobbleItem si = { P.type, P.id, P.name, P.year, ep ? P.season : -1, ep ? P.episode : -1 };
     scrobble_player(&si, vs == VID_PLAYING && video_live() ? 1 : paused() ? 2 : 0, video_time(), dur()); }
@@ -3456,11 +3462,11 @@ void player_tick(float dt) {
   if (vs == VID_ERROR && !P.failed && P.started && P.isP2p && !P.p2pRetried && p2p_moved_recently()) { /* the torrent's storage moved (a USB drive pulled out): the same stream once more, same moment */
     P.p2pRetried = 1; P.startAt = P.lastPos > 0 ? P.lastPos : 0; P.didResume = 0; P.live = 0; fprintf(stderr, "[player] stream error after the torrent storage moved: again at %.0f s\n", P.startAt); video_load(P.url); tv_text_again(); vs = video_state(); }
   if (vs == VID_ERROR && !P.failed && P.started && live_reload("stream error")) vs = video_state();
-  if (vs == VID_ERROR && !P.failed && P.started && P.relay[0] && !P.relayOff && !net_is_lan_url(P.url)) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = at; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay, at the same moment) */
-  if (vs == VID_ERROR && !P.failed && P.started) {
+  if ((vs == VID_ERROR || earlyEnd) && !P.failed && P.started && P.relay[0] && !P.relayOff && !net_is_lan_url(P.url)) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = at; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay, at the same moment) */
+  if ((vs == VID_ERROR || earlyEnd) && !P.failed && P.started) {
     if (P.isTrailer && trailer_step_down("stream error", P.live)) vs = video_state();
     else if (P.alt[0] && !P.altTried) { P.altTried = 1; fprintf(stderr, "[player] error, the fallback URL\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = P.lastPos; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.alt); tv_text_again(); vs = video_state(); }
-    else if (!P.isTrailer && !live_title() && P.streamRetries < (net_is_lan_url(P.url) ? 3 : 2) && ({ const char *tv = video_error(); (tv && (strstr(tv, "Network") || tv_code(tv, 300, 399))) || P.played > 2.0 || P.lastPos > 2.0; })) {
+    else if (!P.isTrailer && !live_title() && P.streamRetries < (net_is_lan_url(P.url) ? 3 : 2) && (earlyEnd || ({ const char *tv = video_error(); (tv && (strstr(tv, "Network") || tv_code(tv, 300, 399))) || P.played > 2.0 || P.lastPos > 2.0; }))) {
       /* a stream that drops mid-film (network hiccup, lost peers, a decoder restart): wait a moment and pick it up at the same place, instead of stopping on the error screen */
       if (!P.streamErrAt) { P.streamErrAt = now_(); P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.errAt = 0; set_status(T("Reconnecting…")); if (status[0]) status_apply(status); }
       if (now_() - P.streamErrAt >= 1.2 + P.streamRetries * 0.6) {
@@ -3471,7 +3477,7 @@ void player_tick(float dt) {
         video_load(u); tv_text_again(); vs = video_state();
       }
     }
-    else { if (!P.errAt) P.errAt = now_(); if (!P.sizeTok || P.sizeAns || now_() - P.errAt > 4) fail(fail_reason()); } } /* the first URL failed: the same file the other way; the reason waits for the server's answer (4 s at most) */
+    else { if (!P.errAt) P.errAt = now_(); if (!P.sizeTok || P.sizeAns || now_() - P.errAt > 4) fail(earlyEnd ? T("The connection to the stream dropped") : fail_reason()); } } /* the first URL failed: the same file the other way; the reason waits for the server's answer (4 s at most) */
   /* a channel that loaded and shows no picture 12 s on (it answers, then nothing: a dead origin behind a CDN, a key
      refused, a playlist that never moves): its next stream, as an error would; the preview gives up the same way */
   if (live_title() && !P.isTrailer && P.started && !P.live && !P.failed && P.vidAt && !video_live() && now_() - P.vidAt > 12) { P.vidAt = 0; fail(T("This channel isn't broadcasting right now")); }
@@ -3551,7 +3557,7 @@ void player_tick(float dt) {
     if (vs == VID_PLAYING && at_credits() && !P.marked) { mark_watched(); save_progress(1); } /* the credits: watched, everywhere, at once */
     if (vs == VID_PLAYING && now_() - P.lastSave >= 10) save_progress(0);
     if (vs == VID_ENDED && !P.ended && live_reload("the stream ended")) vs = video_state();
-    if (vs == VID_ENDED && !P.ended) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched(); if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && P.next.has && !wf && !binge_limit_hit() && next_countdown_sec() > 0) { bingeCount++; P.endGoAt = now_() + 0.6; } else close_player(0, 0); }
+    if (vs == VID_ENDED && !P.ended && !earlyEnd) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched(); if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && P.next.has && !wf && !binge_limit_hit() && next_countdown_sec() > 0) { bingeCount++; P.endGoAt = now_() + 0.6; } else close_player(0, 0); }
     if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
     check_prompt();
     if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);

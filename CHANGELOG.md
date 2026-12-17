@@ -1,5 +1,9 @@
 # Changelog (recent releases)
 
+## v1.2.60
+- **Big fix – streams exiting to the title page:** a stream that ended prematurely (AIOStreams/debrid proxy error or limit page, a server cut, an empty or HTML answer) was treated as the end of the film and closed the player to the details page. The player now detects an early end (before 92% of the known length, or without duration within 10 s), shows **Reconnecting…** and reloads the same stream at the last position (up to 3 tries for LAN, 2 for internet); if it still fails, a clear "The connection to the stream dropped" error screen stays up instead of kicking you back to the title page.
+- **Proxy error pages:** the relay detects HTML / JSON / plain-text or zero-length answers where video should be (e.g. an AIOStreams limit or error page) and returns an HTTP error to the player instead of passing the page as a video; long file names keep their tail (extension) in the relay address.
+
 ## v1.2.59
 - **Local-network streams fixed (big fix):** home-network addons, media servers and phone/torrent-server streams now work from the TV and the phone:
   - LAN hostnames (`.local`, `.lan`, single-label names) are resolved with mDNS/LLMNR and the device's hosts file inside the app's HTTP layer; `.ts.net` still uses Tailscale's resolver.
