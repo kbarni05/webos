@@ -151,7 +151,7 @@ static void st_layout(SLay *L, int cat) {
     break;
   case C_SEEK:
     if (pstudio_prev_can()) { y += si_row(L, IK_SWITCH, y, "Previews on the seek bar", "seekPreviews", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
-      if (strcmp(store_get("seekPreviews", "true"), "false")) y = si_step(L, y, "Load previews before playing", "seekPreviewsWait"); }
+      if (strcmp(store_get("seekPreviews", "true"), "false")) { y = si_step(L, y, "Load previews before playing", "seekPreviewsWait"); y = si_step(L, y, "Seek preview size", "seekPrevSize"); } }
     y += si_row(L, IK_SWITCH, y, "Chapters", "showChapters", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     y = si_head(L, y, "Seek step");
     { Choices c; choices("seekStep", &c); float widest = 0; for (int i = 0; i < c.n; i++) widest = fmaxf(widest, text_width(T(c.lb[i]), 26, 700, 0));
