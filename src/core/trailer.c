@@ -116,9 +116,17 @@ static void deliver(Job *j) {
   if (!*url) { j->cb(NULL, js_str(o, "err", "unavailable"), j->ud); cJSON_Delete(o); return; }
   Trailer *t = calloc(1, sizeof *t); const char *hls = js_str(o, "hls", ""), *alt = js_str(o, "alt", "");
   int isDash = strstr(url, ".mpd") != NULL;
+#ifdef SB_PHONE
+  /* Localized DASH .mpd takes priority (with IMDb MP4 in alt/down); else HLS when Auto, or explicit MP4 */
+  int explicitQ = strcmp(store_get("trailerQuality", "auto"), "auto") != 0;
+  if (isDash) { cpy(t->url, sizeof t->url, url); if (*alt) cpy(t->alt, sizeof t->alt, alt); cpy(t->mime, sizeof t->mime, "application/dash+xml"); }
+  else if (*hls && !j->lq && !explicitQ) { cpy(t->url, sizeof t->url, hls); cpy(t->alt, sizeof t->alt, url); cpy(t->mime, sizeof t->mime, "application/x-mpegurl"); }
+  else { cpy(t->url, sizeof t->url, url); if (*alt) cpy(t->alt, sizeof t->alt, alt); else if (*hls) cpy(t->alt, sizeof t->alt, hls); cpy(t->mime, sizeof t->mime, "video/mp4"); }
+#else
   /* (#161: prefer progressive MP4 over HLS on webOS — webOS 11.2 hangs on IMDb HLS streams; localized DASH .mpd keeps IMDb MP4 in alt/down) */
   if (*url) { cpy(t->url, sizeof t->url, url); if (*alt) cpy(t->alt, sizeof t->alt, alt); else if (*hls) cpy(t->alt, sizeof t->alt, hls); cpy(t->mime, sizeof t->mime, isDash ? "application/dash+xml" : "video/mp4"); }
   else { cpy(t->url, sizeof t->url, hls); cpy(t->mime, sizeof t->mime, "application/x-mpegurl"); }
+#endif
   { int n = 0; const cJSON *d; cJSON_ArrayForEach(d, js_arr(o, "down")) if (n < 2 && cJSON_IsString(d) && *d->valuestring) cpy(t->down[n++], sizeof t->down[0], d->valuestring); }
   cpy(t->name, sizeof t->name, js_str(o, "name", "Trailer")); t->runtime = (int)js_num(o, "runtime", 0); cpy(t->source, sizeof t->source, js_str(o, "source", ""));
   const cJSON *s; cJSON_ArrayForEach(s, js_arr(o, "subs")) { if (t->nsubs >= TRAILER_MAX_SUBS) break; TrailerSub *d = &t->subs[t->nsubs++];
@@ -174,8 +182,13 @@ static void on_hls(int st, const unsigned char *body, size_t len, void *ud) {
 }
 static void reply(Job *j, cJSON *o) {
   if (j->sent) { cJSON_Delete(o); return; }
+#ifdef SB_PHONE
+  if (*js_str(o, "hls", "") && !j->lq) { HlsReq *r = malloc(sizeof *r); r->j = j; r->o = o; j->refs++;
+    net_get_timeout(js_str(o, "hls", ""), 4000, on_hls, r); return; }
+#else
   if (!*js_str(o, "url", "") && *js_str(o, "hls", "") && !j->lq) { HlsReq *r = malloc(sizeof *r); r->j = j; r->o = o; j->refs++;
     net_get_timeout(js_str(o, "hls", ""), 4000, on_hls, r); return; }
+#endif
   send(j, o);
 }
 

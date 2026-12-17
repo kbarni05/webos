@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  checks:
+    name: i18n, C Unit Tests (ASan/UBSan) & Release Metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check i18n completeness & JSON validity
+        run: python3 tools/check_i18n.py
+
+      - name: Compile and run C unit tests with ASan + UBSan
+        run: python3 tools/run_tests.py --asan
+
+      - name: Validate release metadata consistency
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          with open("pkg/appinfo.json", encoding="utf-8") as f:
+              appinfo = json.load(f)
+          with open("assets/whatsnew.json", encoding="utf-8") as f:
+              wn = json.load(f)
+          v_app = appinfo.get("version", "")
+          v_wn = wn.get("version", "") if isinstance(wn, dict) else (wn[0].get("version", "") if wn else "")
+          assert v_app and v_app == v_wn, f"Version mismatch: appinfo.json={v_app!r} vs whatsnew.json={v_wn!r}"
+          print(f"Release metadata OK: v{v_app}")
+          PY
+
+      - name: Complexity and drift report
+        run: python3 tools/upstream_audit.py

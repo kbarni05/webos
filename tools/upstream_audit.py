@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 SHARED_CORE_MODS = [
+    "src/core/addonhealth.c",
     "src/core/ai.c", "src/core/ai.h",
     "src/core/setsync.c", "src/core/setsync.h",
     "src/core/mkvpeek.c", "src/core/mkvpeek.h",

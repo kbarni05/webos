@@ -192,6 +192,13 @@ static void ts_put(const char *key, long long t, const char *dev) {
   cJSON_AddItemToObject(ts, key, a);
   store_root_set_node("syncSt", st_node(1));
 }
+/* Local edits advance past any prior timestamp on the key (Lamport step): prevents same-second edits or minor device clock skew from being overwritten on the next sync. */
+static void ts_put_local(const char *key, long long now) {
+  long long prevTs = 0;
+  ts_get(key, &prevTs, NULL);
+  if (now <= prevTs) now = prevTs + 1;
+  ts_put(key, now, G.dev);
+}
 
 static void st_save_meta(void) {
   cJSON *st = st_node(1); if (!st) return;
@@ -574,7 +581,7 @@ int setsync_restore_snapshot(int idx) {
     const char *v = js_str(keys, k, NULL);
     if (!v) continue;
     const char *cur = store_kept(k, NULL);
-    if (!cur || strcmp(cur, v) != 0) { store_set(k, v); ts_put(k, now, G.dev); applied++; }
+    if (!cur || strcmp(cur, v) != 0) { store_set(k, v); ts_put_local(k, now); applied++; }
   }
   if (applied) {
     snapshot_local();
@@ -1103,7 +1110,7 @@ void setsync_tick(void) {
       if (has != G.snapHas[i] || (has && strcmp(v, G.snap[i]) != 0)) {
         G.snapHas[i] = has;
         snprintf(G.snap[i], sizeof G.snap[i], "%s", v ? v : "");
-        if (has) { ts_put(k, now, G.dev); changed = 1; }
+        if (has) { ts_put_local(k, now); changed = 1; }
       }
     }
     G.lastStoreSer = store_serial();
@@ -1155,7 +1162,7 @@ void setsync_handoff_send(const char *type, const char *id, const char *vid, con
   sanitize_pipe(vid && *vid ? vid : id, sv, sizeof sv); sanitize_pipe(title, sn, sizeof sn);
   snprintf(val, sizeof val, "%s|%lld|%s|%s|%s|%.0f|%.0f|%s", G.dev, now, st, si, sv, pos > 0 ? pos : 0, dur > 0 ? dur : 0, sn);
   store_set("handoffState", val);
-  ts_put("handoffState", now, G.dev);
+  ts_put_local("handoffState", now);
   for (int i = 0; i < NSYNC_KEYS; i++) if (!strcmp(SYNC_KEYS[i], "handoffState")) { G.snapHas[i] = 1; snprintf(G.snap[i], sizeof G.snap[i], "%s", val); break; }
   G.lastStoreSer = store_serial();
   G.serial++;
