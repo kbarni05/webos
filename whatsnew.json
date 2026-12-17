@@ -1,15 +1,15 @@
 {
-  "version": "1.2.50",
+  "version": "1.2.51",
   "items": [
     {
-      "icon": "ps_picture",
-      "title": "Cinema Ambient Light Rework (Scene-Reactive GPU Lightmap)",
-      "text": "Completely rebuilt Ambient Light around a GPU-blurred 16×9 optical lightmap that tracks live film scenes via seek preview keyframes (with seamless 4-tone artwork mood fallback), automatically detects baked-in 2.39:1 letterbox bars on 16:9 movies, preserves pure OLED black during dark scenes, and keeps subtitles crisp with bottom-edge attenuation."
+      "icon": "st_clock",
+      "title": "Independent Menu Aurora & Upgraded Background Glows",
+      "text": "Cleanly decoupled Menu Background Glow (Off / Subtle / Aurora / Vivid) from Player Ambient Light in Display Settings. Upgraded Settings & Search backgrounds to a richer 3-layer harmonic aurora (luminous ACC2 highlight, deep counter-corner tone, and soft drifting mid-veil) with full Animations pace support and zero redundant GPU bakes when static or off."
     },
     {
-      "icon": "st_clock",
-      "title": "5 Ambient Presets, Reactivity Speed & Live Player Studio Preview",
-      "text": "Choose from Off, Subtle, Cinema, Vivid, and studio-grade Warm Bias (6500K), plus Calm / Balanced / Dynamic reactivity speed. Preview changes live in Player Studio's 2.39:1 bars and bind 'Cycle ambient glow' to any colour key."
+      "icon": "ps_picture",
+      "title": "Cinema Ambient Light (Player-Only)",
+      "text": "Player Cinema Ambient Light (Off / Subtle / Cinema / Vivid / Warm Bias + Calm / Balanced / Dynamic reactivity) now operates completely independently of your menu background style."
     },
     "And much more."
   ],
