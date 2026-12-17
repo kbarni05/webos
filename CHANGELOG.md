@@ -1,5 +1,14 @@
 # Changelog (recent releases)
 
+## v1.2.59
+- **Local-network streams fixed (big fix):** home-network addons, media servers and phone/torrent-server streams now work from the TV and the phone:
+  - LAN hostnames (`.local`, `.lan`, single-label names) are resolved with mDNS/LLMNR and the device's hosts file inside the app's HTTP layer; `.ts.net` still uses Tailscale's resolver.
+  - Home-network hosts (private IP ranges, loopback, link-local, local names) accept self-signed HTTPS certificates (e.g. a NAS or Jellyfin/Plex on the LAN); internet hosts keep full verification.
+  - Addon stream and subtitle links given as local paths or as `127.0.0.1:port` are joined to the addon's own LAN address, so a PC's Local Files addon plays on the TV/phone.
+  - Home-network streams stay on the app's relay instead of falling back to the TV's own player (which cannot resolve the jail's LAN names or accept self-signed LAN certificates).
+
+- **Stream reliability & QoL:** LAN streams get 3 reconnect attempts with growing pauses (1.2 s, 1.8 s, 2.4 s) before showing an error; remote torrent-server streams are routed through the relay and report real HTTP errors instead of "Not enough peers yet"; relay file names with spaces or accents are percent-encoded for the player.
+
 ## v1.2.58
 - **Big fix – stream error auto-reconnect:** a mid-playback error now shows "Reconnecting…" and reloads the same stream at the same position up to 2 times (1.2 s apart) instead of failing immediately; alt URL and relay-off fallback also resume at the same position; retries reset after 45 s of stable playback and the status clears when playback resumes.
 - **Player Studio – Seek preview size:** new 75% / 100% / 125% / 150% option in the Seek bar stop, scaling the scrub strip and pointer preview live. Also in Android phone Settings → Playback, synced and copied into new profiles.
