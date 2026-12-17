@@ -71,16 +71,4 @@ int  mkv_pic_at(MkvSession *s, int n, double t, MkvPic *out, int max, double *ne
 void mkv_tap_expect(MkvSession *s); /* the film plays through the relay: the reader waits a moment for its bytes before reading itself */
 void *mkv_tap_open(void *ud, long long at); void mkv_tap_feed(void *st, const unsigned char *p, long n); void mkv_tap_close(void *st); void mkv_tap_ref(void *ud, int d);
 void mkv_keep_raw(int on); /* 1: a SubStation track keeps its events as they are from the first (Styled chosen); 0: plain text only, as Plain always was */
-
-/* Lightweight 1-shot MKV header peek (for Stream Picker inspection before launching a large remux) */
-typedef struct {
-  int state; /* 0 probing, 1 ok, -1 not MKV / failed */
-  char vcodec[32]; int dvProfile, dvEl;
-  int naudio; char audio[8][48];
-  int nsubs;  char subs[16][24];
-  double dur;
-  long long size;
-} MkvPeek;
-void mkv_peek_start(const char *url);
-int  mkv_peek_get(const char *url, MkvPeek *out);
 #endif
