@@ -602,6 +602,8 @@ int settings_apply_pref(const char *k, const char *v) {
   if (!strcmp(k, "accent")) accent_apply();
   if (!strcmp(k, "uiFont")) text_set_ui_font(v);
   if (!strcmp(k, "audDelayMs")) player_apply_aud_delay(atoi(v));
+  if (!strcmp(k, "playSpeed")) player_apply_speed((float)atof(v));
+  if (!strcmp(k, "sleepTimer")) player_apply_sleep();
   if (!strcmp(k, "subsAutoSync") || !strcmp(k, "subsMode") || !strcmp(k, "subsHiPref")) { /* read live when the next subtitle is chosen */ }
   return 1;
 }

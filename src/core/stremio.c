@@ -1164,7 +1164,17 @@ static int fix_addon_url(char *out, size_t cap, const char *url, const char *bas
     const char *sc = strstr(url, "://"), *hp = sc + 3, *he = hp + strcspn(hp, "/?#"), *at = memchr(hp, '@', (size_t)(he - hp)); if (at) hp = at + 1;
     if (hp_loopback(hp, (size_t)(he - hp))) {
       const char *ba = strstr(auth, "://");
-      if (ba && !hp_loopback(ba + 3, strlen(ba + 3))) { if ((size_t)snprintf(out, cap, "%s%s", auth, he) < cap) return 1; out[0] = 0; return 0; }
+      if (ba && !hp_loopback(ba + 3, strlen(ba + 3))) {
+        /* preserve stream's own scheme & explicit port (e.g. addon on :7000 returning local server on :11470) */
+        const char *ucol = hp[0] == '[' ? (memchr(hp, ']', (size_t)(he - hp)) ? memchr(hp, ']', (size_t)(he - hp)) + 1 : NULL) : memchr(hp, ':', (size_t)(he - hp));
+        if (ucol && ucol < he && *ucol == ':') {
+          const char *bh = ba + 3, *bcol = bh[0] == '[' ? (strchr(bh, ']') ? strchr(bh, ']') + 1 : NULL) : strchr(bh, ':');
+          size_t bhl = bcol ? (size_t)(bcol - bh) : strlen(bh);
+          if ((size_t)snprintf(out, cap, "%.*s%.*s%s", (int)(hp - url), url, (int)bhl, bh, ucol) < cap) return 1;
+          out[0] = 0; return 0;
+        }
+        if ((size_t)snprintf(out, cap, "%s%s", auth, he) < cap) return 1; out[0] = 0; return 0;
+      }
     }
   }
   if (strlen(url) < cap) { snprintf(out, cap, "%s", url); return 1; }

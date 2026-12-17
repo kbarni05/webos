@@ -55,6 +55,7 @@ static const char *const CAT_ICON[NCATS] = { "ps_subs", "set_subs", "st_saver", 
 #define ST_CW 440.0f
 #define ST_IN 30.0f
 #define ST_W 380.0f
+#define ST_MAX_H 910.0f /* cap tall cards (e.g. Subtitles / Effects / Picture in HU) and scroll cleanly inside */
 #define ROW_LH 30.0f
 #define NSW 6          /* the switches a card can hold */
 int pstudio_prev_can(void) { static int dev = -1; if (dev < 0) dev = getenv("SB_PSTUDIO_PREV") != NULL || getenv("SB_PSTUDIO_FIT") != NULL; return dev || prev_available(); } /* previews on the seek bar: only where this app can make them, as in Settings (development: SB_PSTUDIO_PREV=1 shows them on the Mac, which has no decoder) */
@@ -81,10 +82,10 @@ static int fit_px(const char *s, float room, int px, int wt) { while (px > 16 &&
 /* ---- the card's layout (x across its 380, y from its top) ---- */
 enum { IK_OPT, IK_SW, IK_SWITCH, IK_STEP, IK_CHIP, IK_ROW, IK_HEAD }; /* ROW: a row's plate and name (its swatches stand on it); HEAD: a quiet line over a group */
 typedef struct { int kind, ci, nl, stack, px, grey; float x, y, w, h, room, vw; const char *lb, *val, *key; } SItem; /* ci: a switch's own motion; vw: a stepper's value's room; px: its words' size; grey: it can't change what shows (the line under it says why) */
-typedef struct { int cat, n, tl, bl; float h, bodyY; SItem it[40]; } SLay;
+typedef struct { int cat, n, tl, sl, bl; float h, headH, bodyY; SItem it[40]; } SLay;
 static SLay SL, SLo; /* the card shown, and the one it is crossfading from (a move along the rail) */
 static struct { int on, film, cat, inCard, sel, cdir, arabic, demo; double openAt, restAt, stepAt, skipAt, nextAt; int stepItem, stepDir, skipMode; unsigned laySer, layLg; int layCat, layFix;
-  Tween in, rk, ry, cy, ch, cf, inK, fx, fy, fw, fh, fr, ff, sk[NCATS], zoom, bars, cmp, swk[NSW]; Nudge nudge;
+  Tween in, rk, ry, cy, ch, cf, scY, inK, fx, fy, fw, fh, fr, ff, sk[NCATS], zoom, bars, cmp, swk[NSW]; Nudge nudge;
   char art[640], artId[24]; int artFell; GfxTarget gl[3]; GLuint glSrc; } PS;
 /* (in: the frame's own fade; rk: the rail and card in; ry: the rail's lit stop; cy, ch: the card's top and height; cf: its
    words fading in; inK: the focus in the card; f*: the focus light's box, corner and fill; sk: each stop's preview
@@ -120,7 +121,9 @@ static float si_head(SLay *L, float y, const char *lb) {
 static void st_layout(SLay *L, int cat) {
   memset(L, 0, sizeof *L); L->cat = cat; int nsw = 0;
   L->tl = text_wrap_count(T(CAT_NAME[cat]), ST_W, 2, 30, 700, -0.3f); if (L->tl < 1) L->tl = 1;
-  float y = 114 + (L->tl - 1) * 36; /* title + contextual subtitle + hairline divider */
+  L->sl = text_wrap_count(T(CAT_SUB[cat]), ST_W, 2, 19, 400, 0); if (L->sl < 1) L->sl = 1;
+  L->headH = 28 + L->tl * 36 + 2 + L->sl * 24 + 14;
+  float y = L->headH + 14; /* title + wrapped subtitle + hairline divider */
   switch (cat) {
   case C_SUBS:
     y = si_step(L, y, "Size", "subtitleSize"); y = si_step(L, y, "Position", "subsPosPct");
@@ -217,8 +220,10 @@ static void st_focus_box(const SItem *t, float *x, float *y, float *w, float *h,
 static void st_sel(int i) { if (i == PS.sel) return; PS.sel = i; PS.restAt = app_now(); }
 /* the card's words crossfading (and sliding 10 px the way the rail moved) while its height and place glide (0.22 s) */
 static void st_fade_from(int dir) { SLo = SL; PS.cdir = dir; tween_set(&PS.cf, 0); tween_to(&PS.cf, 1, 0.24f, EASE_SNAP); }
+static int sw_on(const SItem *t);
+static void st_snap_sw(void) { for (int i = 0; i < SL.n; i++) if (SL.it[i].kind == IK_SWITCH && SL.it[i].ci < NSW) tween_set(&PS.swk[SL.it[i].ci], sw_on(&SL.it[i]) ? 1 : 0); }
 static void st_set_cat(int c) { if (c == PS.cat || c < 0 || c >= NCATS) return; int dir = c > PS.cat ? 1 : -1; st_build(); st_fade_from(dir);
-  PS.cat = c; tween_to(&PS.ry, (float)c, 0.16f, EASE_SNAP); PS.restAt = app_now(); if (c == C_SKIP) PS.skipAt = app_now(); if (c == C_NEXT) PS.nextAt = app_now(); st_build(); }
+  PS.cat = c; tween_to(&PS.ry, (float)c, 0.16f, EASE_SNAP); tween_set(&PS.scY, 0); PS.restAt = app_now(); if (c == C_SKIP) PS.skipAt = app_now(); if (c == C_NEXT) PS.nextAt = app_now(); st_build(); st_snap_sw(); }
 static void st_enter_card(int at) { st_build(); int i = at >= 0 && at < SL.n && focusable(&SL.it[at]) ? at : st_kept_item(); PS.inCard = 1; PS.sel = i; PS.restAt = app_now();
   /* the focus light travels from the rail's stop into the card (0.16 s) */
   float sx = ST_RX + ST_RW / 2 - (ST_CX + ST_IN) - 36, sy = st_stop_y((float)PS.cat) - PS.cy.v - 36, x, y, w, h, r, f; st_focus_box(&SL.it[i], &x, &y, &w, &h, &r, &f);
@@ -256,7 +261,7 @@ static void demo_end(void);
 static int sw_on(const SItem *t);
 static void ps_open(int stop, int film) {
   demo_end(); PS.on = 1; PS.film = film; PS.cat = stop < 0 || stop >= NCATS ? 0 : stop; PS.inCard = 0; PS.sel = 0; PS.openAt = PS.restAt = PS.skipAt = PS.nextAt = app_now(); PS.skipMode = -1; PS.stepItem = -1; PS.arabic = player_studio_arabic();
-  tween_set(&PS.ry, (float)PS.cat); tween_set(&PS.cf, 1); SLo.n = 0; PS.layCat = -1; st_build(); tween_set(&PS.ch, SL.h); tween_set(&PS.cy, st_card_y(PS.cat, SL.h)); tween_set(&PS.inK, 0); tween_set(&PS.rk, 0);
+  tween_set(&PS.ry, (float)PS.cat); tween_set(&PS.cf, 1); tween_set(&PS.scY, 0); SLo.n = 0; PS.layCat = -1; st_build(); { float vh = SL.h > ST_MAX_H ? ST_MAX_H : SL.h; tween_set(&PS.ch, vh); tween_set(&PS.cy, st_card_y(PS.cat, vh)); } tween_set(&PS.inK, 0); tween_set(&PS.rk, 0);
   for (int i = 0; i < NCATS; i++) tween_set(&PS.sk[i], 0); tween_set(&PS.zoom, 1); tween_set(&PS.bars, 0); tween_set(&PS.cmp, !strcmp(store_get("nextCard", "large"), "compact") ? 1 : 0);
   for (int i = 0; i < SL.n; i++) if (SL.it[i].kind == IK_SWITCH && SL.it[i].ci < NSW) tween_set(&PS.swk[SL.it[i].ci], sw_on(&SL.it[i]) ? 1 : 0);
   if (!film) pick_art(); else scenes_for(player_studio_id());
@@ -334,7 +339,18 @@ static void ps_tick(float dt) {
   if (!pstudio_showing()) { if (PS.gl[0].fbo) glass_free(); return; }
   ps_previews(); /* (closed, or between a demo's frames: none) */
   st_build(); if (PS.sel >= SL.n || !focusable(&SL.it[PS.sel])) PS.sel = st_first();
-  { float y = st_card_y(PS.cat, SL.h); if (PS.ch.to != SL.h) tween_to(&PS.ch, SL.h, 0.22f, EASE_SNAP); if (PS.cy.to != y) tween_to(&PS.cy, y, 0.22f, EASE_SNAP); tween_tick(&PS.ch, dt); tween_tick(&PS.cy, dt); } /* (the card's height and place follow its stop) */
+  { float vh = SL.h > ST_MAX_H ? ST_MAX_H : SL.h, y = st_card_y(PS.cat, vh);
+    if (PS.ch.to != vh) tween_to(&PS.ch, vh, 0.22f, EASE_SNAP); if (PS.cy.to != y) tween_to(&PS.cy, y, 0.22f, EASE_SNAP); tween_tick(&PS.ch, dt); tween_tick(&PS.cy, dt);
+    float maxSc = SL.h > vh ? SL.h - vh : 0, wantSc = PS.scY.to;
+    if (maxSc <= 0.5f) wantSc = 0;
+    else if (PS.inCard && PS.sel < SL.n) {
+      const SItem *it = &SL.it[PS.sel]; float top = SL.headH + 14, bot = vh - 24;
+      if (it->y - wantSc < top) wantSc = it->y - top;
+      if (it->y + it->h - wantSc > bot) wantSc = it->y + it->h - bot;
+    }
+    if (wantSc < 0) wantSc = 0; if (wantSc > maxSc) wantSc = maxSc;
+    if (fabsf(PS.scY.to - wantSc) > 0.5f) tween_to(&PS.scY, wantSc, 0.18f, EASE_SNAP);
+    tween_tick(&PS.scY, dt); } /* (the card's height, place and scroll follow its stop & focused item) */
   if (PS.inCard && PS.sel < SL.n) { float x, y, w, h, r, f; st_focus_box(&SL.it[PS.sel], &x, &y, &w, &h, &r, &f); tween_to(&PS.fx, x, 0.16f, EASE_SNAP); tween_to(&PS.fy, y, 0.16f, EASE_SNAP); tween_to(&PS.fw, w, 0.16f, EASE_SNAP); tween_to(&PS.fh, h, 0.16f, EASE_SNAP); tween_to(&PS.fr, r, 0.16f, EASE_SNAP); tween_to(&PS.ff, f, 0.16f, EASE_SNAP); }
   tween_tick(&PS.fx, dt); tween_tick(&PS.fy, dt); tween_tick(&PS.fw, dt); tween_tick(&PS.fh, dt); tween_tick(&PS.fr, dt); tween_tick(&PS.ff, dt);
   for (int i = 0; i < SL.n; i++) if (SL.it[i].kind == IK_SWITCH && SL.it[i].ci < NSW) tween_to(&PS.swk[SL.it[i].ci], sw_on(&SL.it[i]) ? 1 : 0, 0.16f, EASE_SNAP);
@@ -407,27 +423,35 @@ static void st_item_draw(const SItem *t, int i, float X, float Y, int rtl, float
       hr_add(lf ? lo : vx, Y, lf ? vx - lo : hi - vx, t->h, H_LESS, i); hr_add(lf ? vx : lo, Y, lf ? hi - vx : vx - lo, t->h, H_MORE, i); } }
 }
 /* a card's whole content (live: the one shown now, with the Settings-matched accent focus highlight) */
-static void st_content(const SLay *L, float cx, float Y, float a, int live) {
+static void st_content(const SLay *L, float cx, float Y, float visH, float sc, float a, int live) {
   if (a <= 0.003f) return; int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT, cat = L->cat; float ax = rtl ? cx + ST_W : cx;
   text_draw_wrapped(T(CAT_NAME[cat]), ax, Y + 28, ST_W, L->tl, 30, 700, WHITE_A((int)(255 * a)), -0.3f, al, 36);
   float subY = Y + 28 + L->tl * 36 + 2;
-  text_draw(T(CAT_SUB[cat]), ax, subY, 19, 400, WHITE_A((int)(148 * a)), 0, ST_W, al);
-  gfx_rect(cx, subY + 34, ST_W, 1, WHITE_A((int)(22 * a)));
-  if (cat == C_APPLY) text_draw_wrapped(T(APPLY_BODY), ax, Y + L->bodyY, ST_W, L->bl, 24, 400, WHITE_A((int)(200 * a)), 0, al, 32);
+  text_draw_wrapped(T(CAT_SUB[cat]), ax, subY, ST_W, L->sl, 19, 400, WHITE_A((int)(148 * a)), 0, al, 24);
+  gfx_rect(cx, Y + L->headH - 2, ST_W, 1, WHITE_A((int)(22 * a)));
+  float bodyTop = Y + L->headH, bodyH = visH - L->headH; if (bodyH < 20) bodyH = 20;
+  gfx_clip_push(cx - ST_IN, bodyTop - 6, ST_CW, bodyH + 10);
+  if (cat == C_APPLY) text_draw_wrapped(T(APPLY_BODY), ax, Y + L->bodyY - sc, ST_W, L->bl, 24, 400, WHITE_A((int)(200 * a)), 0, al, 32);
   /* Accent glass highlight UNDER focused row/chip (just like Settings' hl_draw), ring around focused colour swatch */
-  if (live && PS.inK.v > 0.003f) { float fk = PS.inK.v, fX = rtl ? cx + ST_W - PS.fx.v - PS.fw.v : cx + PS.fx.v, fY = Y + PS.fy.v;
+  if (live && PS.inK.v > 0.003f) { float fk = PS.inK.v, fX = rtl ? cx + ST_W - PS.fx.v - PS.fw.v : cx + PS.fx.v, fY = Y + PS.fy.v - sc;
     if (PS.ff.v > 0.01f) lglass_tint(fX, fY, PS.fw.v, PS.fh.v, PS.fr.v > 20 ? PS.fr.v : 16.0f, ACC, fk * a * PS.ff.v);
     else { gfx_opacity_push(fk * a); gfx_ring(fX, fY, PS.fw.v, PS.fh.v, PS.fr.v, 2.5f, ACC3); gfx_opacity_pop(); } }
-  for (int i = 0; i < L->n; i++) { const SItem *t = &L->it[i]; if (t->kind == IK_SW) continue; if (t->grey) gfx_opacity_push(0.38f); st_item_draw(t, i, rtl ? cx + ST_W - t->x - t->w : cx + t->x, Y + t->y, rtl, a, live); if (t->grey) gfx_opacity_pop(); }
-  for (int i = 0; i < L->n; i++) { const SItem *t = &L->it[i]; if (t->kind != IK_SW) continue; st_item_draw(t, i, rtl ? cx + ST_W - t->x - t->w : cx + t->x, Y + t->y, rtl, a, live); } }
+  for (int i = 0; i < L->n; i++) { const SItem *t = &L->it[i]; if (t->kind == IK_SW) continue; float iy = Y + t->y - sc; int vis = iy + t->h >= bodyTop - 4 && iy <= Y + visH + 4; if (t->grey) gfx_opacity_push(0.38f); st_item_draw(t, i, rtl ? cx + ST_W - t->x - t->w : cx + t->x, iy, rtl, a, live && vis); if (t->grey) gfx_opacity_pop(); }
+  for (int i = 0; i < L->n; i++) { const SItem *t = &L->it[i]; if (t->kind != IK_SW) continue; float iy = Y + t->y - sc; int vis = iy + t->h >= bodyTop - 4 && iy <= Y + visH + 4; st_item_draw(t, i, rtl ? cx + ST_W - t->x - t->w : cx + t->x, iy, rtl, a, live && vis); }
+  gfx_clip_pop();
+  if (live && L->h > visH + 1) {
+    float maxSc = L->h - visH;
+    if (sc > 2) gfx_rrect_v(cx - ST_IN + 12, bodyTop, ST_CW - 24, 24, 0, RGBA(21, 19, 28, (int)(180 * a)), RGBA(21, 19, 28, 0));
+    if (sc < maxSc - 2) gfx_rrect_v(cx - ST_IN + 12, Y + visH - 28, ST_CW - 24, 28, 0, RGBA(21, 19, 28, 0), RGBA(21, 19, 28, (int)(200 * a)));
+  } }
 /* the card: its glass as tall as its content, the content crossfading (and sliding 10 px the way the rail moved) when the
    stop changes, while the height and place glide */
 static void st_card_draw(float vis, float slide) {
   float X = MXR(ST_CX, ST_CW) + slide + nudge_x(&PS.nudge) * 0.5f, Y = PS.cy.v + nudge_y(&PS.nudge) * 0.5f, H = PS.ch.v, cx = X + ST_IN, k = PS.cf.v;
   st_glass(X, Y, ST_CW, H, 28, vis, 5); if (vis <= 0.003f) return;
   gfx_clip_push(X, Y - 12, ST_CW, H + 12); /* (a chip's tick sits on its corner: never cut at the card's top) */
-  if (k < 0.999f) { float oa = vis * (1 - ease_apply(EASE_CSS_EASE, clampf(k / 0.6f, 0, 1))); if (oa > 0.003f) { gfx_offset_push(0, -10 * PS.cdir * k); st_content(&SLo, cx, Y, oa, 0); gfx_offset_pop(); } }
-  float na = vis * (k < 0.999f ? ease_apply(EASE_CSS_EASE, clampf((k - 0.25f) / 0.75f, 0, 1)) : 1); if (na > 0.003f) { float dy = 10 * PS.cdir * (1 - k); if (dy != 0) gfx_offset_push(0, dy); st_content(&SL, cx, Y, na, 1); if (dy != 0) gfx_offset_pop(); }
+  if (k < 0.999f) { float oa = vis * (1 - ease_apply(EASE_CSS_EASE, clampf(k / 0.6f, 0, 1))); if (oa > 0.003f) { gfx_offset_push(0, -10 * PS.cdir * k); st_content(&SLo, cx, Y, H, 0, oa, 0); gfx_offset_pop(); } }
+  float na = vis * (k < 0.999f ? ease_apply(EASE_CSS_EASE, clampf((k - 0.25f) / 0.75f, 0, 1)) : 1); if (na > 0.003f) { float dy = 10 * PS.cdir * (1 - k); if (dy != 0) gfx_offset_push(0, dy); st_content(&SL, cx, Y, H, PS.scY.v, na, 1); if (dy != 0) gfx_offset_pop(); }
   gfx_clip_pop(); }
 /* the rail: a stop per card (the last, Apply), accent glass highlight matching Settings */
 static void st_rail_draw(float vis, float slide) {
@@ -529,7 +553,12 @@ static void night_badge_draw(float a) {
   snprintf(ln, sizeof ln, "%s: %s", T("Night dimmer"), dim > 0 ? store_get("oledDim", "0") : T("Off"));
   if (dim > 0) strncat(ln, "%", sizeof ln - strlen(ln) - 1);
   snprintf(ln + strlen(ln), sizeof ln - strlen(ln), "  \xc2\xb7  %s: %s", T("Warm night filter"), !strcmp(wn, "candle") ? T("Candle") : !strcmp(wn, "warm") ? T("Warm") : T("Off"));
-  if (strcmp(slp, "0")) snprintf(ln + strlen(ln), sizeof ln - strlen(ln), "  \xc2\xb7  %s: %s", T("Sleep timer"), !strcmp(slp, "ep") ? T("End of episode") : slp);
+  if (strcmp(slp, "0")) {
+    char slb[48];
+    if (!strcmp(slp, "ep")) snprintf(slb, sizeof slb, "%s", T("End of episode"));
+    else snprintf(slb, sizeof slb, "%s", T1("{n} min", "n", slp));
+    snprintf(ln + strlen(ln), sizeof ln - strlen(ln), "  \xc2\xb7  %s: %s", T("Sleep timer"), slb);
+  }
   if (strcmp(tz, "off")) snprintf(ln + strlen(ln), sizeof ln - strlen(ln), "  \xc2\xb7  %s", tz);
   float tw = text_width(ln, 22, 600, 0), w = 28 + tw + 28, h = 50, x = MXR(72, w), y = SB_H - 96;
   gfx_opacity_push(a);
@@ -576,7 +605,7 @@ Screen pstudioScreen = { NULL, NULL, ov_key, ov_tick, ov_draw, NULL, NULL, NULL 
 static GfxTarget dmT; static int dmBroken, dmOn, dmSel0; static double dmT0;
 /* how long the demo rests on each stop, and whether it steps into its card: Skip and Next play their scene once from its
    start (the pill filling, then skipping; the card's countdown), the focus left on the rail so nothing starts it over */
-static const double DM_T[NCATS] = { 3.8, 3.6, 3.4, 5.2, 3.8, 5.8, 4.4, 0 }; static const int DM_IN[NCATS] = { 1, 1, 1, 1, 1, 0, 0, 0 };
+static const double DM_T[NCATS] = { 3.8, 3.6, 3.4, 5.2, 3.8, 5.8, 4.4, 3.6, 0 }; static const int DM_IN[NCATS] = { 1, 1, 1, 1, 1, 0, 0, 1, 0 };
 static void demo_end(void) { if (!dmOn) return; dmOn = 0; PS.inCard = 0; tween_set(&PS.in, 0); tween_set(&PS.rk, 0); ps_previews(); }
 void pstudio_demo_free(void) { if (dmT.fbo) gfx_target_free(&dmT); if (dmOn && !PS.on) { demo_end(); glass_free(); } }
 int pstudio_demo_draw(float x, float y, float w, float h, float r, float a) {
@@ -585,7 +614,7 @@ int pstudio_demo_draw(float x, float y, float w, float h, float r, float a) {
   if (!dmT.fbo && (dmBroken || !gfx_target_create(&dmT, 960, 540))) { dmBroken = 1; return 0; }
   double now = app_now();
   if (!dmOn) { dmOn = 1; dmT0 = now; PS.film = 0; PS.cat = 0; PS.inCard = 0; PS.sel = 0; PS.openAt = PS.restAt = PS.skipAt = PS.nextAt = now; PS.skipMode = -1; PS.stepItem = -1; PS.arabic = player_studio_arabic();
-    tween_set(&PS.ry, 0); tween_set(&PS.cf, 1); SLo.n = 0; PS.layCat = -1; st_build(); tween_set(&PS.ch, SL.h); tween_set(&PS.cy, st_card_y(0, SL.h)); tween_set(&PS.inK, 0); tween_set(&PS.rk, 1); tween_set(&PS.in, 1);
+    tween_set(&PS.ry, 0); tween_set(&PS.cf, 1); tween_set(&PS.scY, 0); SLo.n = 0; PS.layCat = -1; st_build(); { float vh = SL.h > ST_MAX_H ? ST_MAX_H : SL.h; tween_set(&PS.ch, vh); tween_set(&PS.cy, st_card_y(0, vh)); } tween_set(&PS.inK, 0); tween_set(&PS.rk, 1); tween_set(&PS.in, 1);
     for (int i = 0; i < NCATS; i++) tween_set(&PS.sk[i], i == 0); tween_set(&PS.zoom, 1); tween_set(&PS.bars, 0); tween_set(&PS.cmp, !strcmp(store_get("nextCard", "large"), "compact") ? 1 : 0); pick_art(); }
   double cyc = 0; for (int i = 0; i < NCATS - 1; i++) cyc += DM_T[i]; /* (Apply left out: nothing to show) */
   double el = fmod(now - dmT0, cyc), ph = el; int c = 0; while (c < NCATS - 2 && ph >= DM_T[c]) { ph -= DM_T[c]; c++; }
