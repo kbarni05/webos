@@ -149,11 +149,15 @@ int  sb_stream_subs(const Stream *s, SubEntry **out);
 
 /* ---- search ---- */
 void sb_suggest(const char *q, void (*cb)(ItemList *list, char names[6][128], int nnames, void *ud), void *ud);
-/* Discover as the official app's: its types, a type's catalogs (the addon's name in addon[]), a catalog's genres, the catalog asked with one */
+/* Discover as the official app's: its types, a type's catalogs (the addon's name in addon[]), a catalog's genres/extras, the catalog asked with them */
 int  sb_disc_types(char (*out)[16], int max);
 int  sb_disc_cats(const char *type, CatalogDef *out, char (*addon)[64], int max);
 int  sb_disc_cat_genres(const CatalogDef *d, char (*out)[48], int max, int *required);
 void sb_disc_with_genre(CatalogDef *d, const char *genre);
+int  sb_disc_cat_extras(const CatalogDef *d, char (*names)[32], int *req, int max);
+int  sb_disc_cat_extra_opts(const CatalogDef *d, const char *extraName, char (*out)[64], int max, int *required);
+void sb_disc_with_extras(CatalogDef *d, const char *const *names, const char *const *vals, int n);
+int  sb_disc_cat_shape(const CatalogDef *d); /* 0 poster, 1 landscape, 2 square */
 
 /* ---- addon health monitor & automatic circuit breaker ---- */
 typedef struct { int avgMs, fails, lastStatus, pausedSec; } AddonHealth;

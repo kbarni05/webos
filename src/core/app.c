@@ -1128,6 +1128,10 @@ static void key_core(int k, int down, int repeat) {
   if (player_open() && streams_over_player()) { if (down && !(k == K_OK && repeat)) streams_over_key(k); return; } /* a channel's streams over the picture: the sheet has the keys */
   if (player_open()) { if (!(k == K_OK && repeat && down)) player_key(k, down); return; }
   if (!down) { if (k == K_OK) ok_up(); return; }
+  /* Pressing Play/Green while a background trailer is playing expands it seamlessly into fullscreen BEFORE idle_touch stops it */
+  if (!repeat && (k == K_PLAY || k == K_PLAYPAUSE || k == K_GREEN) && btr_playing() && !app_overlay && !topNav.active && !homeedit_on()) {
+    if (btr_expand_fullscreen()) { sound_play(SND_PLAY); return; }
+  }
   /* the pointer appearing or hiding is the TV's own doing (it hides by itself, and shows when the remote is
      picked up): not input that stops the background trailer */
   if (k != K_CURSOR_SHOW && k != K_CURSOR_HIDE) { char why[32]; snprintf(why, sizeof why, "key %d", k); curKey = k; idle_touch_by(why); }
@@ -1354,6 +1358,7 @@ static void page_draw(void) {
     screens[SCR]->draw();
     if (mv) { if (xmv.kind == NAV_SLIDE) gfx_offset_pop(); else gfx_scale_pop(); }
     if (a < 1) gfx_opacity_pop(); }
+  btr_draw_hud();
   if (xoutT.on && screens[xoutScr] && screens[xoutScr]->out) { int hn = hit_count(); sx_ghost(1); screens[xoutScr]->out(timer_x(&xoutT)); sx_ghost(0); hit_trim(hn); } /* seen leaving, never pointed at */
   if (!skip || !strstr(skip, "bar")) topnav_draw();
   for (int k = 0; k < nseenOv; k++) if (seenOv[k] != app_overlay && seenOv[k]->draw && !(app_overlay && ovOpener[k] == app_overlay)) seenOv[k]->draw(); /* closing ones (they draw nothing once gone) */

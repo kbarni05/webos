@@ -45,7 +45,7 @@ static const char *const SYNC_KEYS[] = {
   "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode", "uiSoundVol",
   /* Appearance & UI */
   "uiLang", "accent", "uiGlass", "uiMotion", "ambientGlow", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
-  "trailerPlace", "uiSound", "libSort", "hideAdult",
+  "trailerPlace", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiSound", "libSort", "hideAdult",
   /* Trakt preferences (toggles only, never OAuth tokens) */
   "traktScrobble", "traktMarks", "traktCw", "traktRows",
   /* Optional TMDB, Trakt & AI assistant config synced end-to-end encrypted across TV & phone */

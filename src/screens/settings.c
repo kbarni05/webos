@@ -89,9 +89,13 @@ static const Opt ASSO[] = { { "styled", "Styled" }, { "plain", "Plain" } };
 static const Opt SS_OPTS[] = { { "0", "Off" }, { "1", "1 min" }, { "2", "2 min" }, { "5", "5 min" }, { "10", "10 min" } };
 static const Opt ACCENT_OPTS[] = { { "logo", "From the logo" }, { "adaptive", "From the artwork" }, { "purple", "Purple" }, { "violet", "Violet" }, { "fuchsia", "Fuchsia" }, { "pink", "Pink" }, { "rose", "Rose" }, { "red", "Red" }, { "orange", "Orange" }, { "amber", "Amber" }, { "gold", "Gold" }, { "lime", "Lime" }, { "green", "Green" }, { "emerald", "Emerald" }, { "teal", "Teal" }, { "cyan", "Cyan" }, { "sky", "Sky" }, { "blue", "Blue" }, { "indigo", "Indigo" }, { "graphite", "Graphite" } };
 static const Opt TRP[] = { { "bg", "Behind Home" }, { "card", "In the poster" } };
+static const Opt TRDL[] = { { "2", "2s" }, { "3", "3s" }, { "5", "5s" }, { "8", "8s" }, { "12", "12s" } };
+static const Opt TRAF[] = { { "off", "Off" }, { "10", "10s" }, { "15", "15s" }, { "20", "20s" }, { "30", "30s" } };
+static const Opt TRQ[] = { { "auto", "Auto" }, { "1080p", "1080p" }, { "720p", "720p" }, { "480p", "480p" } };
 /* Appearance's keys, their choices and defaults: the one list Settings and the Appearance studio on Home (screens/board.c) both read */
 static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[] = { { "accent", ACCENT_OPTS, 20, "logo" }, { "ssDelay", SS_OPTS, 5, "5" }, { "clockFormat", CLOCKO, 2, "24" },
-  { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" } };
+  { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" },
+  { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" } };
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
@@ -127,7 +131,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[36], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[10], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[5], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -333,6 +337,7 @@ static void play_layout(void) {
   playS[n] = playBase[4]; playS[n++].sec = "Streams & quality";
   if (best_on() && !home_rows_only()) { playS[n] = playBase[15]; playS[n++].sec = NULL; }
   playS[n] = playBase[32]; playS[n++].sec = NULL;
+  playS[n] = playBase[34]; playS[n++].sec = NULL;
   { const TvCaps *tc = best_caps(); if (tc && tc->dv) { playS[n] = playBase[7]; playS[n++].sec = NULL; } }
   playS[n] = playBase[1]; playS[n++].sec = "Binge & progress";
   playS[n] = playBase[25]; playS[n++].sec = NULL;
@@ -366,7 +371,7 @@ static void play_layout(void) {
     n = 0; set_act(&lookS[n++], "__homeEdit", home_rows_only() ? "Arrange rows" : "Home Studio", home_rows_only() ? "" : "Change how Home looks, on Home itself"); set_act(&lookS[n++], "__lookList", "All options as a list", "");
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = NULL; set_count(lookS, n); }
   else { n = 1; lookS[0] = lookAcc; lookS[n++] = lookB[2]; /* (accent, spoilers; the clock and screensaver live in Display) */
-    lookS[n++] = playBase[3]; if (on) { if (!home_rows_only()) lookS[n++] = lookB[3]; lookS[n++] = playBase[6]; } /* (Where: the LG face's own; a rows-only face's trailer plays behind Home) */ /* (where they play and their volume, right under them while they are on) */
+    lookS[n++] = playBase[3]; if (on) { if (!home_rows_only()) lookS[n++] = lookB[3]; lookS[n++] = playBase[6]; lookS[n++] = lookB[4]; lookS[n++] = lookB[5]; } /* (Where: the LG face's own; a rows-only face's trailer plays behind Home) */ /* (where they play, volume, start delay and auto-fullscreen, right under them while they are on) */
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = "look"; set_count(lookS, n); }
   set_count(traktS, trakt_opts());
   set_count(syncS, sync_opts());
@@ -394,6 +399,9 @@ static void build(void) {
   set_s(&playBase[2], "aspectMode", "Picture size", "Original, fill the screen or zoom", ASPECT, 3, "fit");
   set_s(&playBase[3], "bgTrailer", "Trailers on Home", "A title's trailer plays once you rest on it a moment", OO, 2, look_def("bgTrailer"));
   set_s(&lookB[3], "trailerPlace", "Where", "Behind Home fills the screen; In the poster grows the poster you rest on", TRP, 2, look_def("trailerPlace")); lookB[3].sub = 1;
+  set_s(&lookB[4], "bgTrailerDelay", "Trailer start delay", "How long to rest on a title before the background trailer starts", TRDL, 5, look_def("bgTrailerDelay")); lookB[4].sub = 1;
+  set_s(&lookB[5], "bgTrailerAutoFull", "Auto fullscreen", "Expand a playing background trailer to fullscreen automatically after this time", TRAF, 5, look_def("bgTrailerAutoFull")); lookB[5].sub = 1;
+  set_s(&playBase[34], "trailerQuality", "Trailer quality", "Resolution preference for trailers; Auto adapts to your connection speed", TRQ, 4, look_def("trailerQuality"));
   set_s(&playBase[4], "autoBest", "Play the best stream automatically", "", OO, 2, "false");
   set_s(&playBase[15], "playFromHome", "Play from Home", "OK on a poster starts it at once; hold OK for its page", OO, 2, "false"); playBase[15].sub = 1;
   set_s(&playBase[16], "playerPtr", "Pointer during playback", "Keep the remote pointer active in the player to point at controls and the seek bar", OO, 2, "false"); /* (#95) */

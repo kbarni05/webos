@@ -2,6 +2,7 @@
 #include "core/net.h"
 #include "core/json.h"
 #include "core/best.h"
+#include "core/store.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,9 +112,9 @@ static void deliver(Job *j) {
   if (!*url) { j->cb(NULL, js_str(o, "err", "unavailable"), j->ud); cJSON_Delete(o); return; }
   Trailer *t = calloc(1, sizeof *t); const char *hls = js_str(o, "hls", "");
   /* (#161: prefer progressive MP4 over HLS — webOS 11.2 hangs on IMDb HLS streams; keep HLS as alt fallback) */
-  if (*url) { cpy(t->url, sizeof t->url, url); if (*hls && !j->lq) cpy(t->alt, sizeof t->alt, hls); cpy(t->mime, sizeof t->mime, "video/mp4"); }
+  if (*url) { cpy(t->url, sizeof t->url, url); if (*hls) cpy(t->alt, sizeof t->alt, hls); cpy(t->mime, sizeof t->mime, "video/mp4"); }
   else { cpy(t->url, sizeof t->url, hls); cpy(t->mime, sizeof t->mime, "application/x-mpegurl"); }
-  if (j->lq) { int n = 0; const cJSON *d; cJSON_ArrayForEach(d, js_arr(o, "down")) if (n < 2 && cJSON_IsString(d) && *d->valuestring) cpy(t->down[n++], sizeof t->down[0], d->valuestring); }
+  { int n = 0; const cJSON *d; cJSON_ArrayForEach(d, js_arr(o, "down")) if (n < 2 && cJSON_IsString(d) && *d->valuestring) cpy(t->down[n++], sizeof t->down[0], d->valuestring); }
   cpy(t->name, sizeof t->name, js_str(o, "name", "Trailer")); t->runtime = (int)js_num(o, "runtime", 0); cpy(t->source, sizeof t->source, js_str(o, "source", ""));
   const cJSON *s; cJSON_ArrayForEach(s, js_arr(o, "subs")) { if (t->nsubs >= TRAILER_MAX_SUBS) break; TrailerSub *d = &t->subs[t->nsubs++];
     cpy(d->url, sizeof d->url, js_str(s, "url", "")); cpy(d->lang, sizeof d->lang, js_str(s, "lang", "eng")); cpy(d->name, sizeof d->name, js_str(s, "name", "English")); cpy(d->kind, sizeof d->kind, js_str(s, "kind", "srt")); }
@@ -249,9 +250,20 @@ typedef struct { Job *j; char vid[20]; YtUrlCb cb; } YtRes;
 /* the background trailer: the sharpest MP4 there is (1080p, else 720p, else 480p), the low one first only on a connection
    measured slow (under 8 Mb/s: Settings, the best stream); the TV decodes the picture itself, the cost is the download */
 static int bg_slow(void) { double m = best_net_mbps(); return m > 0 && m < 8; }
+static int tr_qual_pref(void) {
+  const char *q = store_get("trailerQuality", "auto");
+  if (!strcmp(q, "480p")) return 480;
+  if (!strcmp(q, "720p")) return 720;
+  if (!strcmp(q, "1080p")) return 1080;
+  return 0; /* auto */
+}
 static const char *yt_pick(const cJSON *c, int lq) {
+  (void)lq;
   const char *lo = js_str(c, "lo", ""), *hi = js_str(c, "hi", "");
-  return lq && bg_slow() ? (*lo ? lo : hi) : (*hi ? hi : lo);
+  int qp = tr_qual_pref();
+  if (qp == 480) return *lo ? lo : hi;
+  if (qp == 720 || qp == 1080) return *hi ? hi : lo;
+  return bg_slow() ? (*lo ? lo : hi) : (*hi ? hi : lo);
 }
 static void yt_res_done(YtRes *r, cJSON *res) {
   if (res) { const char *u = yt_pick(res, r->j->lq); memo_put(ytCache, r->vid, res); r->cb(r->j, u, *u ? "" : "no format"); }
@@ -376,9 +388,14 @@ static void yt_captioned(Job *j) {
 /* ---- the answer ------------------------------------------------------------------------------------ */
 static void imdb_reply(Job *j, const cJSON *v, const cJSON *subs) {
   const char *lo = js_str(v, "lo", ""), *hi = js_str(v, "hi", ""), *full = js_str(v, "full", "");
-  const char *u = j->lq && bg_slow() ? (*lo ? lo : *hi ? hi : full) : (*full ? full : *hi ? hi : lo); /* (the background trailer too: bg_slow) */
+  int qp = tr_qual_pref();
+  const char *u = qp == 480 ? (*lo ? lo : *hi ? hi : full)
+                : qp == 720 ? (*hi ? hi : *lo ? lo : full)
+                : qp == 1080 ? (*full ? full : *hi ? hi : lo)
+                : bg_slow() ? (*lo ? lo : *hi ? hi : full)
+                : (*full ? full : *hi ? hi : lo);
   cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "url", u); cJSON_AddStringToObject(o, "hls", js_str(v, "hls", ""));
-  if (j->lq) { /* the background trailer: what is lower than the one chosen, sharpest first, to fall back to when it fails */
+  { /* always keep lower MP4 definitions sharpest-first so both background & fullscreen trailers can step down on error or stutter */
     cJSON *dn = cJSON_AddArrayToObject(o, "down"); const char *all[3] = { full, hi, lo }; int past = 0;
     for (int i = 0; i < 3; i++) { if (all[i] == u || (*u && !strcmp(all[i], u))) { past = 1; continue; } if (past && *all[i]) cJSON_AddItemToArray(dn, cJSON_CreateString(all[i])); } }
   cJSON_AddStringToObject(o, "name", js_str(v, "name", "Trailer")); cJSON_AddNumberToObject(o, "runtime", js_num(v, "run", 0)); cJSON_AddStringToObject(o, "source", "imdb");
@@ -390,7 +407,7 @@ static void on_yt_url(Job *j, const char *url, const char *err) {
   if (!*url) { reply(j, err_obj(*err ? err : "unavailable")); return; }
   const cJSON *c = memo_get(ytCache, j->yt[0], 1e9), *subs = js_arr(c, "subs");
   cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "url", url); cJSON_AddStringToObject(o, "name", "Trailer"); cJSON_AddStringToObject(o, "source", "youtube");
-  { const char *lo = js_str(c, "lo", ""); if (j->lq && *lo && strcmp(lo, url)) { cJSON *dn = cJSON_AddArrayToObject(o, "down"); cJSON_AddItemToArray(dn, cJSON_CreateString(lo)); } } /* (the background trailer: the low one when the high one fails) */
+  { const char *lo = js_str(c, "lo", ""); if (*lo && strcmp(lo, url)) { cJSON *dn = cJSON_AddArrayToObject(o, "down"); cJSON_AddItemToArray(dn, cJSON_CreateString(lo)); } }
   cJSON_AddItemToObject(o, "subs", subs ? cJSON_Duplicate(subs, 1) : cJSON_CreateArray());
   reply(j, o);
 }
@@ -448,7 +465,7 @@ static void cinemeta_yt(Job *j) {
 /* ---- the API ----------------------------------------------------------------------------------------- */
 unsigned trailer_find(const char *imdbId, const char *ytIds, int lowQuality, TrailerCb cb, void *ud) {
   Job *j = calloc(1, sizeof *j); j->tok = nextTok++; j->lq = !!lowQuality; j->cb = cb; j->ud = ud; j->refs = 1; j->next = jobs; jobs = j;
-  cpy(j->imdb, sizeof j->imdb, imdbId); snprintf(j->key, sizeof j->key, "%s|%s|%d", j->imdb, ytIds ? ytIds : "", j->lq);
+  cpy(j->imdb, sizeof j->imdb, imdbId); snprintf(j->key, sizeof j->key, "%s|%s|%d|%s", j->imdb, ytIds ? ytIds : "", j->lq, store_get("trailerQuality", "auto"));
   j->deadline = now_s() + 20; /* the TV can be busy (app start): slow beats failed, but never a hang on a dead upstream */
   const cJSON *tc = memo_get(trCache, j->key, 1800);
   if (tc) { j->sent = 1; j->out = cJSON_Duplicate(tc, 1); j->deliver = 1; j->refs++; }

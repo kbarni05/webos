@@ -225,13 +225,76 @@ int sb_disc_cat_genres(const CatalogDef *d, char (*out)[48], int max, int *requi
 }
 /* the catalog asked with that genre (none: as it is) */
 void sb_disc_with_genre(CatalogDef *d, const char *genre) {
-  const cJSON *cat = disc_cat_of(d); char ex[200] = "";
-  if (cat) { const char *nm; int req; const cJSON *o; addon_cat_default_extra(cat, ex, sizeof ex);
-    if (genre && *genre) { ex[0] = 0; addon_extra_add(ex, sizeof ex, "genre", genre); /* (its other required ones, as they were) */
-      char dflt[200]; addon_cat_default_extra(cat, dflt, sizeof dflt); (void)nm; (void)req; (void)o;
-      if (dflt[0] && !strstr(dflt, "genre=")) { size_t l = strlen(ex); snprintf(ex + l, sizeof ex - l, "&%s", dflt); } } }
-  else if (genre && *genre) addon_extra_add(ex, sizeof ex, "genre", genre);
+  const char *nm[1] = { "genre" }, *vl[1] = { genre ? genre : "" };
+  sb_disc_with_extras(d, nm, vl, (genre && *genre) ? 1 : 0);
+}
+int sb_disc_cat_extras(const CatalogDef *d, char (*names)[32], int *req, int max) {
+  const cJSON *cat = disc_cat_of(d); if (!cat || max <= 0) return 0;
+  int n = 0;
+  /* Put "genre" first when present, then any other extra with an options list (e.g. year, sort, language, country) */
+  for (int pass = 0; pass < 2; pass++) {
+    const cJSON *ex = js_arr(cat, "extra"), *e;
+    if (ex) cJSON_ArrayForEach(e, ex) {
+      const char *nm = js_str(e, "name", "");
+      if (!*nm || !strcmp(nm, "search") || !strcmp(nm, "skip") || !strcmp(nm, "ids")) continue;
+      if (pass == 0 ? strcmp(nm, "genre") != 0 : !strcmp(nm, "genre")) continue;
+      const cJSON *opts = js_arr(e, "options");
+      if (!opts || cJSON_GetArraySize(opts) <= 0) continue;
+      int dup = 0; for (int i = 0; i < n && !dup; i++) dup = !strcmp(names[i], nm);
+      if (!dup && n < max) {
+        copy_str(names[n], 32, nm);
+        if (req) req[n] = js_bool(e, "isRequired", 0);
+        n++;
+      }
+    }
+    if (pass == 0 && n == 0) { /* legacy manifest: top-level "genres" array without extra[] */
+      int rq = 0; const cJSON *opts = NULL;
+      if (addon_cat_extra(cat, "genre", &rq, &opts, NULL) && opts && cJSON_GetArraySize(opts) > 0 && n < max) {
+        copy_str(names[n], 32, "genre"); if (req) req[n] = rq; n++;
+      }
+    }
+  }
+  return n;
+}
+int sb_disc_cat_extra_opts(const CatalogDef *d, const char *extraName, char (*out)[64], int max, int *required) {
+  if (required) *required = 0;
+  const cJSON *cat = disc_cat_of(d), *opts = NULL, *o; int req = 0, n = 0;
+  if (!cat || !extraName || !*extraName || !addon_cat_extra(cat, extraName, &req, &opts, NULL) || !opts) return 0;
+  if (required) *required = req;
+  cJSON_ArrayForEach(o, opts) {
+    if (n >= max) break;
+    if (cJSON_IsString(o) && o->valuestring[0]) copy_str(out[n++], 64, o->valuestring);
+    else if (cJSON_IsNumber(o)) { snprintf(out[n++], 64, "%.0f", o->valuedouble); }
+  }
+  return n;
+}
+void sb_disc_with_extras(CatalogDef *d, const char *const *names, const char *const *vals, int n) {
+  const cJSON *cat = disc_cat_of(d); char ex[384] = "";
+  for (int i = 0; i < n; i++) {
+    if (!names || !vals || !names[i] || !*names[i] || !vals[i] || !*vals[i]) continue;
+    addon_extra_add(ex, sizeof ex, names[i], vals[i]);
+  }
+  if (cat) {
+    /* Ensure every required extra property that was not explicitly chosen gets its first manifest option */
+    const cJSON *ea = js_arr(cat, "extra"), *e;
+    if (ea) cJSON_ArrayForEach(e, ea) {
+      if (!js_bool(e, "isRequired", 0)) continue;
+      const char *nm = js_str(e, "name", ""); if (!*nm) continue;
+      int given = 0;
+      for (int i = 0; i < n && !given; i++) if (names[i] && !strcmp(names[i], nm) && vals[i] && *vals[i]) given = 1;
+      if (given) continue;
+      const cJSON *o0 = cJSON_GetArrayItem(js_arr(e, "options"), 0);
+      if (cJSON_IsString(o0) && o0->valuestring[0]) addon_extra_add(ex, sizeof ex, nm, o0->valuestring);
+      else if (cJSON_IsNumber(o0)) { char nb[32]; snprintf(nb, sizeof nb, "%.0f", o0->valuedouble); addon_extra_add(ex, sizeof ex, nm, nb); }
+    }
+  }
   copy_str(d->extra, sizeof d->extra, ex); def_url(d);
+}
+int sb_disc_cat_shape(const CatalogDef *d) {
+  const cJSON *cat = disc_cat_of(d); if (!cat) return 0;
+  const char *ps = js_str(cat, "posterShape", "");
+  if (!*ps) ps = js_str(js_obj(cat, "behaviorHints"), "posterShape", "");
+  return !strcmp(ps, "landscape") ? 1 : !strcmp(ps, "square") ? 2 : 0;
 }
 /* Discover: Cinemeta's trending and top rated, its genres (the ones its manifest offers), then every installed catalog */
 int sb_disc_defs(CatalogDef *out, int max) {
