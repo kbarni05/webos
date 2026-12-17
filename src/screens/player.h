@@ -32,6 +32,8 @@ void player_draw(void);
 void player_trailer_subs(const TrailerSub *subs, int n);
 /* the next play's fallback URL: the same file another way, tried once when the first one fails */
 void player_fallback(const char *url);
+/* the next play's lower-resolution trailer MP4 step-down URLs (720p, 480p), tried on load error/timeout or mid-playback stutter */
+void player_trailer_fallbacks(const char down[2][2048]);
 /* the next play's captions when it is a trailer (type "other"): IMDb's or YouTube's tracks, fetched with
    trailer_sub_load when chosen; n = 0 for none */
 #include "core/trailer.h"
