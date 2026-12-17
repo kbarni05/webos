@@ -1,15 +1,15 @@
 {
-  "version": "1.2.57",
+  "version": "1.2.58",
   "items": [
     {
       "icon": "st_clock",
-      "title": "More Player Studio Options",
-      "text": "Added a new Audio & Speed stop to the Player Studio: default playback speed, live audio delay (lip-sync), and auto-sync downloaded subtitles. The Subtitle effects stop now includes subtitle preference (Smart / All / Forced) and hearing-impaired (SDH/CC) preference, and Picture & Pointer gained a Stats for nerds switch."
+      "title": "Stream Error Auto-Reconnect (Big Fix)",
+      "text": "When a stream drops mid-playback (network hiccup, lost peers, decoder error), the player now shows Reconnecting… and automatically reloads the same stream at the exact same position (up to 2 tries, 1.2 s apart) instead of stopping on the error screen. Fallback URLs and relay-off fallback now also resume at the same position, and the retry budget resets after 45 s of stable playback."
     },
     {
       "icon": "ps_picture",
-      "title": "More Home Studio Options & Phone Settings",
-      "text": "Home Studio gained a new Display stop that changes UI font, glass style, animations and menu background glow live over Home, plus trailer quality is now adjustable right in the Trailers stop. The same new options (default playback speed, SDH preference) are available in the Android phone Settings, and new preferences sync across devices and profiles."
+      "title": "Seek Preview Size & QoL",
+      "text": "Player Studio → Seek bar gained a Seek preview size option (75% / 100% / 125% / 150%) that scales the scrubbing thumbnail strip and pointer preview live. The same option is available on Android phones in Settings → Playback, syncs across devices and copies into new profiles."
     },
     "And much more."
   ],
