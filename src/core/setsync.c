@@ -33,19 +33,22 @@ static const char *const SYNC_KEYS[] = {
   "nextCountdown", "bingeLimit", "oledDim", "warmNight", "autoTryNext", "upcomingDays", "metaSource",
   "netCacheMs", "streamLangBoost", "addonTimeout", "seekLongStep", "playerPtr", "playFromHome",
   "dv7Convert", "p2pTcpOnly", "seekPreviewsTorrent", "secondClock", "playerOrient", "libQuickFilter",
+  "resumeBackSec", "confirmExitPlay", "streamsSortMode",
   "colorRed", "colorGreen", "colorYellow", "colorBlue",
   /* Downloads (the phone: kept here too, so a reinstall brings them back) */
   "dlAuto", "dlQuality", "dlMaxRes", "dlRate", "dlHdr", "dlAtOnce", "dlMode", "dlWifi",
   /* Subtitles */
   "subsLang", "subsMode", "subsDualLang", "subsTrayFilter", "subsStripHi", "subsHiPref", "subtitleSize", "subsFont",
-  "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle", "subsBright", "subsPosPct",
+  "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle", "subsBright", "subsHdrBright", "subsPixelShift", "subsPosPct",
   "subsPosition", "subsAssStyle", "subsOutlineW", "subsShadow", "subsAlign", "subDelayStep", "subsAutoSync",
   "pgNotice", "pgSpoilers", "pgMeter", "pgColors",
   /* Audio */
   "defaultAudioTrack", "enableDefaultAudioTrack", "audioMode", "audDelayMs", "dtsMode", "uiSoundVol",
   /* Appearance & UI */
-  "uiLang", "accent", "uiGlass", "uiMotion", "uiFont", "menuGlow", "ambientGlow", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
-  "trailerPlace", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiSound", "libSort", "hideAdult", "playSpeed", "seekLongStep", "seekPrevSize",
+  "uiLang", "accent", "uiGlass", "uiMotion", "uiFont", "menuGlow", "ambientGlow", "ambientSpeed", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
+  "trailerPlace", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiSound", "libSort", "hideAdult", "playSpeed", "seekPrevSize",
+  /* TV <-> Phone 1-Click Handoff */
+  "handoffState",
   /* Trakt preferences (toggles only, never OAuth tokens) */
   "traktScrobble", "traktMarks", "traktCw", "traktRows",
   /* Optional TMDB, Trakt & AI assistant config synced end-to-end encrypted across TV & phone */
@@ -66,7 +69,7 @@ static struct {
   int dirty;
   char dev[24];
   char lastErr[128];
-  char snap[NSYNC_KEYS][256];
+  char snap[NSYNC_KEYS][512];
   int snapHas[NSYNC_KEYS];
   /* Pending stats for 2-step GitHub Gist sync */
   int gistApplied, gistPushed, gistNextRev;
@@ -1135,4 +1138,71 @@ void setsync_status(char *out, size_t cap) {
   else if (diff < 86400) { char n[12]; snprintf(n, sizeof n, "%lld", diff / 3600); snprintf(ago, sizeof ago, "%s", T1("{n}h ago", "n", n)); }
   else { char n[12]; snprintf(n, sizeof n, "%lld", diff / 86400); snprintf(ago, sizeof ago, "%s", T1("{n}d ago", "n", n)); }
   snprintf(out, cap, "%s  \xc2\xb7  rev %d  \xc2\xb7  %s%s", bk, G.rev, ago, G.legacy ? "  \xc2\xb7  " : ""); if (G.legacy) { size_t l = strlen(out); snprintf(out + l, cap > l ? cap - l : 0, "%s", T("not encrypted (update server)")); }
+}
+
+/* ---- TV <-> Phone 1-Click Handoff ("Continue on this device") ---- */
+static void sanitize_pipe(const char *in, char *out, size_t cap) {
+  size_t o = 0; if (!in) in = "";
+  for (; *in && o + 1 < cap; in++) out[o++] = (*in == '|' || *in == '\n' || *in == '\r') ? ' ' : *in;
+  out[o] = 0;
+}
+void setsync_handoff_send(const char *type, const char *id, const char *vid, const char *title, double pos, double dur, int pushNow) {
+  if (!type || !*type || !id || !*id || !strcmp(type, "other") || !strcmp(type, "tv") || !strcmp(type, "channel")) return;
+  if (!G.inited) setsync_init(0);
+  long long now = (long long)time(NULL); if (now < 1000000000LL) now = 1765000000LL;
+  char st[16], si[64], sv[128], sn[140], val[480];
+  sanitize_pipe(type, st, sizeof st); sanitize_pipe(id, si, sizeof si);
+  sanitize_pipe(vid && *vid ? vid : id, sv, sizeof sv); sanitize_pipe(title, sn, sizeof sn);
+  snprintf(val, sizeof val, "%s|%lld|%s|%s|%s|%.0f|%.0f|%s", G.dev, now, st, si, sv, pos > 0 ? pos : 0, dur > 0 ? dur : 0, sn);
+  store_set("handoffState", val);
+  ts_put("handoffState", now, G.dev);
+  for (int i = 0; i < NSYNC_KEYS; i++) if (!strcmp(SYNC_KEYS[i], "handoffState")) { G.snapHas[i] = 1; snprintf(G.snap[i], sizeof G.snap[i], "%s", val); break; }
+  G.lastStoreSer = store_serial();
+  G.serial++;
+  if (setsync_configured()) {
+    if (pushNow && !G.busy) start_op(OP_SYNC, 0);
+    else { G.dirty = 1; G.dirtyAt = app_now() - 3.5; } /* quick background sync within ~1.5s */
+  }
+}
+int setsync_handoff_get(SyncHandoff *out) {
+  if (out) memset(out, 0, sizeof *out);
+  if (!G.inited) setsync_init(0);
+  const char *raw = store_get("handoffState", "");
+  if (!raw || !*raw) return 0;
+  char buf[512]; snprintf(buf, sizeof buf, "%s", raw);
+  char *f[8] = { 0 }; int nf = 0; char *p = buf;
+  while (nf < 8) {
+    f[nf++] = p;
+    if (nf == 8) break;
+    char *bar = strchr(p, '|'); if (!bar) break;
+    *bar = 0; p = bar + 1;
+  }
+  if (nf < 8 || !f[0][0] || !f[2][0] || !f[3][0]) return 0;
+  if (!strcmp(f[0], G.dev)) return 0; /* same device — not a cross-device handoff */
+  long long at = atoll(f[1]);
+  long long now = (long long)time(NULL);
+  if (now > 1000000000LL && at > 0 && (now - at > 21600 || at - now > 3600)) return 0; /* older than 6 hours */
+  long long dis = atoll(store_root_get("handoffDismissAt", "0"));
+  if (dis >= at && at > 0) return 0;
+  if (out) {
+    out->valid = 1;
+    snprintf(out->dev, sizeof out->dev, "%s", f[0]);
+    out->at = at;
+    snprintf(out->type, sizeof out->type, "%s", f[2]);
+    snprintf(out->id, sizeof out->id, "%s", f[3]);
+    snprintf(out->vid, sizeof out->vid, "%s", f[4]);
+    out->pos = atof(f[5]);
+    out->dur = atof(f[6]);
+    snprintf(out->title, sizeof out->title, "%s", f[7]);
+    out->fromPhone = !strncmp(f[0], "ph-", 3);
+  }
+  return 1;
+}
+void setsync_handoff_dismiss(void) {
+  SyncHandoff h;
+  if (setsync_handoff_get(&h) && h.at > 0) {
+    char b[32]; snprintf(b, sizeof b, "%lld", h.at);
+    store_root_set("handoffDismissAt", b);
+    G.serial++;
+  }
 }

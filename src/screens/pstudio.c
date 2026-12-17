@@ -45,7 +45,7 @@
 static int dmOn; /* the Settings demo has the studio's state (see the end of this file) */
 enum { C_SUBS, C_SUBFX, C_NIGHT, C_SEEK, C_PICT, C_NEXT, C_SKIP, C_AUDIO, C_APPLY, NCATS };
 static const char *const CAT_NAME[NCATS] = { "Subtitles", "Subtitle effects", "Night & Comfort", "Seek bar", "Picture & Pointer", "Next episode", "Skip & Progress", "Audio & Speed", "Apply" };
-static const char *const CAT_SUB[NCATS] = { "Size, colour, font & style", "Outline, shadow, alignment & SDH filter", "Dimmer, warm amber filter & sleep timer", "Previews, chapters & jump steps", "Aspect ratio, ambient light & Magic Remote pointer", "Card style, auto-play & binge limit", "Skip intro/recap & mark watched", "Default speed, lip-sync & subtitle matching", "Save all changes and close" };
+static const char *const CAT_SUB[NCATS] = { "Size, colour, font & style", "Outline, shadow, alignment & SDH filter", "OLED care, dimmer, warm filter & sleep timer", "Previews, chapters & jump steps", "Aspect ratio, ambient light & Magic Remote", "Card style, auto-play & binge limit", "Auto-failover, resume rewind, skip intro & watched", "Default speed, lip-sync & subtitle matching", "Save all changes and close" };
 static const char *const CAT_ICON[NCATS] = { "ps_subs", "set_subs", "st_saver", "ps_seek", "ps_picture", "ps_next", "ps_skip", "set_aud", "check" };
 #define APPLY_BODY "Keep everything as it is now and close."
 #define ST_RX 1776.0f  /* the rail (left to right; right to left it is mirrored): 96 wide, its stops 82 apart round y 540 */
@@ -145,6 +145,9 @@ static void st_layout(SLay *L, int cat) {
     y = si_step(L, y, "Subtitle delay step", "subDelayStep");
     break;
   case C_NIGHT:
+    y = si_head(L, y, "OLED care");
+    y += si_row(L, IK_SWITCH, y, "Subtitle pixel shift", "subsPixelShift", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
+    y = si_step(L, y, "HDR subtitle brightness", "subsHdrBright");
     y = si_head(L, y, "Night comfort");
     y = si_step(L, y, "Night dimmer", "oledDim");
     y = si_step(L, y, "Warm night filter", "warmNight");
@@ -171,6 +174,7 @@ static void st_layout(SLay *L, int cat) {
     y = si_step(L, y, "Ambient reactivity", "ambientSpeed");
     y = si_head(L, y, "Remote & diagnostics");
     y += si_row(L, IK_SWITCH, y, "Pointer during playback", "playerPtr", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
+    y += si_row(L, IK_SWITCH, y, "Confirm Back to exit", "confirmExitPlay", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     y += si_row(L, IK_SWITCH, y, "Stats for nerds", "nerdStats", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     break;
   case C_NEXT:
@@ -184,7 +188,9 @@ static void st_layout(SLay *L, int cat) {
   case C_SKIP:
     y = si_head(L, y, "Skip intro and recap");
     y = si_opts(L, y, "skipIntro");
-    y = si_head(L, y, "Binge & progress");
+    y = si_head(L, y, "Reliability & resume");
+    y += si_row(L, IK_SWITCH, y, "Auto-failover on stream error", "autoTryNext", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
+    y = si_step(L, y, "Resume rewind buffer", "resumeBackSec");
     y = si_step(L, y, "Mark watched at", "watchedPct");
     break;
   case C_AUDIO:

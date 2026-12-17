@@ -160,11 +160,13 @@ void sb_disc_with_extras(CatalogDef *d, const char *const *names, const char *co
 int  sb_disc_cat_shape(const CatalogDef *d); /* 0 poster, 1 landscape, 2 square */
 
 /* ---- addon health monitor & automatic circuit breaker ---- */
-typedef struct { int avgMs, fails, lastStatus, pausedSec; } AddonHealth;
+typedef struct { int avgMs, lastMs, okCount, failCount, fails, lastStatus, pausedSec; } AddonHealth;
 void sb_addon_health_record(const char *name, int ok, int ms, int httpStatus);
 int  sb_addon_health_paused(const char *name);
 int  sb_addon_health_get(const char *name, AddonHealth *out);
 void sb_addon_health_reset(void);
+void sb_addon_health_probe_all(void (*onUpdate)(void *ud), void *ud);
+int  sb_addon_health_probing(void);
 
 /* ---- quick season management ---- */
 void lib_season_watched(const char *id, const cJSON *videos, int season, int *outWatched, int *outTotal);

@@ -127,13 +127,15 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   static const Opt SMO[] = { { "smart", "Smart (Forced on matching audio)" }, { "all", "All subtitles" }, { "forced", "Forced only" } };
   static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } };
   static const Opt PVSO[] = { { "75", "75%" }, { "100", "100%" }, { "125", "125%" }, { "150", "150%" } };
+  static const Opt HBRO[] = { { "100", "100%" }, { "85", "85%" }, { "75", "75%" }, { "65", "65%" }, { "55", "55%" } };
+  static const Opt RBO[] = { { "0", "Off" }, { "3", "3 s" }, { "5", "5 s" }, { "10", "10 s" } };
   static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = {
-    { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 5, "cinema" }, { "ambientSpeed", ASO, 3, "balanced" }, { "playerPtr", OO, 2, "false" },
+    { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 5, "cinema" }, { "ambientSpeed", ASO, 3, "balanced" }, { "playerPtr", OO, 2, "false" }, { "confirmExitPlay", OO, 2, "false" },
     { "playSpeed", SPEEDO, 6, "1" }, { "audDelayMs", ADO, 9, "0" }, { "subsMode", SMO, 3, "smart" }, { "subsHiPref", HIO, 3, "any" }, { "subsAutoSync", OO, 2, "true" }, { "nerdStats", OO, 2, "false" }, { "seekPrevSize", PVSO, 4, "100" },
-    { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "nextCard", NC, 2, "large" },
+    { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "autoTryNext", OO, 2, "true" }, { "resumeBackSec", RBO, 4, "3" }, { "nextCard", NC, 2, "large" },
     { "bingeWatch", OO, 2, "true" }, { "nextCountdown", NCO, 5, "10" }, { "bingeLimit", BLO, 4, "0" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" },
-    { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsAssStyle", ASSO, 2, "styled" },
+    { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsHdrBright", HBRO, 5, "75" }, { "subsPixelShift", OO, 2, "true" }, { "subsAssStyle", ASSO, 2, "styled" },
     { "subsOutlineW", OWO, 4, "2" }, { "subsShadow", SHO, 3, "off" }, { "subsAlign", SA, 4, "auto" },
     { "subsStripHi", OO, 2, "false" }, { "subDelayStep", DSO, 4, "0.25" },
     { "oledDim", DMO, 4, "0" }, { "warmNight", WNO, 3, "off" }, { "sleepTimer", SLPO, 6, "0" }, { "secondClock", TZO, 12, "off" },
@@ -144,7 +146,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[8], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[42], playS[16], subS[16], audS[8], pgS[4], dispS[8], remS[16], netS[12], syncS[16], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[44], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -185,21 +187,27 @@ static void set_act(Setting *s, const char *k, const char *lb, const char *ds) {
 static int addon_opts(void) {
   int n = 0; cJSON *l = sb_addons(); const cJSON *a;
   set_act(&addonS[n++], "__sync", "Sync addons now", "Fetch your addon list from your account");
+  set_act(&addonS[n++], "__ahTest", sb_addon_health_probing() ? "Testing addons…" : "Test all addons", "Ping every enabled addon to measure response time and health");
   set_act(&addonS[n++], "__ahReset", "Reset addon health", "Clear paused status and retry slow or failing addons immediately");
-  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 42) continue;
+  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 44) continue;
     char key[160], ak[150]; sb_addon_key(a, ak, sizeof ak); snprintf(key, sizeof key, "adOn_%s", ak);
     Setting *s = &addonS[n++]; set_s(s, key, nm, "", OO, 2, "true"); s->raw = 1;
     char ds[200] = ""; const char *ver = js_str(m, "version", ""); if (*ver) snprintf(ds, sizeof ds, "v%s", ver);
     AddonHealth ah;
     if (sb_addon_health_get(nm, &ah)) {
       size_t L = strlen(ds);
+      int tot = ah.okCount + ah.failCount;
+      int pct = tot > 0 ? (ah.okCount * 100 + tot / 2) / tot : 100;
       if (ah.pausedSec > 0) {
         int mins = (ah.pausedSec + 59) / 60; char mb[16]; snprintf(mb, sizeof mb, "%d", mins);
-        snprintf(ds + L, sizeof ds - L, "%s%s (%sm)", L ? "  \xc2\xb7  " : "", T("Paused"), mb);
+        if (ah.lastStatus >= 400) snprintf(ds + L, sizeof ds - L, "%s%s (%sm · HTTP %d)", L ? "  \xc2\xb7  " : "", T("Paused"), mb, ah.lastStatus);
+        else snprintf(ds + L, sizeof ds - L, "%s%s (%sm)", L ? "  \xc2\xb7  " : "", T("Paused"), mb);
       } else if (ah.fails > 0) {
-        snprintf(ds + L, sizeof ds - L, "%s%s (%d)", L ? "  \xc2\xb7  " : "", T("Errors"), ah.fails);
+        if (ah.lastStatus >= 400) snprintf(ds + L, sizeof ds - L, "%s%s (%d · HTTP %d)", L ? "  \xc2\xb7  " : "", T("Errors"), ah.fails, ah.lastStatus);
+        else snprintf(ds + L, sizeof ds - L, "%s%s (%d)", L ? "  \xc2\xb7  " : "", T("Errors"), ah.fails);
       } else if (ah.avgMs > 0) {
-        snprintf(ds + L, sizeof ds - L, "%s%d ms \xc2\xb7 OK", L ? "  \xc2\xb7  " : "", ah.avgMs);
+        if (tot >= 2 && pct < 100) snprintf(ds + L, sizeof ds - L, "%s%d ms · %d%% OK", L ? "  \xc2\xb7  " : "", ah.avgMs, pct);
+        else snprintf(ds + L, sizeof ds - L, "%s%d ms · OK", L ? "  \xc2\xb7  " : "", ah.avgMs);
       }
     }
     const cJSON *ts = js_arr(m, "types"); const cJSON *t; int first = 1; cJSON_ArrayForEach(t, ts) { if (!cJSON_IsString(t)) continue; const char *x = t->valuestring; char cap[32]; snprintf(cap, sizeof cap, "%s", x); if (cap[0] >= 'a' && cap[0] <= 'z') cap[0] -= 32;
@@ -297,6 +305,15 @@ static int prof_opts(void) { int n = 0;
   return n; }
 static int sync_opts(void) {
   int n = 0; syncSeen = setsync_serial();
+  SyncHandoff hf;
+  if (setsync_handoff_get(&hf)) {
+    int mm = (int)hf.pos / 60, ss2 = (int)hf.pos % 60;
+    char ds[180], lb[96];
+    snprintf(lb, sizeof lb, "%s", hf.fromPhone ? T("Continue from Phone") : T("Continue from TV"));
+    snprintf(ds, sizeof ds, "%s  \xc2\xb7  %d:%02d", hf.title[0] ? hf.title : hf.id, mm, ss2);
+    Setting *ho = &syncS[n++]; set_act(ho, "__handoffGo", lb, ds); ho->raw = 1; ho->sec = "Device handoff";
+    set_act(&syncS[n++], "__handoffDismiss", "Dismiss handoff", "Clear the pending resume offer from your other device");
+  }
   char ss[180]; setsync_status(ss, sizeof ss);
   Setting *cs = &syncS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1; cs->sec = "Cloud settings sync";
   if (setsync_configured()) {
@@ -310,7 +327,7 @@ static int sync_opts(void) {
   }
   Setting *bk = &syncS[n++]; set_act(bk, "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); bk->sec = "Local backup";
   set_act(&syncS[n++], "__snapSave", "Save restore point", "Keep a local snapshot of your current settings (last 3 kept)");
-  if (setsync_snapshot_count() > 0 && n < 12) {
+  if (setsync_snapshot_count() > 0 && n < 16) {
     char sl[96]; setsync_snapshot_label(0, sl, sizeof sl);
     Setting *sr = &syncS[n++]; set_act(sr, "__snapRest", T("Restore previous snapshot"), sl); sr->raw = 1;
   }
@@ -350,19 +367,24 @@ static void play_layout(void) {
   playS[n] = playBase[4]; playS[n++].sec = "Streams & quality";
   if (best_on() && !home_rows_only()) { playS[n] = playBase[15]; playS[n++].sec = NULL; }
   playS[n] = playBase[32]; playS[n++].sec = NULL;
+  playS[n] = playBase[35]; playS[n++].sec = NULL; /* autoTryNext */
   playS[n] = playBase[34]; playS[n++].sec = NULL;
   { const TvCaps *tc = best_caps(); if (tc && tc->dv) { playS[n] = playBase[7]; playS[n++].sec = NULL; } }
   playS[n] = playBase[1]; playS[n++].sec = "Binge & progress";
+  playS[n] = playBase[36]; playS[n++].sec = NULL; /* resumeBackSec */
   playS[n] = playBase[25]; playS[n++].sec = NULL;
   playS[n] = playBase[28]; playS[n++].sec = NULL;
   playS[n] = playBase[29]; playS[n++].sec = NULL;
   set_count(playS, n);
-  /* Remote & Night Mode: Night comfort + Remote & shortcuts */
+  /* Remote & Night Mode: OLED Care + Night comfort + Remote & shortcuts */
   n = 0;
-  remS[n] = playBase[17]; remS[n++].sec = "Night comfort";
+  remS[n] = playBase[37]; remS[n++].sec = "OLED care & night";
+  remS[n] = playBase[38]; remS[n++].sec = NULL;
+  remS[n] = playBase[17]; remS[n++].sec = NULL;
   remS[n] = playBase[30]; remS[n++].sec = NULL;
   remS[n] = playBase[33]; remS[n++].sec = NULL;
   remS[n] = playBase[16]; remS[n++].sec = "Remote & shortcuts";
+  remS[n] = playBase[39]; remS[n++].sec = NULL; /* confirmExitPlay */
   remS[n] = playBase[18]; remS[n++].sec = NULL;
   remS[n] = playBase[21]; remS[n++].sec = NULL;
   remS[n] = playBase[22]; remS[n++].sec = NULL;
@@ -426,11 +448,11 @@ static void build(void) {
     set_s(&playBase[19], "addonTimeout", "Addon timeout", "How long to wait for slow stream addons", ATO, 6, "60"); }
   { static const Opt UPO[] = { { "14", "14 days" }, { "30", "30 days" }, { "60", "60 days" }, { "90", "90 days" } }; /* (#7) */
     set_s(&playBase[20], "upcomingDays", "Upcoming episodes calendar", "How many days ahead to show in Upcoming episodes", UPO, 4, "30"); }
-  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "warm", "Cycle warm night filter" }, { "ambient", "Cycle ambient glow" }, { "subprev", "Previous subtitle line" }, { "abloop", "A-B loop" }, { "nerds", "Stats for nerds" } }; /* (#14 + v1.2.3 + v1.2.10 + v1.2.50) */
-    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 17, "replay");
-    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 17, "subs");
-    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 17, "skip85");
-    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 17, "sleep"); }
+  { static const Opt CKO[] = { { "none", "None" }, { "replay", "Instant replay (-10s + subs)" }, { "subs", "Toggle subtitles" }, { "nextsub", "Cycle subtitle track" }, { "nextaud", "Cycle audio track" }, { "subsync", "Auto-sync subtitles" }, { "skip85", "Next chapter / +85s" }, { "sleep", "Cycle sleep timer" }, { "aspect", "Cycle picture size" }, { "dual", "Toggle dual subtitles" }, { "auddly", "Audio delay +50ms" }, { "restart", "Restart from beginning" }, { "speed", "Cycle playback speed" }, { "bookmark", "Scene bookmark" }, { "dim", "Toggle night dimmer" }, { "warm", "Cycle warm night filter" }, { "hdrsub", "Cycle HDR subtitle brightness" }, { "ambient", "Cycle ambient glow" }, { "subprev", "Previous subtitle line" }, { "abloop", "A-B loop" }, { "handoff", "Send to another device" }, { "nerds", "Stats for nerds" } };
+    set_s(&playBase[21], "colorRed", "Red key in player", "Custom shortcut during playback", CKO, 22, "replay");
+    set_s(&playBase[22], "colorGreen", "Green key in player", "Custom shortcut during playback", CKO, 22, "subs");
+    set_s(&playBase[23], "colorYellow", "Yellow key in player", "Custom shortcut during playback", CKO, 22, "skip85");
+    set_s(&playBase[24], "colorBlue", "Blue key in player", "Custom shortcut during playback", CKO, 22, "sleep"); }
   { static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } }; /* (v1.2.3 QoL) */
     set_s(&playBase[25], "watchedPct", "Mark watched at", "Count a movie or episode as watched once you reach this point", WPO, 4, "90"); }
   set_s(&playBase[26], "hideAdult", "Hide adult content", "Filter out addons and catalogs marked as adult in Search and Discover", OO, 2, "true"); /* (#137) */
@@ -448,6 +470,13 @@ static void build(void) {
     set_s(&playBase[32], "streamLangBoost", "Preferred stream language", "Highlight and sort streams matching your audio language first", SLBO, 12, "auto"); }
   { static const Opt WNO[] = { { "off", "Off" }, { "warm", "Warm" }, { "candle", "Candle" } };
     set_s(&playBase[33], "warmNight", "Warm night filter", "Reduce blue light with a gentle warm amber tint during playback", WNO, 3, "off"); }
+  set_s(&playBase[35], "autoTryNext", "Auto-failover on stream error", "Automatically try the next best stream after 3 seconds on fatal error", OO, 2, "true");
+  { static const Opt RBO[] = { { "0", "Off" }, { "3", "3 s" }, { "5", "5 s" }, { "10", "10 s" } };
+    set_s(&playBase[36], "resumeBackSec", "Resume rewind buffer", "Step back a few seconds when resuming so you never miss mid-sentence dialogue", RBO, 4, "3"); }
+  set_s(&playBase[37], "subsPixelShift", "Subtitle pixel shift", "Subtle OLED anti-burn-in drift on subtitle text during playback", OO, 2, "true");
+  { static const Opt HBRO[] = { { "100", "100%" }, { "85", "85%" }, { "75", "75%" }, { "65", "65%" }, { "55", "55%" } };
+    set_s(&playBase[38], "subsHdrBright", "HDR subtitle brightness", "Automatically dim subtitles during HDR10 and Dolby Vision playback", HBRO, 5, "75"); }
+  set_s(&playBase[39], "confirmExitPlay", "Confirm Back to exit", "Require pressing Back twice in the player to prevent accidental exits", OO, 2, "false");
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -572,6 +601,7 @@ static void enter(const void *p) { (void)p;
 static void logout_now(void) { toast(T("Signing out…"), 1500, NULL); sb_logout(); board_invalidate(); app_go(SCR_LOGIN, NULL, 1); }
 /* Log out signs the whole account out: with main locked and another profile in use, main's code first (the lock pad) */
 static void logout(void) { if (profiles_count() > 1 && !profiles_is_main() && profiles_locked(PROF_MAIN)) { fprintf(stderr, "[profiles] Log out: main's code asked first\n"); whos_lock_then(PROF_MAIN, logout_now); return; } logout_now(); }
+static void on_ah_probe_ui(void *ud) { (void)ud; set_count(addonS, addon_opts()); S.dirty = 1; if (!sb_addon_health_probing()) toast(T("Addon speed test finished"), 2200, NULL); }
 static void on_sync_addons(int changed, void *ud) { (void)ud; /* what happened, briefly: added and removed counted, a failure said as one */
   int ad = 0, rm = 0; sb_addon_sync_counts(&ad, &rm); char na[12], nr[12]; snprintf(na, sizeof na, "%d", ad); snprintf(nr, sizeof nr, "%d", rm);
   if (changed == -2) toast(T("Sign in to sync addons"), 2600, NULL);
@@ -835,7 +865,7 @@ static int key(int k) {
       if (!strcmp(op->k, "__pstudio")) { pstudio_open(PSTUDIO_SUBS); return 1; } /* over Settings, on this page's stop; closing: this row again */
       if (!strcmp(op->k, "__homeEdit")) { resumeAt.on = 1; resumeAt.cat = S.cat; resumeAt.idx = S.idx; homeedit_open_home(); return 1; }
       if (!strcmp(op->k, "__traktUnlink")) { scrobble_unlink(); board_invalidate(); trakt_relayout(); toast(T("Trakt is disconnected"), 2000, NULL); return 1; }
-      if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__ahReset")) { sb_addon_health_reset(); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Addon health reset"), 2000, NULL); } else if (!strcmp(op->k, "__snapSave")) { setsync_save_snapshot(); store_flush(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Restore point saved"), 2200, NULL); } else if (!strcmp(op->k, "__snapRest")) { int n = setsync_restore_snapshot(0); set_count(syncS, sync_opts()); play_layout(); S.dirty = 1; toast(n ? T("Snapshot restored") : T("Settings already match snapshot"), 2400, NULL); } else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__backup")) { /* (#12: Backup / Restore via phone QR card) */
+      if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__ahTest")) { if (!sb_addon_health_probing()) { sb_addon_health_probe_all(on_ah_probe_ui, NULL); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Testing addons…"), 1800, NULL); } } else if (!strcmp(op->k, "__ahReset")) { sb_addon_health_reset(); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Addon health reset"), 2000, NULL); } else if (!strcmp(op->k, "__handoffGo")) { SyncHandoff hf; if (setsync_handoff_get(&hf)) { setsync_handoff_dismiss(); set_count(syncS, sync_opts()); S.dirty = 1; player_cast_best(hf.type, hf.id, hf.vid, hf.pos); } } else if (!strcmp(op->k, "__handoffDismiss")) { setsync_handoff_dismiss(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Handoff cleared"), 1800, NULL); } else if (!strcmp(op->k, "__snapSave")) { setsync_save_snapshot(); store_flush(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Restore point saved"), 2200, NULL); } else if (!strcmp(op->k, "__snapRest")) { int n = setsync_restore_snapshot(0); set_count(syncS, sync_opts()); play_layout(); S.dirty = 1; toast(n ? T("Snapshot restored") : T("Settings already match snapshot"), 2400, NULL); } else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__backup")) { /* (#12: Backup / Restore via phone QR card) */
         cJSON *tr = store_tree(1); char *snap = tr ? cJSON_PrintUnformatted(tr) : NULL; httpd_set_backup_snapshot(snap ? snap : "{}"); free(snap);
         static char bkUrl[256]; if (!httpd_url("/backup", bkUrl, sizeof bkUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
         QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Backup & Restore"); o.sub = T("Scan with your phone to export or restore settings"); o.url = bkUrl; qrcard_show(&o);

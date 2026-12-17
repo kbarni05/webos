@@ -42,6 +42,18 @@ void setsync_snapshot_label(int idx, char *out, size_t cap);
 int  setsync_save_snapshot(void);
 int  setsync_restore_snapshot(int idx);
 
+/* TV <-> Phone 1-Click Handoff ("Continue on this device") via E2EE cloud sync */
+typedef struct {
+  int valid;
+  char dev[24], type[16], id[64], vid[128], title[160];
+  double pos, dur;
+  long long at;
+  int fromPhone;
+} SyncHandoff;
+void setsync_handoff_send(const char *type, const char *id, const char *vid, const char *title, double pos, double dur, int pushNow);
+int  setsync_handoff_get(SyncHandoff *out);
+void setsync_handoff_dismiss(void);
+
 /* Optional platform hook called on main thread after remote settings are applied */
 void setsync_on_applied(void);
 #endif

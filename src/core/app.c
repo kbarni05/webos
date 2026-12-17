@@ -1133,6 +1133,16 @@ static void key_core(int k, int down, int repeat) {
   if (!repeat && (k == K_PLAY || k == K_PLAYPAUSE || k == K_GREEN) && btr_playing() && !app_overlay && !topNav.active && !homeedit_on()) {
     if (btr_expand_fullscreen()) { sound_play(SND_PLAY); return; }
   }
+  /* #6 TV <-> Phone 1-Click Handoff on Home: Blue key resumes immediately from the other device */
+  if (!repeat && k == K_BLUE && SCR == SCR_HOME && !app_overlay && !topNav.active && !homeedit_on()) {
+    SyncHandoff hf;
+    if (setsync_handoff_get(&hf)) {
+      setsync_handoff_dismiss();
+      sound_play(SND_PLAY);
+      player_cast_best(hf.type, hf.id, hf.vid, hf.pos);
+      return;
+    }
+  }
   /* the pointer appearing or hiding is the TV's own doing (it hides by itself, and shows when the remote is
      picked up): not input that stops the background trailer */
   if (k != K_CURSOR_SHOW && k != K_CURSOR_HIDE) { char why[32]; snprintf(why, sizeof why, "key %d", k); curKey = k; idle_touch_by(why); }
@@ -1398,6 +1408,34 @@ void app_draw_under(void) {
   if (screens[SCR] && screens[SCR]->draw) screens[SCR]->draw();
   topnav_draw(); sx_ghost(0); hit_trim(hn); occOn = occWas;
 }
+static void handoff_go_act(int a, int b) { (void)a; (void)b; SyncHandoff hf; if (setsync_handoff_get(&hf)) { setsync_handoff_dismiss(); sound_play(SND_PLAY); player_cast_best(hf.type, hf.id, hf.vid, hf.pos); } }
+static void handoff_dismiss_act(int a, int b) { (void)a; (void)b; setsync_handoff_dismiss(); sound_play(SND_TOGGLE); }
+static void handoff_banner_draw(void) {
+  if (SCR != SCR_HOME || app_overlay || homeedit_on() || saver_on()) return;
+  SyncHandoff hf;
+  if (!setsync_handoff_get(&hf)) return;
+  int mm = (int)hf.pos / 60, ss = (int)hf.pos % 60;
+  char line[220];
+  snprintf(line, sizeof line, "%s: %s · %d:%02d", hf.fromPhone ? T("Continue from Phone") : T("Continue from TV"), hf.title[0] ? hf.title : hf.id, mm, ss);
+  float tw = fminf(text_width(line, 21, 700, 0), 540.0f);
+  float h = 50.0f, w = 16 + 26 + 10 + tw + 14 + 28 + 10 + 30 + 10;
+  float x = app_rtl() ? 64.0f : SB_W - 64.0f - w, y = 112.0f;
+  gfx_shadow(x, y + 6, w, h, h / 2, 24, BLACK_A(125));
+  lglass_shell(x, y, w, h, h / 2, RGBA(14, 16, 26, 220), 1.0f);
+  gfx_ring(x, y, w, h, h / 2, 1.4f, col_alpha(ACC2 | 0xff000000u, 0.78f));
+  gfx_circle(x + 28, y + h / 2, 14, ACC | 0xff000000u);
+  icon_draw("play", x + 28 - 9, y + h / 2 - 9, 18, ACC_FG);
+  text_draw(line, x + 52, y + (h - text_line_height(21)) / 2, 21, 700, WHITE_A(248), 0, tw + 2, ALIGN_LEFT);
+  /* blue key dot indicator */
+  float bx = x + 52 + tw + 18;
+  gfx_circle(bx, y + h / 2, 7.5f, RGB(0x3b, 0x82, 0xf6));
+  gfx_ring(bx - 7.5f, y + h / 2 - 7.5f, 15, 15, 7.5f, 1.2f, WHITE_A(180));
+  /* close X */
+  float cx = x + w - 26;
+  icon_draw("close", cx - 9, y + h / 2 - 9, 18, WHITE_A(170));
+  hit_add(x, y, w - 42, h, NULL, handoff_go_act, 0, 0);
+  hit_add(x + w - 42, y, 42, h, NULL, handoff_dismiss_act, 0, 0);
+}
 void app_draw(void) {
   occOn = occNOn && !btr_under(); occX = occNX; occY = occNY; occW = occNW; occH = occNH; occNOn = 0; /* (last frame's still panel; never over the trailer's zoom) */
   hit_begin(); sx_frame_begin(); sx_layer(0);
@@ -1423,6 +1461,7 @@ void app_draw(void) {
       else { if (pa < 0.999f) gfx_opacity_push(pa); if (pa > 0.003f) page_draw(); if (pa < 0.999f) gfx_opacity_pop(); } } sx_layer(1); player_draw(); whos_player_badge(); streams_over_frame(app_dt()); sx_layer(0); sx_flush(); toast_draw(); saver_draw(); return; }
   if (saver_covers()) { saver_draw(); return; } /* nothing under it is seen: not drawn */
   page_draw();
+  handoff_banner_draw();
   sx_flush(); /* a logo or poster on its way from the last page */
   toast_draw();
   saver_draw();
