@@ -1,15 +1,15 @@
 {
-  "version": "1.2.51",
+  "version": "1.2.52",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Independent Menu Aurora & Upgraded Background Glows",
-      "text": "Cleanly decoupled Menu Background Glow (Off / Subtle / Aurora / Vivid) from Player Ambient Light in Display Settings. Upgraded Settings & Search backgrounds to a richer 3-layer harmonic aurora (luminous ACC2 highlight, deep counter-corner tone, and soft drifting mid-veil) with full Animations pace support and zero redundant GPU bakes when static or off."
+      "title": "Unified Detail Page, Pre-Play Profanity Advisories & Editorial Fonts",
+      "text": "Redesigned the movie & series detail page with a smooth cinema scrim, zero duplicate ratings, clean box-free synopses (fixing missing ellipsis on wrapped paragraphs), and colour-coded pre-play IMDb Parents Guide / Profanity pills with age certification right before Play. Replaced Inter as the default font with authentic editorial Source Sans 3 (plus IBM Plex Sans, Open Sans & fixed-opsz Inter live in Display Settings)."
     },
     {
-      "icon": "ps_picture",
-      "title": "Cinema Ambient Light (Player-Only)",
-      "text": "Player Cinema Ambient Light (Off / Subtle / Cinema / Vivid / Warm Bias + Calm / Balanced / Dynamic reactivity) now operates completely independently of your menu background style."
+      "icon": "wn_people",
+      "title": "Character Roles, Home/Discover Cast & UI-Language Trailers",
+      "text": "Actor character names and IMDb headshots now populate automatically even without a TMDB key, the top 3–4 starring actors now appear on Home and Discover, and trailers automatically search for a dubbed or subtitled version in your UI language (auto-enabling UI-language captions if only an English trailer exists)."
     },
     "And much more."
   ],
