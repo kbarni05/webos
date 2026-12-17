@@ -114,6 +114,7 @@ static void lock_open(const char *id, int forWhat) { W.lockAt = app_now(); W.lfx
 
 /* ---- the editor ---- */
 static void edit_open(const char *id) {
+  if (profiles_kids_active() && (!id || strcmp(id, profiles_active()))) { toast(T("Switch to a parent profile to edit profiles"), 2800, NULL); return; } /* a child edits only their own face/name, never another profile or a new one */
   /* the face grows out of where it was (its tile, the lock's face, the Add tile) into the editor's */
   if (W.mode == M_LOCK) { W.efx = SB_W / 2; W.efy = 300; W.efd = FD; } else { int i = id ? index_of(id) : profiles_count(); W.efx = tile_x(i); W.efy = ROWY; W.efd = FD * (i <= PROF_MAX && W.grow[i].s > 0.5f ? W.grow[i].s : 1); }
   W.edAt = app_now(); W.isNew = !id; W.row = id ? ER_FACE : ER_NAME; W.sub = 0; W.delHold = 0; W.edId[0] = 0;
@@ -166,6 +167,7 @@ static void del_now(void) { char id[12]; snprintf(id, sizeof id, "%s", W.edId); 
 static void pick_ok(int i) {
   if (is_add(i)) { edit_open(NULL); return; }
   const Profile *p = profiles_at(i); if (!p) return;
+  if (!p->kids && profiles_kids_active() && !profiles_locked(p->id)) { toast(T("Ask a parent to enter their PIN to leave Kids mode"), 3000, NULL); return; } /* (leaving Kids mode needs a locked parent profile) */
   if (may_skip_lock(p->id, 0)) choose(p->id); else lock_open(p->id, LP_CHOOSE); }
 static void lock_digit(int d) {
   if (profiles_pin_wait() > 0 && W.lockFor != LP_SET) { nudge_start(&W.nudge, K_RIGHT); return; }
@@ -212,7 +214,7 @@ static int key(int k) {
     else if (k == K_OK) {
       if (0) {}
       else if (W.row == ER_FACE || W.row == ER_COL) { W.sub = 1; W.gsel = W.row == ER_COL ? W.pal : face_kind(W.seed); tween_to(&W.subK, 1, 0.35f, EASE_OUT); }
-      else if (W.row == ER_KIDS) { const Profile *p = profiles_get(W.edId); if (p) { int on = !p->kids; if (profiles_set_kids(W.edId, on)) { sound_play(SND_TOGGLE); orbs_push(&W.co, on ? ORB_OK : ORB_BACK, 0.8f); } else toast(T("Only a parent profile can change Kids mode"), 2600, NULL); } }
+      else if (W.row == ER_KIDS) { const Profile *p = profiles_get(W.edId); if (p) { int on = !p->kids; if (on && !profiles_other_locked(W.edId)) toast(T("Set a PIN on a parent profile first to lock Kids mode"), 3200, NULL); else if (profiles_set_kids(W.edId, on)) { sound_play(SND_TOGGLE); orbs_push(&W.co, on ? ORB_OK : ORB_BACK, 0.8f); } else toast(T("Only a parent profile can change Kids mode"), 2600, NULL); } }
       else if (W.row == ER_ORDER) nudge_start(&W.nudge, K_LEFT);
       else if (W.row == ER_LOCK) { if (profiles_locked(W.edId)) { profiles_set_pin(W.edId, NULL); orbs_push(&W.co, ORB_OK, 0.8f); } else lock_open(W.edId, LP_SET); /* (as every lock opens: the face rises from the editor, the pad comes in) */ }
       else if (W.row == ER_DEL) { W.delHold = 1; W.delAt = app_now(); sound_play(SND_HOLD); } } /* (only a long hold deletes: a press just shows how) */

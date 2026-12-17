@@ -53,6 +53,7 @@ int  profiles_kids_active(void);                  /* the profile in use is a chi
 int  profiles_set_pin(const char *id, const char *pin4);   /* pin4 NULL: unlocked */
 int  profiles_check_pin(const char *id, const char *pin4); /* 1 right (or not locked) */
 int  profiles_locked(const char *id);
+int  profiles_other_locked(const char *id); /* another profile (not id) has a PIN: a parent's lock for Kids mode */
 int  profiles_delete(const char *id);                      /* never main; the one in use: main takes over */
 double profiles_pin_wait(void);  /* seconds the lock stays closed after five wrong codes (0: open); a wrong code counted with profiles_pin_wrong */
 void profiles_pin_wrong(void);
