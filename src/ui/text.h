@@ -34,6 +34,8 @@ int  text_init(const char *assetDir, float surfaceScale);
 int  text_sub_weight(int weight, int latin, int arabic);
 void text_set_rtl(int rtl);      /* the UI direction: START/END alignment, base paragraph direction */
 int  text_rtl(void);
+void text_set_ui_font(const char *id); /* switches UI Latin typeface live: "sourcesans" (default), "plex", "opensans", "inter" */
+unsigned text_font_gen(void);
 void text_frame_begin(void);     /* resets the per-frame rasterising budget */
 void text_gc(void);              /* drops lines not drawn lately (call when a screen changes) */
 

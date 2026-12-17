@@ -97,6 +97,7 @@ int btr_expand_fullscreen(void) {
   if (tr.alt[0]) player_fallback(tr.alt);
   player_trailer_fallbacks(tr.down);
   player_trailer_subs(tr.subs, tr.nsubs);
+  player_trailer_localized(!strcmp(tr.source, "ytloc"));
   player_adopt_next(curUrl, rx, ry, rw, rh, rad);
   fprintf(stderr, "[btr] expanding to fullscreen: %s (%.0f,%.0f %.0fx%.0f)\n", id, rx, ry, rw, rh);
   app_play(&s, "other", id, id, 0);

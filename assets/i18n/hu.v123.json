@@ -532,5 +532,15 @@
   "Animated colour aurora behind Settings and Search (separate from player light)": "Animált színes aurora háttér a Beállítások és Keresés mögött (a lejátszótól függetlenül)",
   "Aurora": "Aurora",
   "Player ambient light": "Lejátszó környezeti fénye",
-  "Animations, glass, menu glow, player light & clock": "Animációk, üveg, menü háttérfény, lejátszófény és óra"
+  "Animations, glass, menu glow, player light & clock": "Animációk, üveg, menü háttérfény, lejátszófény és óra",
+  "UI font": "Betűtípus",
+  "Editorial typeface used across menus, details and cards": "Kifinomult betűtípus a menükben, filmoldalakon és kártyákon",
+  "Typography & glass": "Betűtípus és üvegfelület",
+  "UI font, animations, glass, menu glow, player light & clock": "Betűtípus, animációk, üveg, menüfény, lejátszófény és óra",
+  "Starring": "Szereplők",
+  "No content advisories": "Nincs tartalmi figyelmeztetés",
+  "Source Sans 3": "Source Sans 3",
+  "IBM Plex Sans": "IBM Plex Sans",
+  "Open Sans": "Open Sans",
+  "Inter": "Inter"
 }

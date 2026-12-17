@@ -30,6 +30,7 @@ void player_draw(void);
 /* the next play's captions when it is a trailer (type "other"): set before player_play, shown with the CC button; the
    trailer's own name (the tag over the art and in the title block) is the stream's name */
 void player_trailer_subs(const TrailerSub *subs, int n);
+void player_trailer_localized(int localized);
 /* the next play's fallback URL: the same file another way, tried once when the first one fails */
 void player_fallback(const char *url);
 /* the next play's lower-resolution trailer MP4 step-down URLs (720p, 480p), tried on load error/timeout or mid-playback stutter */
@@ -38,6 +39,7 @@ void player_trailer_fallbacks(const char down[2][2048]);
    trailer_sub_load when chosen; n = 0 for none */
 #include "core/trailer.h"
 void player_trailer_subs(const TrailerSub *subs, int n);
+void player_trailer_localized(int localized);
 /* a file's chapters, the best source for the skip prompts: a reader that can list them sets the hook; it is called
    when the skips are looked up and answers once with player_chapters() (n = 0: none) */
 typedef struct { char name[96]; double s, e; } PlayerChapter;
