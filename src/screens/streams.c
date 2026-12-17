@@ -20,7 +20,7 @@
 #include <string.h>
 #include "core/hit.h"
 #include "core/store.h"
-#include "core/mkvsubs.h"
+#include "core/mkvpeek.h"
 #include "core/hproxy.h"
 #include "core/stremio.h"
 #include "core/json.h"
