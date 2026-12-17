@@ -69,6 +69,13 @@ static int overridden(const Ent *e, const char *line) { /* the addon's response 
   for (const char *p = e->resp; *p; ) { const char *nl = strchr(p, '\n'); const char *pc = strchr(p, ':'); if (pc && (!nl || pc < nl) && (size_t)(pc - p) == n && !strncasecmp(p, line, n)) return 1; if (!nl) break; p = nl + 1; }
   return 0;
 }
+static int bad_body_hdr(const char *h) { /* an HTML/JSON/empty answer where the video should be (a proxy's limit/error page): not the film */
+  for (const char *p = h; p && *p; ) { const char *e = strstr(p, "\r\n"); size_t l = e ? (size_t)(e - p) : strlen(p);
+    if (l > 13 && !strncasecmp(p, "content-type:", 13)) { const char *v = p + 13; size_t vl = l - 13; while (vl && (*v == ' ' || *v == '\t')) { v++; vl--; }
+      if ((vl >= 9 && !strncasecmp(v, "text/html", 9)) || (vl >= 16 && !strncasecmp(v, "application/json", 16)) || (vl >= 10 && !strncasecmp(v, "text/plain", 10)) || (vl >= 15 && !strncasecmp(v, "application/xml", 15))) return 1; }
+    if (l > 15 && !strncasecmp(p, "content-length:", 15)) { const char *v = p + 15; while (*v == ' ' || *v == '\t') v++; if (*v == '0' && (v[1] == '\r' || v[1] == '\n' || v[1] == 0)) return 1; }
+    if (!e) break; p = e + 2; }
+  return 0; }
 static void on_hdr(const char *line, void *ud) {
   Conn *c = ud; if (c->sent) return;
   int code; if (sscanf(line, "HTTP/%*s %d", &code) == 1) { c->status = code; c->hl = 0; return; } /* a new hop */
@@ -78,6 +85,7 @@ static void on_hdr(const char *line, void *ud) {
     if (c->viaFin && c->status >= 400) { c->retry = 1; c->sent = 1; c->failed = 1; return; } /* (the address it led to last no longer answers: asked again from the start, nothing sent yet) */
     if (c->status == 200) c->at = 0; /* (the whole file, whatever was asked) */
     if (c->status < 300 && !c->head && (c->pl || strcasestr(c->hdr, "mpegurl") || strcasestr(c->e->resp, "mpegurl"))) { c->pl = 1; c->sent = 1; return; } /* a playlist (by its address or its type): kept whole, rewritten, sent after */
+    if (c->status < 300 && !c->head && bad_body_hdr(c->hdr)) { fprintf(stderr, "[hproxy] a non-video answer (a proxy's error or limit page): not passed to the TV\n"); c->failed = 1; return; }
     char head[3072]; int k = snprintf(head, sizeof head, "HTTP/1.1 %d %s\r\n%.*s", c->status, c->status < 300 ? "OK" : "Error", (int)c->hl, c->hdr);
     for (const char *p = c->e->resp; *p && k < (int)sizeof head - 4; ) { const char *nl = strchr(p, '\n'); size_t l = nl ? (size_t)(nl - p) : strlen(p); k += snprintf(head + k, sizeof head - k, "%.*s\r\n", (int)l, p); if (!nl) break; p = nl + 1; }
     k += snprintf(head + k, sizeof head - k, "Connection: close\r\n\r\n");
@@ -394,7 +402,7 @@ int hproxy_tap_url(const char *url, const HpTapOps *ops, void *ud, char *out, si
   Ent *e = &ents[entAt]; entAt = (entAt + 1) % NENT; ent_untap(e); memset(e, 0, sizeof *e); e->id = nextId++; e->own = 1; snprintf(e->url, sizeof e->url, "%s", url); /* (always its own: the reader's own reads never pass the TV's tap) */
   if (ops && ud) { e->tap = ops; e->tapUd = ud; ops->ref(ud, 1); }
   const char *q = strchr(url, '?'), *sl = url; for (const char *p = url; *p && (!q || p < q); p++) if (*p == '/') sl = p + 1;
-  size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) nl = 0;
+  size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) { sl += nl - 120; nl = 120; } /* (a long name: its end, the extension, stays) */
   { char seg[128], enc[400]; snprintf(seg, sizeof seg, "%.*s", (int)nl, sl); pct_enc(seg, enc, sizeof enc); snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%s", port, e->id, enc); } /* (a space or an accent in a file's name: encoded, so the TV's player takes the address) */
   pthread_mutex_unlock(&mu); return 1;
 }
@@ -409,7 +417,7 @@ int hproxy_url(const char *url, const char *req, const char *resp, char *out, si
   if (!e) { e = &ents[entAt]; entAt = (entAt + 1) % NENT; ent_untap(e); e->fin[0] = 0; e->own = 0; e->id = nextId++; snprintf(e->url, sizeof e->url, "%s", url); snprintf(e->req, sizeof e->req, "%s", req ? req : ""); snprintf(e->resp, sizeof e->resp, "%s", resp ? resp : ""); }
   /* the file's name stays at the end: players and the subtitle reader guess the container from it */
   const char *q = strchr(url, '?'), *sl = url; for (const char *p = url; *p && (!q || p < q); p++) if (*p == '/') sl = p + 1;
-  size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) nl = 0;
+  size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) { sl += nl - 120; nl = 120; } /* (a long name: its end, the extension, stays) */
   { char seg[128], enc[400]; snprintf(seg, sizeof seg, "%.*s", (int)nl, sl); pct_enc(seg, enc, sizeof enc); snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%s", port, e->id, enc); } /* (a space or an accent in a file's name: encoded, so the TV's player takes the address) */
   pthread_mutex_unlock(&mu); return 1;
 }
