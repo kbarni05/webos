@@ -132,7 +132,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[6], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[38], playS[14], subS[14], audS[8], pgS[4], dispS[7], remS[14], netS[12], syncS[12], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[42], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -488,11 +488,13 @@ static void build(void) {
     set_s(&dispS[0], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); dispS[0].sec = "Motion"; }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
     set_s(&dispS[1], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
+  { static const Opt MG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
+    set_s(&dispS[2], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
   { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
-    set_s(&dispS[2], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[2].sec = "Ambient light"; }
+    set_s(&dispS[3], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[3].sec = "Player ambient light"; }
   { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
-    set_s(&dispS[3], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
-  dispS[4] = lookB[1]; dispS[4].sec = "Clock & screensaver"; dispS[5] = lookB[0];
+    set_s(&dispS[4], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
+  dispS[5] = lookB[1]; dispS[5].sec = "Clock & screensaver"; dispS[6] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -513,7 +515,7 @@ static void build(void) {
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
     { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
-    { "Customize", "Display", "st_clock", "Animations, glass, ambient glow, clock & screensaver", NULL, dispS, 6, 0 },
+    { "Customize", "Display", "st_clock", "Animations, glass, menu glow, player light & clock", NULL, dispS, 7, 0 },
     { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
     { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },

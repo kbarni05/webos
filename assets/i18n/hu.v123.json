@@ -527,5 +527,10 @@
   "Ambient glow: Subtle": "Környezeti fény: Finom",
   "Ambient glow: Cinema": "Környezeti fény: Mozi",
   "Ambient glow: Vivid": "Környezeti fény: Élénk",
-  "Ambient glow: Warm Bias": "Környezeti fény: Meleg előfény"
+  "Ambient glow: Warm Bias": "Környezeti fény: Meleg előfény",
+  "Menu background glow": "Menü háttérfény",
+  "Animated colour aurora behind Settings and Search (separate from player light)": "Animált színes aurora háttér a Beállítások és Keresés mögött (a lejátszótól függetlenül)",
+  "Aurora": "Aurora",
+  "Player ambient light": "Lejátszó környezeti fénye",
+  "Animations, glass, menu glow, player light & clock": "Animációk, üveg, menü háttérfény, lejátszófény és óra"
 }

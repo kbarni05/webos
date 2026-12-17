@@ -1245,27 +1245,51 @@ static int ambGuide; static Tween ambA; static int ambIn;
 void app_ambient_guide(int mode) { ambGuide = mode; }
 /* the phone's words landed: the glows surge in towards the middle and spring back */
 void app_glow_kick(void) { orbs_pulse(ORB_PHONE, 1); }
+/* Menu background aurora glow intensity — cleanly separated from the player's Cinema Ambient Light (ambientGlow) */
+static float menu_glow_mul(void) {
+  const char *mg = store_get("menuGlow", "aurora");
+  if (!strcmp(mg, "off")) return 0.0f;
+  if (!strcmp(mg, "subtle")) return 0.68f;
+  if (!strcmp(mg, "vivid")) return 1.28f;
+  return 1.0f;
+}
 static void ambient_draw(void) {
-  const char *ag = store_get("ambientGlow", "subtle");
-  if (!strcmp(ag, "off") && !ambGuide) return; /* (#12: respect ambientGlow = off on Settings/Search UI screens too) */
-  int srch = SCR == SCR_SEARCH && !ambGuide, want = SCR == SCR_SET || srch || ambGuide == 1; Orbs *o = orbs_app();
+  float mul = ambGuide ? 1.0f : menu_glow_mul();
+  int srch = SCR == SCR_SEARCH && !ambGuide;
+  int want = (mul > 0.001f) && (SCR == SCR_SET || srch || ambGuide == 1);
+  Orbs *o = orbs_app();
   if (want && !ambIn) { ambIn = 1; if (ambA.v < 0.02f) orbs_place(o, srch, 4); } /* arriving: out of the middle, wide, to their corners */
   if (!want) ambIn = 0;
   tween_to(&ambA, want ? 1 : 0, want ? 0.45f : 0.42f, EASE_CSS_EASE); tween_tick(&ambA, DT);
   if (ambA.v <= 0.001f) return;
   orbs_step(o, (float)DT, srch, want ? 1 : 5, want ? (ambA.v < 0.98f ? 7.5f : 2.6f) : 8.0f);
-  float mul = !strcmp(ag, "vivid") ? 1.2f : 1.0f;
-  orbs_draw(o, clampf(ambA.v * mul, 0, 1));
+  float drawA = clampf(ambA.v * (mul > 0.001f ? mul : 1.0f), 0.0f, 1.32f);
+  orbs_draw(o, drawA);
 }
 /* the glows, small, for the glass over the pages that have them (Settings, Search, the guide): made in the tick, they move */
 static GfxTarget ambT; static int ambTOk = -1, ambTFresh;
-static int amb_glass_on(void) { return welcome_is_open() || ((SCR == SCR_SET || SCR == SCR_SEARCH) && ambA.v > 0.001f); }
+static uint32_t ambBakeAcc; static float ambBakeMul; static Scr ambBakeScr = -1;
+static int amb_glass_on(void) {
+  if (welcome_is_open()) return 1;
+  return (SCR == SCR_SET || SCR == SCR_SEARCH) && ambA.v > 0.001f && menu_glow_mul() > 0.001f;
+}
 static void amb_bake(void) {
   { static int no = -1; if (no < 0) no = getenv("SB_NOAMB") != NULL; if (no) { ambTFresh = 0; return; } } /* (development: measuring) */
   if (!amb_glass_on()) { ambTFresh = 0; return; }
   if (ambTOk < 0) ambTOk = gfx_target_create(&ambT, 384, 216);
-  if (ambTFresh && FRAME % 4) return; /* the glows drift slowly: made again every fourth frame (each bake is a switch of the GPU's target, costly on these chips) */
-  if (!ambTOk) return; gfx_target_begin(&ambT, PAGE | 0xff000000u); if (welcome_is_open()) login_backdrop_draw(); else orbs_draw(orbs_app(), ambA.v); gfx_target_end(); /* (the guide has the sign-in's glows) */ ambTFresh = 1;
+  float mul = welcome_is_open() ? 1.0f : menu_glow_mul();
+  int staticMo = !strcmp(store_get("uiMotion", "full"), "off") && ambA.v > 0.999f && !welcome_is_open();
+  int changed = (ambBakeAcc != ACC) || (fabsf(ambBakeMul - mul) > 0.005f) || (ambBakeScr != SCR);
+  if (ambTFresh && !changed) {
+    if (staticMo) return; /* static aurora when Animations = Off: skip redundant GPU FBO switches */
+    if (FRAME % 4 && ambA.v > 0.999f) return;
+  }
+  if (!ambTOk) return;
+  gfx_target_begin(&ambT, PAGE | 0xff000000u);
+  if (welcome_is_open()) login_backdrop_draw();
+  else orbs_draw(orbs_app(), clampf(ambA.v * mul, 0.0f, 1.32f));
+  gfx_target_end();
+  ambBakeAcc = ACC; ambBakeMul = mul; ambBakeScr = SCR; ambTFresh = 1;
 }
 unsigned int app_ambient_glass_tex(void) { return ambTOk > 0 && ambTFresh ? ambT.tex : 0; }
 void app_ambient_draw(void) { if (ambGuide) ambient_draw(); } /* (the guide's, once a frame) */
