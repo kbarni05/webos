@@ -58,6 +58,9 @@ void splash_draw(void) {
   { float pulse = 0.5f - 0.5f * cosf(t * 6.2832f / 2.6f); /* the mark's quiet halo: three soft rings breathing out and back */
     float ha = ease_apply(EASE_OUT, (t - 0.15f) / 0.8f) * (1 - lv);
     for (int q = 0; q < 3; q++) { float rr = R + 16 + 15 * q + 9 * pulse; gfx_circle(cx, cy, rr, RGBA(0x9a, 0x72, 0xff, (int)((13 - 3 * q) * (0.55f + 0.45f * pulse) * ha))); } }
+  { float la = ease_apply(EASE_OUT, (t - 0.35f) / 0.8f) * (1 - lv); /* a slim violet comet turning round the mark while Home comes */
+    if (motion_factor() > 0.0001f && la > 0.002f) { float ph = (float)fmod(t / 2.2, 1.0) * 6.2832f; int n = 26; float span = 1.9f, rr = R + 30;
+      for (int i = 0; i < n; i++) { float u = (float)i / (float)(n - 1), an = ph - span * 0.5f + span * u; gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, 1.8f + 2.0f * u, RGBA(0xb7, 0x9c, 0xff, (int)((10 + 78 * u * u) * la))); } } }
   gfx_scale_push(s, s, cx, cy);
   gfx_opacity_push(k); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, RGB(0x6a, 0x45, 0xe0), RGB(0x2f, 0x1a, 0x9e)); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, WHITE_A(26), WHITE_A(0)); /* (its light from the top, inside the circle) */ gfx_opacity_pop();
   { float S = 2 * R * 512 / 264.0f; gfx_opacity_push(kp); icon_draw("o_play", cx - S * 256 / 512 + 6 * (1 - kp), cy - S * 226 / 512, S, WHITE_A(255)); gfx_opacity_pop(); }
