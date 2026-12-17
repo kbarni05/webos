@@ -1136,12 +1136,46 @@ typedef struct { unsigned long long h; SubEntry *subs; int n; } StreamSubs;
 #define SSUBS_CAP 32
 static StreamSubs ssubs[SSUBS_CAP]; static int ssubsAt;
 static unsigned long long str_hash(const char *s) { unsigned long long h = 1469598103934665603ULL; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL; return h; }
-static void stream_subs_keep(const char *key, const cJSON *arr, const char *addon) {
+/* an addon's answer may name a file by the address its own machine sees (127.0.0.1 / localhost) or as a local path; a
+   self-hosted addon reached over the home network is joined to the addon's own LAN address instead, so a PC's Local
+   Files addon works from the TV and the phone too */
+static void base_auth(const char *base, char *out, size_t cap) {
+  out[0] = 0; if (!base || !*base) return; const char *s = strstr(base, "://"); if (!s) return;
+  const char *h = s + 3, *e = h + strcspn(h, "/?#"); size_t sl = (size_t)(s - base);
+  if (sl + 3 + (size_t)(e - h) + 1 > cap) return;
+  snprintf(out, cap, "%.*s://%.*s", (int)sl, base, (int)(e - h), h);
+}
+static int hp_loopback(const char *hp, size_t n) {
+  char h[128]; size_t k = 0;
+  if (n >= 2 && hp[0] == '[') { const char *br = memchr(hp, ']', n); if (!br) return 0; k = (size_t)(br - hp + 1); if (k >= sizeof h) return 0; memcpy(h, hp, k); h[k] = 0; return !strcmp(h, "[::1]") || !strcmp(h, "[::]"); }
+  while (k < n && hp[k] != ':' && k < sizeof h - 1) { h[k] = hp[k]; k++; } h[k] = 0;
+  return !strcasecmp(h, "localhost") || !strncmp(h, "127.", 4) || !strcmp(h, "0.0.0.0");
+}
+static int fix_addon_url(char *out, size_t cap, const char *url, const char *base) {
+  if (!out || cap < 2) return 0; out[0] = 0; if (!url || !*url) return 0;
+  char auth[600]; base_auth(base, auth, sizeof auth);
+  int abs = strstr(url, "://") != NULL;
+  if (auth[0] && !abs && url[0] != '/' && strncmp(url, "magnet:", 7) && strncmp(url, "p2p:", 4) && strncmp(url, "ytid:", 5)) {
+    if ((size_t)snprintf(out, cap, "%s/%s", base, url) < cap) return 1; out[0] = 0; return 0; }
+  if (auth[0] && url[0] == '/' && url[1] == '/') { const char *sc = strstr(auth, "://"); size_t sl = sc ? (size_t)(sc - auth) : 0;
+    if ((size_t)snprintf(out, cap, "%.*s:%s", (int)sl, auth, url) < cap) return 1; out[0] = 0; return 0; }
+  if (auth[0] && url[0] == '/') { if ((size_t)snprintf(out, cap, "%s%s", auth, url) < cap) return 1; out[0] = 0; return 0; }
+  if (abs && auth[0] && net_is_lan_url(auth)) {
+    const char *sc = strstr(url, "://"), *hp = sc + 3, *he = hp + strcspn(hp, "/?#"), *at = memchr(hp, '@', (size_t)(he - hp)); if (at) hp = at + 1;
+    if (hp_loopback(hp, (size_t)(he - hp))) {
+      const char *ba = strstr(auth, "://");
+      if (ba && !hp_loopback(ba + 3, strlen(ba + 3))) { if ((size_t)snprintf(out, cap, "%s%s", auth, he) < cap) return 1; out[0] = 0; return 0; }
+    }
+  }
+  if (strlen(url) < cap) { snprintf(out, cap, "%s", url); return 1; }
+  return 0;
+}
+static void stream_subs_keep(const char *key, const cJSON *arr, const char *addon, const char *base) {
   int n = cJSON_GetArraySize(arr); if (!key[0] || n <= 0) return; if (n > 40) n = 40;
   unsigned long long h = str_hash(key); StreamSubs *e = NULL; for (int i = 0; i < SSUBS_CAP; i++) if (ssubs[i].h == h) e = &ssubs[i];
   if (!e) { e = &ssubs[ssubsAt]; ssubsAt = (ssubsAt + 1) % SSUBS_CAP; } free(e->subs); e->h = h; e->subs = calloc(n, sizeof *e->subs); e->n = 0;
   const cJSON *x; cJSON_ArrayForEach(x, arr) { if (e->n >= n) break; const char *u = js_str(x, "url", NULL); if (!u || !*u) continue; SubEntry *o = &e->subs[e->n++];
-    copy_str(o->url, sizeof o->url, u); copy_str(o->lang, sizeof o->lang, js_str(x, "lang", "und")); for (char *p = o->lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
+    { char fx[SB_SUB_URL]; if (!fix_addon_url(fx, sizeof fx, u, base)) snprintf(fx, sizeof fx, "%s", u); copy_str(o->url, sizeof o->url, fx); } copy_str(o->lang, sizeof o->lang, js_str(x, "lang", "und")); for (char *p = o->lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
     copy_str(o->label, sizeof o->label, js_str(x, "label", "")); copy_str(o->addon, sizeof o->addon, addon); o->from = SUB_STREAM; o->n = e->n; o->forced = forcedsubs_entry(x, o->label); }
 }
 int sb_stream_subs(const Stream *s, SubEntry **out) {
@@ -1162,11 +1196,11 @@ static int magnet_url(const char *m, char *out, size_t cap) {
 }
 int sb_magnet_url(const char *m, char *out, size_t cap) { return magnet_url(m, out, cap); }
 /* one stream object as the app keeps it; 0 when it has nothing to play or open */
-static int stream_parse(Stream *o, const cJSON *s, const char *addon) {
+static int stream_parse(Stream *o, const cJSON *s, const char *addon, const char *base) {
   memset(o, 0, sizeof *o); if (!cJSON_IsObject(s)) return 0;
   const char *url = js_str(s, "url", NULL), *yt = js_str(s, "ytId", NULL), *ih = js_str(s, "infoHash", NULL), *ext = js_str(s, "externalUrl", NULL);
   if (url && !strncmp(url, "magnet:", 7)) { if (!magnet_url(url, o->url, sizeof o->url)) return 0; o->p2p = 1; }
-  else if (url && *url) { if (strlen(url) >= sizeof o->url) { fprintf(stderr, "[streams] %s: a %u-byte address is too long to keep, left out\n", addon, (unsigned)strlen(url)); return 0; } copy_str(o->url, sizeof o->url, url); } /* cut short it would only ever 404 */
+  else if (url && *url) { char fx[SB_URL_MAX]; if (!fix_addon_url(fx, sizeof fx, url, base)) { fprintf(stderr, "[streams] %s: a %u-byte address is too long to keep, left out\n", addon, (unsigned)strlen(url)); return 0; } copy_str(o->url, sizeof o->url, fx); } /* cut short it would only ever 404 */
   else if (yt && *yt) snprintf(o->url, sizeof o->url, "ytid:%s", yt); /* played through the trailers' YouTube path */
   else if (ih && *ih) { const cJSON *fi = cJSON_GetObjectItemCaseSensitive(s, "fileIdx"); int o2 = cJSON_IsNumber(fi) ? snprintf(o->url, sizeof o->url, "p2p://%s/%d?", ih, (int)fi->valuedouble) : snprintf(o->url, sizeof o->url, "p2p://%s/?", ih);
     if (o2 < 0) o2 = 0; else if ((size_t)o2 >= sizeof o->url) o2 = (int)sizeof o->url - 1;
@@ -1178,7 +1212,7 @@ static int stream_parse(Stream *o, const cJSON *s, const char *addon) {
   const cJSON *bh = js_obj(s, "behaviorHints"); copy_str(o->filename, sizeof o->filename, js_str(bh, "filename", "")); copy_str(o->binge, sizeof o->binge, js_str(bh, "bingeGroup", ""));
   o->notWeb = js_bool(bh, "notWebReady", 0); o->size = js_numstr(bh, "videoSize", 0); copy_str(o->hash, sizeof o->hash, js_str(bh, "videoHash", ""));
   const cJSON *ph = js_obj(bh, "proxyHeaders"); if (o->url[0] && !o->p2p && strncmp(o->url, "ytid:", 5)) { hdr_lines(js_obj(ph, "request"), o->hdrs, sizeof o->hdrs); hdr_lines(js_obj(ph, "response"), o->rhdrs, sizeof o->rhdrs); }
-  const cJSON *subs = js_arr(s, "subtitles"); o->nsubs = subs ? cJSON_GetArraySize(subs) : 0; if (o->nsubs) stream_subs_keep(o->url[0] ? o->url : o->ext, subs, addon);
+  const cJSON *subs = js_arr(s, "subtitles"); o->nsubs = subs ? cJSON_GetArraySize(subs) : 0; if (o->nsubs) stream_subs_keep(o->url[0] ? o->url : o->ext, subs, addon, base);
   return 1;
 }
 typedef struct { unsigned tok; int pending, total, cancelled, count, keep; char vid[SB_VID]; StreamPartCb part; StreamDoneCb done; StreamAnsCb ans; void *ud; cJSON *own; } StreamReq;
@@ -1193,13 +1227,13 @@ void sb_trim_caches(int aggressive) {
   for (int i = 0; i < KEPT_N; i++) if (KEPT[i].arr && (aggressive || now - KEPT[i].at >= 600000)) { cJSON_Delete(KEPT[i].arr); KEPT[i].arr = NULL; KEPT[i].at = 0; }
   if (aggressive) { for (int i = 0; i < SSUBS_CAP; i++) { free(ssubs[i].subs); ssubs[i].subs = NULL; ssubs[i].n = 0; ssubs[i].h = 0; } }
 }
-typedef struct { StreamReq *req; int idx; char name[96]; Uint32 at; } StreamPart; /* (at: when it was asked, for the answer's line in the log) */
+typedef struct { StreamReq *req; int idx; char name[96], base[SB_ADDON_BASE]; Uint32 at; } StreamPart; /* (at: when it was asked, for the answer's line in the log) */
 static unsigned streamTok;
 static void streams_answer(StreamPart *p, const cJSON *arr) {
   StreamReq *r = p->req; const cJSON *s;
   StreamGroup g; copy_str(g.name, sizeof g.name, p->name); int na = arr ? cJSON_GetArraySize(arr) : 0; if (!r->ans && na > 40) na = 40; /* the best-stream pick reads all of them, as the web does: a 4K-first addon lists its 1080p files late */
   g.items = calloc(na ? na : 1, sizeof(Stream)); g.n = 0;
-  if (arr) cJSON_ArrayForEach(s, arr) { if (g.n >= na) break; if (stream_parse(&g.items[g.n], s, p->name)) g.n++; }
+  if (arr) cJSON_ArrayForEach(s, arr) { if (g.n >= na) break; if (stream_parse(&g.items[g.n], s, p->name, p->base)) g.n++; }
   r->total += g.n; if (g.n) r->part(&g, p->idx, r->ud); else free(g.items);
 }
 static void stream_part_done(StreamPart *p) {
@@ -1253,7 +1287,7 @@ static unsigned streams_req(const char *type, const char *vid, int only, StreamP
     if (only < 0 && sb_addon_health_paused(addon_name(ad))) { fprintf(stderr, "[addon] circuit open for %s, skipping\n", addon_name(ad)); idx++; continue; }
     if (r->keep) { char ak[150], bk[168]; sb_addon_key(ad, ak, sizeof ak); snprintf(bk, sizeof bk, "adBest_%s", ak); if (!strcmp(store_get(bk, "true"), "false")) { idx++; continue; } } /* (#13: per-addon auto-best opt-out) */
     StreamPart *p = calloc(1, sizeof *p); p->req = r; p->idx = idx++; p->at = SDL_GetTicks(); copy_str(p->name, sizeof p->name, addon_name(ad));
-    char base[SB_ADDON_BASE], url[SB_ADDON_REQ], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq); addon_url(url, sizeof url, base, "stream", type, vid, NULL); addon_q_add(url, sizeof url, aq);
+    char base[SB_ADDON_BASE], url[SB_ADDON_REQ], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); copy_str(p->base, sizeof p->base, base); addon_query(ad, aq, sizeof aq); addon_url(url, sizeof url, base, "stream", type, vid, NULL); addon_q_add(url, sizeof url, aq);
     r->pending++; if (!r->keep && kept_get(vid, p->idx)) { net_file("", on_kept_streams, p); continue; } /* (just asked by the check: its answer, on the next frame) */
     net_get_timeout(url, toMs, on_streams, p); } /* slow debrid addons and on-demand scrapers */
   r->count = r->pending; if (!r->pending) { done(0, ud); free(r); return 0; }

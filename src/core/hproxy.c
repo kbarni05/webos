@@ -395,7 +395,7 @@ int hproxy_tap_url(const char *url, const HpTapOps *ops, void *ud, char *out, si
   if (ops && ud) { e->tap = ops; e->tapUd = ud; ops->ref(ud, 1); }
   const char *q = strchr(url, '?'), *sl = url; for (const char *p = url; *p && (!q || p < q); p++) if (*p == '/') sl = p + 1;
   size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) nl = 0;
-  snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%.*s", port, e->id, (int)nl, sl);
+  { char seg[128], enc[400]; snprintf(seg, sizeof seg, "%.*s", (int)nl, sl); pct_enc(seg, enc, sizeof enc); snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%s", port, e->id, enc); } /* (a space or an accent in a file's name: encoded, so the TV's player takes the address) */
   pthread_mutex_unlock(&mu); return 1;
 }
 void hproxy_tap_set(const char *localUrl, const HpTapOps *ops, void *ud) { unsigned id; const char *p = localUrl ? strstr(localUrl, "/s/") : NULL; if (!p || sscanf(p, "/s/%u", &id) != 1) return;
@@ -410,7 +410,7 @@ int hproxy_url(const char *url, const char *req, const char *resp, char *out, si
   /* the file's name stays at the end: players and the subtitle reader guess the container from it */
   const char *q = strchr(url, '?'), *sl = url; for (const char *p = url; *p && (!q || p < q); p++) if (*p == '/') sl = p + 1;
   size_t nl = q ? (size_t)(q - sl) : strlen(sl); if (nl > 120) nl = 0;
-  snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%.*s", port, e->id, (int)nl, sl);
+  { char seg[128], enc[400]; snprintf(seg, sizeof seg, "%.*s", (int)nl, sl); pct_enc(seg, enc, sizeof enc); snprintf(out, cap, "http://127.0.0.1:%d/s/%u/%s", port, e->id, enc); } /* (a space or an accent in a file's name: encoded, so the TV's player takes the address) */
   pthread_mutex_unlock(&mu); return 1;
 }
 int hproxy_blob(const char *name, const char *ctype, const char *body, size_t len, char *out, size_t cap) {

@@ -375,7 +375,7 @@ static void fail(const char *t) { if (live_title() && !P.isTrailer && P.open && 
 static int tv_code(const char *tv, int lo, int hi) { for (const char *p = tv; p && *p; p = strstr(p, "; "), p = p ? p + 2 : NULL) { int k = atoi(p); if (k >= lo && k <= hi) return 1; } return 0; }
 static const char *fail_reason(void) {
   const char *tv = video_error(); char lab[1100]; snprintf(lab, sizeof lab, "%s %s", P.sname, P.st.filename); for (char *c = lab; *c; c++) *c = (char)tolower((unsigned char)*c);
-  const TvCaps *c = best_caps(); int http = !P.isP2p && !strncmp(P.url, "http", 4) && P.sizeTok;
+  const TvCaps *c = best_caps(); int localP2p = P.isP2p && !strncmp(P.url, "http://127.0.0.1", 16); int http = (!P.isP2p || !localP2p) && !strncmp(P.url, "http", 4) && P.sizeTok; /* (a torrent server on the home network is an HTTP stream; only the on-device engine is loopback) */
   fprintf(stderr, "[player] why: tv \"%s\", %s %d, peers \"%s\"\n", tv, P.isP2p ? "torrent" : "http", P.httpSt, P.p2pLine);
   if (http && P.httpSt == 0) return T("The stream’s server didn’t answer");
   if (http && (P.httpSt == 401 || P.httpSt == 403)) return T("The stream’s server refused it: check your debrid account");
@@ -387,7 +387,7 @@ static const char *fail_reason(void) {
      even on a torrent with few peers, which only waits for data, it does not end in these */
   int fmtRefused = tv_code(tv, 201, 201) || tv_code(tv, 203, 204) || strstr(tv, "Codec") || strstr(tv, "Demultiplex");
   { char raw[1100]; snprintf(raw, sizeof raw, "%s %s", P.sname, P.st.filename); fmtRefNow = fmtRefused ? 0x100 | best_fmt_blame(raw) : 0; } /* (fail reads it: the format the refusal is put down to) */
-  if (P.isP2p && !fmtRefused && (!P.p2pLine[0] || atoi(P.p2pLine) < 2)) return T("Not enough peers yet");
+  if (localP2p && !fmtRefused && (!P.p2pLine[0] || atoi(P.p2pLine) < 2)) return T("Not enough peers yet");
   if (strstr(tv, "Network") || tv_code(tv, 300, 399)) return T("The connection to the stream dropped");
   int hevc = has_word(lab, "x265") || has_word(lab, "h265") || strstr(lab, "h.265") || strstr(lab, "h 265") || has_word(lab, "hevc"), ten = strstr(lab, "10bit") || strstr(lab, "10 bit") || strstr(lab, "10-bit") || has_word(lab, "hdr") || has_word(lab, "hdr10");
   char hdr[64]; best_hdr_of(P.sname, hdr, sizeof hdr); const char *res = best_res_of(P.sname);
@@ -2804,7 +2804,10 @@ static void start_video(void) {
   P.vidAt = now_(); P.started = 1; P.isTrailer = !strcmp(P.type, "other"); P.isHls = strstr(P.url, ".m3u8") != NULL;
   sleep_apply_setting(); P.audDelay = atoi(store_get("audDelayMs", "0")) / 1000.0; P.dualOn = store_get("subsDualLang", "")[0] != 0; P.dualUrl[0] = 0; subs_free(P.dualCues, P.nDualCues); P.dualCues = NULL; P.nDualCues = 0;
   { extern void best_ctx(void); best_ctx(); p2p_storage_ctx(); } /* (the reports' "tv" and "storage" lines, written when they changed: every summary has them) */
-  relay_drop(); if (!P.adopt && !P.isHls && !P.isTrailer && !P.isP2p && !strncmp(P.url, "http", 4) && strncmp(P.url, "http://127.0.0.1", 16) && relay_wanted() && hproxy_tap_url(P.url, NULL, NULL, P.relay, sizeof P.relay)) fprintf(stderr, "[player] through the app's relay (subtitles from the film's own bytes)\n"); else P.relay[0] = 0; P.liveStream = P.hlsVod = 0; liveTok++; for (int i = 0; i < LIVE_RELOADS; i++) liveRe[i] = -1e9;
+  { int lanUrl = net_is_lan_url(P.url), remoteTor = P.isP2p && !strncmp(P.url, "http", 4) && strncmp(P.url, "http://127.0.0.1", 16);
+    /* home-network streams stay on the relay: the TV's own player can't resolve the TV jail's names or take a self-signed LAN certificate; a torrent server on the network is an HTTP stream too */
+    relay_drop(); if (!P.adopt && (!P.isHls || lanUrl) && !P.isTrailer && (!P.isP2p || remoteTor) && !strncmp(P.url, "http", 4) && strncmp(P.url, "http://127.0.0.1", 16) && relay_wanted() && hproxy_tap_url(P.url, NULL, NULL, P.relay, sizeof P.relay)) fprintf(stderr, "[player] through the app's relay (subtitles from the film's own bytes)\n"); else P.relay[0] = 0; }
+  P.liveStream = P.hlsVod = 0; liveTok++; for (int i = 0; i < LIVE_RELOADS; i++) liveRe[i] = -1e9;
   best_caps_probe(NULL, NULL); /* (once: kept) */
   video_start_silent(pw_wanted()); /* (to be held for its previews: it loads silent) */
   if (P.adopt) { fprintf(stderr, "[player] taking the preview's playback as it plays%s\n", adoptFull ? " (full screen already)" : ""); P.liveT0 = now_(); P.steadyAt = now_() - 1; growPending = !adoptFull; growAt = 0; planeAt = 0; memcpy(planeSent, growR, sizeof planeSent); if (P.isTrailer) video_set_volume(100, 350); } /* (it grows once the page under it is pictured) */ /* (already loaded and running) */
@@ -3453,18 +3456,18 @@ void player_tick(float dt) {
   if (vs == VID_ERROR && !P.failed && P.started && P.isP2p && !P.p2pRetried && p2p_moved_recently()) { /* the torrent's storage moved (a USB drive pulled out): the same stream once more, same moment */
     P.p2pRetried = 1; P.startAt = P.lastPos > 0 ? P.lastPos : 0; P.didResume = 0; P.live = 0; fprintf(stderr, "[player] stream error after the torrent storage moved: again at %.0f s\n", P.startAt); video_load(P.url); tv_text_again(); vs = video_state(); }
   if (vs == VID_ERROR && !P.failed && P.started && live_reload("stream error")) vs = video_state();
-  if (vs == VID_ERROR && !P.failed && P.started && P.relay[0] && !P.relayOff) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = at; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay, at the same moment) */
+  if (vs == VID_ERROR && !P.failed && P.started && P.relay[0] && !P.relayOff && !net_is_lan_url(P.url)) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = at; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay, at the same moment) */
   if (vs == VID_ERROR && !P.failed && P.started) {
     if (P.isTrailer && trailer_step_down("stream error", P.live)) vs = video_state();
     else if (P.alt[0] && !P.altTried) { P.altTried = 1; fprintf(stderr, "[player] error, the fallback URL\n"); double at = P.lastPos > 1 ? P.lastPos : 0; if (at > 0) { P.startAt = P.lastPos; P.didResume = 0; } P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.vidAt = now_(); P.curAud = -1; P.infoKey[0] = 0; video_load(P.alt); tv_text_again(); vs = video_state(); }
-    else if (!P.isTrailer && !live_title() && P.streamRetries < 2 && ({ const char *tv = video_error(); (tv && (strstr(tv, "Network") || tv_code(tv, 300, 399))) || P.played > 2.0 || P.lastPos > 2.0; })) {
+    else if (!P.isTrailer && !live_title() && P.streamRetries < (net_is_lan_url(P.url) ? 3 : 2) && ({ const char *tv = video_error(); (tv && (strstr(tv, "Network") || tv_code(tv, 300, 399))) || P.played > 2.0 || P.lastPos > 2.0; })) {
       /* a stream that drops mid-film (network hiccup, lost peers, a decoder restart): wait a moment and pick it up at the same place, instead of stopping on the error screen */
       if (!P.streamErrAt) { P.streamErrAt = now_(); P.live = 0; P.liveT0 = 0; P.steadyAt = 0; P.errAt = 0; set_status(T("Reconnecting…")); if (status[0]) status_apply(status); }
-      if (now_() - P.streamErrAt >= 1.2) {
+      if (now_() - P.streamErrAt >= 1.2 + P.streamRetries * 0.6) {
         double at = P.lastPos > 1 ? P.lastPos : 0;
         P.streamRetries++; P.streamErrAt = 0; P.streamOkAt = now_(); P.startAt = at; P.didResume = 0; P.curAud = -1; P.infoKey[0] = 0; P.vidAt = now_(); P.steadyAt = 0;
         const char *u = P.altTried && P.alt[0] ? P.alt : play_url();
-        fprintf(stderr, "[player] stream interrupted after %.0f s: reconnecting (%d/2) at %.0f s\n", P.played, P.streamRetries, at);
+        fprintf(stderr, "[player] stream interrupted after %.0f s: reconnecting (%d/%d) at %.0f s\n", P.played, P.streamRetries, net_is_lan_url(P.url) ? 3 : 2, at);
         video_load(u); tv_text_again(); vs = video_state();
       }
     }
