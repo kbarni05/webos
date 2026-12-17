@@ -1,5 +1,17 @@
 # Changelog (recent releases)
 
+## v1.2.63
+- **Smart Auto-Failover (`autoTryNext`):** Fatal stream errors now display a cancelable 3-second countdown (`Back` cancels, `OK` jumps immediately, capped at 3 retries per video) that automatically switches to the next best stream. Configurable in Settings → Playback and Player Studio → Skip & Progress.
+- **MKV Header Peek in Stream Picker:** Hold `OK` or press `Right` on **any** stream row to open the liquid-glass details panel and automatically inspect the actual embedded video codec/Dolby Vision profile, audio tracks (language, codec, channels) and subtitle languages via a lightweight 1-shot header Range probe.
+- **TV ↔ Phone 1-Click Handoff:** Encrypted Cloud Sync now carries a fresh cross-device handoff bookmark (auto-published on pause/exit or sent immediately via colour-key shortcut). Home displays a 1-click liquid-glass **Continue from Phone / TV** banner (`Blue` key or pointer click) alongside controls in Settings → Cloud sync.
+- **Addon Speed & Health Monitor:** Added **Test all addons** in Settings → Addons to ping all enabled addons concurrently, displaying live latency, success rate, HTTP status and circuit-breaker pause state. Fixed latent LRU slot-overwrite bug in `ah_slot()`.
+- **OLED Care in Player Studio & Settings:** Added subtle anti-burn-in **Subtitle pixel shift** (`±3 px` gentle 45 s drift) and **HDR subtitle brightness** auto-dimming (`55%–100%`, default `75%`) whenever HDR10 / Dolby Vision / HLG playback is active (with proper HDR cache invalidation in `sub_style()`).
+- **Live Stream Diagnostics (Stats for nerds):** Expanded to show live relay throughput (`Mbps`), film average bitrate, total MB relayed, active path (`Local relay` / `Direct HTTP` / `DV 8.1 HLS` / `Audio HLS` / `Torrent P2P`), transparent resume count, upstream HTTP status, stall count, speed-adjusted end time, and live buffering Mbps capsule.
+- **QoL & proactive bugfixes:**
+  - Added **Resume rewind buffer** (`0 / 3 / 5 / 10 s`, default `3 s`), **Confirm Back to exit** accidental-exit guard, persistent **Stream Picker sort mode** (`streamsSortMode`), **Reset progress** action in card menu, and 5 new colour-key shortcuts (`Send to another device`, `Cycle subtitle track`, `Cycle audio track`, `Auto-sync subtitles`, `Cycle HDR subtitle brightness`).
+  - Fixed speed-adjusted `"Ends at"` wall clock & `clockFormat` cache invalidation, deduplicated `seekLongStep` & added missing `ambientSpeed` + all new keys to E2EE Cloud Sync (`setsync.c`), widened sync snapshot buffer to 512 B, fixed `streams.c` plain-row info panel headings, and reset per-entry relay stats on slot reuse.
+  - Complete natural Hungarian localization (`0 missing` keys).
+
 ## v1.2.62
 - **Stream stability & relay hardening (big fix):**
   - **Transparent mid-stream resume in relay:** if a debrid/CDN/proxy drops a connection mid-stream (token expiry, TCP reset, idle pause) while the TV is still reading, the local relay seamlessly reconnects upstream at the exact byte offset (`Range: bytes=<at>-<end>`) without closing the TV's socket.

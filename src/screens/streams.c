@@ -19,6 +19,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/hit.h"
+#include "core/store.h"
+#include "core/mkvsubs.h"
+#include "core/hproxy.h"
 #include "core/stremio.h"
 #include "core/json.h"
 
@@ -51,6 +54,7 @@ static struct {
   int pend, asked; Tween leftA; char left[96], leftOld[96]; double leftAt; /* the addons still to answer: said beside the spinner once a wait is noticed ("2 add-ons left"), a new count fading in over the last */
   /* the best pick: where the focus came to rest (its hint after 3 s), OK held on it, its details panel */
   double restAt; int restKey; int holding, swelled; double holdAt; int info; Tween infoK; QT infoY; float infoH, infoW, infoFrom[4], infoTo[4]; const Stream *infoS; SGlass pglass;
+  char peekUrl[SB_URL_MAX]; int peekDone; MkvPeek peek; /* #4 MKV header peek in details panel */
   /* measured once, not per frame: each row's header line (in layout), the chips' words and widths (chipsLaid), the total */
   char nm[MAXITEMS][600]; int total, prefTotal, uhdTotal, fhdTotal, cachedTotal, chipsLaid; char chLbl[MAXCHIPS][120], chCnt[MAXCHIPS][12]; float chW[MAXCHIPS]; unsigned chLg;
 } S;
@@ -191,7 +195,7 @@ void streams_show(const char *type, const char *id, const char *vid, const char 
   int isLive = !strcmp(type, "events") || !strcmp(type, "event") || !strcmp(type, "sport") || !strcmp(type, "sports") || !strcmp(type, "live") || !strcmp(type, "tv") || !strcmp(type, "channel");
   if (!strcmp(k, S.key) && (S.loading || (!isLive && S.ng && S.total > 0 && app_now() - S.t < 120))) { render_chips(); rebuild(); return; }
   snprintf(S.key, sizeof S.key, "%s", k); S.t = app_now(); S.n = 0; S.idx = 0; S.nseen = 0; S.bestShown = 0; groups_clear(); snprintf(S.type, sizeof S.type, "%s", type); snprintf(S.id, sizeof S.id, "%s", id); snprintf(S.vid, sizeof S.vid, "%s", vid);
-  S.filter = -1; S.chipIdx = 0; S.sortMode = 0; S.nchips = 0; S.tok++; S.loading = 1; qt_set(&S.chipsX, 0); qt_set(&S.listY, 0);
+  S.filter = -1; S.chipIdx = 0; S.sortMode = atoi(store_get("streamsSortMode", "0")) % 3; if (S.sortMode < 0) S.sortMode = 0; S.nchips = 0; S.tok++; S.loading = 1; qt_set(&S.chipsX, 0); qt_set(&S.listY, 0);
   Stream r; if (sb_resume_stream(id, vid, &r)) { Stream x = r; /* (it keeps its addon: played again, it is remembered as that addon's, not as "Last used") */ snprintf(x.name, sizeof x.name, "%s", T("Resume last stream")); S.resumeSum[0] = 0; { BestRate br; memset(&br, 0, sizeof br); best_rate(&r, NULL, -1, 100, &br); snprintf(S.resumeSum, sizeof S.resumeSum, "%s", br.sum); } /* its specs laid out as the best fit's are */
     add(&x, 1, 0, T("Last used"), 1); }
   else rebuild();
@@ -217,22 +221,61 @@ static void play(int i) { const Stream *s = S.items[i]; fpill_press(&S.pill);
 #define INFO_M 64.0f   /* the screen's safe margin */
 static const char *INFO_LBL[3] = { "Name", "Description", "File" };
 static const char *info_text(const Stream *s, int i) { return i == 0 ? s->name : i == 1 ? s->title : s->filename; }
-static const char *info_title(void) { return S.idx < S.n && S.kind[S.idx] == R_RESUME ? T("Resume last stream") : T("Best fit for this TV"); } /* the details panel's heading: the row it came from */
-static void info_sub(const Stream *s, char *out, size_t cap) { const char *sum = S.idx < S.n && S.kind[S.idx] == R_RESUME ? S.resumeSum : S.bestSum; snprintf(out, cap, "%s%s%s", s->addon, s->addon[0] && sum[0] ? "  \xc2\xb7  " : "", sum); }
+static const char *info_title(void) {
+  if (S.idx < S.n && S.kind[S.idx] == R_RESUME) return T("Resume last stream");
+  if (S.idx < S.n && S.kind[S.idx] == R_BEST) return T("Best fit for this TV");
+  return T("Stream details");
+}
+static void info_sub(const Stream *s, char *out, size_t cap) {
+  const char *sum = "";
+  if (S.idx < S.n && S.kind[S.idx] == R_RESUME) sum = S.resumeSum;
+  else if (S.idx < S.n && S.kind[S.idx] == R_BEST) sum = S.bestSum;
+  else { static char brs[192]; BestRate br; memset(&br, 0, sizeof br); best_rate(s, NULL, -1, 100, &br); snprintf(brs, sizeof brs, "%s", br.sum); sum = brs; }
+  snprintf(out, cap, "%s%s%s", s->addon, s->addon[0] && sum[0] ? "  \xc2\xb7  " : "", sum);
+}
+static void peek_format(const MkvPeek *pk, char *out, size_t cap) {
+  size_t o = 0; out[0] = 0;
+  if (pk->vcodec[0]) {
+    char dv[32] = "";
+    if (pk->dvProfile > 0) snprintf(dv, sizeof dv, " · Dolby Vision P%d%s", pk->dvProfile, pk->dvEl ? " (EL)" : "");
+    o += snprintf(out + o, cap - o, "%s: %s%s\n", T("Video"), pk->vcodec, dv);
+  }
+  if (pk->naudio > 0 && o + 16 < cap) {
+    o += snprintf(out + o, cap - o, "%s: ", T("Audio"));
+    for (int i = 0; i < pk->naudio && o + 16 < cap; i++) o += snprintf(out + o, cap - o, "%s%s", i ? " · " : "", pk->audio[i]);
+    o += snprintf(out + o, cap - o, "\n");
+  }
+  if (pk->nsubs > 0 && o + 16 < cap) {
+    o += snprintf(out + o, cap - o, "%s: ", T("Subtitles"));
+    for (int i = 0; i < pk->nsubs && o + 12 < cap; i++) o += snprintf(out + o, cap - o, "%s%s", i ? ", " : "", pk->subs[i]);
+  }
+  while (o > 0 && out[o - 1] == '\n') out[--o] = 0;
+}
 /* the widest line of some words (each of their lines measured alone) */
 static float lines_w(const char *t, int px, int wt) { float m = 0; char b[600]; const char *p = t;
   while (*p) { const char *e = strchr(p, '\n'); size_t l = e ? (size_t)(e - p) : strlen(p); if (l >= sizeof b) l = sizeof b - 1; memcpy(b, p, l); b[l] = 0; float w = text_width(b, px, wt, 0); if (w > m) m = w; if (!e) break; p = e + 1; }
   return m; }
 static float info_measure(const Stream *s, float w) {
   char sub[320]; info_sub(s, sub, sizeof sub); float h = text_line_height(30) + 8 + text_wrap_count(sub, w, 3, 24, 600, 0) * 32.0f;
+  if (S.peekUrl[0]) {
+    if (!S.peekDone) h += 24 + text_line_height(21) + 6 + 34.0f;
+    else if (S.peek.state == 1) { char pt[512]; peek_format(&S.peek, pt, sizeof pt); if (pt[0]) h += 24 + text_line_height(21) + 6 + text_wrap_count(pt, w, 12, 24, 600, 0) * 34.0f; }
+  }
   for (int i = 0; i < 3; i++) { const char *t = info_text(s, i); if (!t[0]) continue; h += 26 + text_line_height(21) + 6 + text_wrap_count(t, w, 80, 26, 400, 0) * 36.0f; }
   return h; }
 static void info_open(void) {
   if (S.idx >= S.n) return; const Stream *s = S.items[S.idx]; S.infoS = s; S.info = 1; qt_set(&S.infoY, 0);
+  S.peekUrl[0] = 0; S.peekDone = 0; memset(&S.peek, 0, sizeof S.peek);
+  if (s->url[0] && !strncmp(s->url, "http", 4) && !strstr(s->url, ".m3u8")) {
+    if (s->hdrs[0] || s->rhdrs[0]) hproxy_url(s->url, s->hdrs, s->rhdrs, S.peekUrl, sizeof S.peekUrl);
+    else snprintf(S.peekUrl, sizeof S.peekUrl, "%s", s->url);
+    mkv_peek_start(S.peekUrl);
+    if (mkv_peek_get(S.peekUrl, &S.peek) && S.peek.state != 0) S.peekDone = 1;
+  }
   /* its width: the widest line, between a minimum and the sheet's content; its height: the words, within the screen's margins */
   char sub[320]; info_sub(s, sub, sizeof sub); float nat = fmaxf(text_width(info_title(), 30, 700, -0.2f), lines_w(sub, 24, 600));
   for (int i = 0; i < 3; i++) { const char *t = info_text(s, i); if (t[0]) nat = fmaxf(nat, lines_w(t, 26, 400)); }
-  float cw = clampf(ceilf(nat) + 2, 520, LW - 2 * INFO_PAD); S.infoW = cw; S.infoH = info_measure(s, cw);
+  float cw = clampf(ceilf(nat) + 2, 560, LW - 2 * INFO_PAD); S.infoW = cw; S.infoH = info_measure(s, cw);
   float pw = cw + 2 * INFO_PAD, ph = clampf(S.infoH + 2 * INFO_PAD, 180, SB_H - 2 * INFO_M);
   float rowY = CLIP_Y + LIST_PAD + S.listY.v + S.itemY[S.idx], py = clampf(rowY + S.itemH[S.idx] / 2 - ph / 2, INFO_M, SB_H - INFO_M - ph), rx = app_rtl() ? LW - pw : 0;
   S.infoFrom[0] = 0; S.infoFrom[1] = rowY; S.infoFrom[2] = LW; S.infoFrom[3] = S.itemH[S.idx];
@@ -261,16 +304,15 @@ static int key(int k) {
   if (S.zone == 1) {
     if (k == K_RIGHT) { if (S.chipIdx >= S.nchips - 1) { nudge_start(&S.nudge, k); return 1; } S.chipIdx++; if (S.chips[S.chipIdx] != -6) { S.filter = S.chips[S.chipIdx]; S.idx = 0; S.enterAt = app_now(); rebuild(); } }
     else if (k == K_LEFT) { if (S.chipIdx > 0) { S.chipIdx--; if (S.chips[S.chipIdx] != -6) { S.filter = S.chips[S.chipIdx]; S.idx = 0; S.enterAt = app_now(); rebuild(); } } else streams_close(0); }
-    else if (k == K_OK && S.chipIdx < S.nchips && S.chips[S.chipIdx] == -6) { S.sortMode = (S.sortMode + 1) % 3; S.chipsLaid = 0; S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild(); }
+    else if (k == K_OK && S.chipIdx < S.nchips && S.chips[S.chipIdx] == -6) { S.sortMode = (S.sortMode + 1) % 3; char sm[4]; snprintf(sm, sizeof sm, "%d", S.sortMode); store_set("streamsSortMode", sm); S.chipsLaid = 0; S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild(); }
     else if (k == K_DOWN || k == K_OK) { if (S.n) S.zone = 0; else if (k == K_DOWN) nudge_start(&S.nudge, k); }
     else if (k == K_UP) { if (is_ep_list()) { S.zone = 2; sound_focus(); } else nudge_start(&S.nudge, k); }
     else if (k == K_BACK) streams_close(0);
     return 1; }
   if (k == K_DOWN) { if (S.idx < S.n - 1) S.idx++; else nudge_start(&S.nudge, k); }
   else if (k == K_UP) { if (S.idx > 0) S.idx--; else if (S.nchips > 1) S.zone = 1; else if (is_ep_list()) { S.zone = 2; sound_focus(); } else nudge_start(&S.nudge, k); }
-  else if (k == K_RIGHT) nudge_start(&S.nudge, k);
-  else if (k == K_OK) { if (S.idx < S.n && S.kind[S.idx] != R_PLAIN) { S.holding = 1; S.swelled = 0; S.holdAt = app_now(); } /* a tap plays it, held: its details */
-    else if (S.idx < S.n) play(S.idx); }
+  else if (k == K_RIGHT) { if (S.idx < S.n) info_open(); else nudge_start(&S.nudge, k); }
+  else if (k == K_OK) { if (S.idx < S.n) { S.holding = 1; S.swelled = 0; S.holdAt = app_now(); } } /* a tap plays it, held (or Right): full details + MKV track peek */
   else if (k == K_LEFT || k == K_BACK) streams_close(0);
   return 1;
 }
@@ -331,15 +373,25 @@ static void tick(float dt) {
     tween_to(&S.leftA, S.loading && S.pend > 0 && app_now() - S.t > 1.2 ? 1 : 0, 0.3f, EASE_IN_OUT); tween_tick(&S.leftA, dt); } /* (said only once the wait is noticed: a quick answer never flashes it) */
   tween_tick(&S.phA, dt); tween_tick(&S.msgA, dt); tween_tick(&S.spA, dt); tween_tick(&S.infoK, dt); qt_tick(&S.infoY, dt); sglass_tick(&S.pglass, dt);
   { int rk = S.zone * 1000 + S.idx + (S.idx < S.n ? S.kind[S.idx] * 100000 : 0); if (rk != S.restKey) { S.restKey = rk; S.restAt = app_now(); } }
+  if (S.info && S.infoS && S.peekUrl[0] && !S.peekDone) {
+    MkvPeek pk;
+    if (mkv_peek_get(S.peekUrl, &pk) && pk.state != 0) {
+      S.peek = pk; S.peekDone = 1;
+      S.infoH = info_measure(S.infoS, S.infoW);
+      float ph = clampf(S.infoH + 2 * INFO_PAD, 180, SB_H - 2 * INFO_M);
+      float py = clampf(S.infoTo[1] + S.infoTo[3] / 2 - ph / 2, INFO_M, SB_H - INFO_M - ph);
+      S.infoTo[1] = py; S.infoTo[3] = ph;
+    }
+  }
   if (S.holding) {
-    if (S.zone != 0 || S.idx >= S.n || S.kind[S.idx] == R_PLAIN || !S.open) S.holding = 0;
+    if (S.zone != 0 || S.idx >= S.n || !S.open) S.holding = 0;
     else if (app_hold_k(S.holdAt) >= 1) { S.holding = 0; info_open(); }
     else if (!app_ok_down()) { S.holding = 0; play(S.idx); }
     else if (app_hold_k(S.holdAt) > 0 && !S.swelled) { S.swelled = 1; sound_play(SND_HOLD); } }
 }
 static void chip_focus(int i, int b) { (void)b; if (S.zone != 1 || S.chipIdx != i) { S.zone = 1; S.chipIdx = i; } }
 static void chip_act(int i, int b) { (void)b;
-  if (S.chips[i] == -6) { S.zone = 1; S.chipIdx = i; S.sortMode = (S.sortMode + 1) % 3; S.chipsLaid = 0; S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild(); return; }
+  if (S.chips[i] == -6) { S.zone = 1; S.chipIdx = i; S.sortMode = (S.sortMode + 1) % 3; char sm[4]; snprintf(sm, sizeof sm, "%d", S.sortMode); store_set("streamsSortMode", sm); S.chipsLaid = 0; S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild(); return; }
   if (S.filter != S.chips[i]) { S.zone = 1; S.chipIdx = i; S.filter = S.chips[i]; S.idx = 0; S.enterAt = app_now(); rebuild(); } }
 static void item_focus(int i, int b) { (void)b; if (S.zone != 0 || S.idx != i) { S.zone = 0; S.idx = i; } }
 static void item_act(int i, int b) { (void)b; S.zone = 0; S.idx = i; play(i); }
@@ -409,6 +461,20 @@ static void draw_info(float x0, int rtl) {
   float y = py + INFO_PAD; char sub[320]; info_sub(s, sub, sizeof sub);
   text_draw(info_title(), tx, y, 30, 700, WHITE_A(255), -0.2f, w, al); y += text_line_height(30) + 8;
   y += text_draw_wrapped(sub, tx, y + (32 - text_line_height(24)) / 2, w, 3, 24, 600, ACC3, 0, al, 32) * 32.0f;
+  if (S.peekUrl[0]) {
+    if (!S.peekDone) {
+      y += 24; char lb[64]; snprintf(lb, sizeof lb, "%s", T("File tracks")); text_upper(lb, sizeof lb);
+      text_draw(lb, tx, y, 21, 800, RGB(0x6c, 0xf5, 0xc2), 1.4f, w, al); y += text_line_height(21) + 6;
+      text_draw(T("Inspecting file tracks…"), tx, y + (34 - text_line_height(24)) / 2, 24, 500, WHITE_A(185), 0, w, al); y += 34.0f;
+    } else if (S.peek.state == 1) {
+      char pt[512]; peek_format(&S.peek, pt, sizeof pt);
+      if (pt[0]) {
+        y += 24; char lb[64]; snprintf(lb, sizeof lb, "%s", T("File tracks")); text_upper(lb, sizeof lb);
+        text_draw(lb, tx, y, 21, 800, RGB(0x6c, 0xf5, 0xc2), 1.4f, w, al); y += text_line_height(21) + 6;
+        y += text_draw_wrapped(pt, tx, y + (34 - text_line_height(24)) / 2, w, 12, 24, 600, WHITE_A(245), 0, al, 34) * 34.0f;
+      }
+    }
+  }
   for (int i = 0; i < 3; i++) { const char *t = info_text(s, i); if (!t[0]) continue; y += 26;
     char lb[64]; snprintf(lb, sizeof lb, "%s", T(INFO_LBL[i])); text_upper(lb, sizeof lb);
     text_draw(lb, tx, y, 21, 800, WHITE_A(166), 1.4f, w, al); y += text_line_height(21) + 6;
@@ -524,9 +590,9 @@ static void draw(void) {
     int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, f ? ACC_FG : (ico ? ACC3 : WHITE_A(245)), 0.2f, al, NM_LH);
     ty += nl * NM_LH + 8;
     if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
-    if (S.kind[i] != R_PLAIN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see all of it, faint */
+    if (f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on any stream 3 s: hold OK or press Right to inspect tracks & details */
       if (S.holding || S.info) ha = 0;
-      if (ha > 0) key_hint(rtl ? x0 + 24 + nx : x0 + LW - 24 + nx, iy + 18 + ny + NM_LH / 2, K_OK, T("Hold for details"), col_alpha(ACC_FG, 0.8f * ha), !rtl); /* the remote's OK, then what holding it does */
+      if (ha > 0) key_hint(rtl ? x0 + 24 + nx : x0 + LW - 24 + nx, iy + 18 + ny + NM_LH / 2, K_OK, T("Hold for details"), col_alpha(ACC_FG, 0.8f * ha), !rtl);
       float hk = S.holding ? app_hold_k(S.holdAt) : 0; if (hk > 0) hold_trace_draw(x0 + nx, iy + ny, LW, ih, 18, ease_apply(EASE_IN_OUT, hk)); }
     if (rdy > 0.01f) gfx_offset_pop(); if (fa < 1) gfx_opacity_pop(); }
   gfx_offset_pop(); gfx_clip_pop();
