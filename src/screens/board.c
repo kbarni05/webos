@@ -2392,12 +2392,7 @@ static void board_page(Board *b) {
       gfx_rrect(ex, ey, ew, eh, 26, RGBA(18, 19, 28, 200));
       gfx_ring(ex, ey, ew, eh, 26, 1.2f, WHITE_A(34));
       if (loading) {
-        double ph = fmod(app_now() * 1.4, 1.0);
-        for (int s = 0; s < 10; s++) {
-          float ang = (float)(s * 0.6283185 + ph * 6.283185);
-          float br = 0.25f + 0.75f * (float)s / 9.0f;
-          gfx_circle(ex + 52 + cosf(ang) * 14, ey + eh * 0.5f + sinf(ang) * 14, 2.8f, WHITE_A((int)(235 * br)));
-        }
+        ui_spinner(ex + 52, ey + eh * 0.5f, 15);
         text_draw(T("Loading catalog…"), ex + 90, ey + eh * 0.5f - text_line_height(24) * 0.5f, 24, 600, WHITE_A(225), 0, ew - 110, ALIGN_LEFT);
       } else {
         text_draw(T("No titles in this catalog"), ex + ew * 0.5f, ey + 28, 25, 700, WHITE_A(235), 0, ew - 48, ALIGN_CENTER);
