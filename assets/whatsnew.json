@@ -1,15 +1,15 @@
 {
-  "version": "1.2.49",
+  "version": "1.2.50",
   "items": [
     {
-      "icon": "set_addon",
-      "title": "Catalog-First Liquid Glass Discover Redesign",
-      "text": "Redesigned Discover around a smooth, horizontally scrolling Liquid Glass Catalog Rail with direct one-click pills for every catalog (no unnecessary genre/year filter clutter). Includes compact Type and Catalogs (N) directory pills, an Addon-filtered 2-column Catalog Directory overlay, edge fade masks, and instant catalog switching."
+      "icon": "ps_picture",
+      "title": "Cinema Ambient Light Rework (Scene-Reactive GPU Lightmap)",
+      "text": "Completely rebuilt Ambient Light around a GPU-blurred 16×9 optical lightmap that tracks live film scenes via seek preview keyframes (with seamless 4-tone artwork mood fallback), automatically detects baked-in 2.39:1 letterbox bars on 16:9 movies, preserves pure OLED black during dark scenes, and keeps subtitles crisp with bottom-edge attenuation."
     },
     {
-      "icon": "trailer",
-      "title": "Trailer Revamp & Playback Polish",
-      "text": "Carries forward the smooth Trailer Revamp with automatic stutter step-down, Liquid Glass Fullscreen expand pill with optional Auto-Fullscreen countdown ring, configurable start delay, and Trailer Quality setting."
+      "icon": "st_clock",
+      "title": "5 Ambient Presets, Reactivity Speed & Live Player Studio Preview",
+      "text": "Choose from Off, Subtle, Cinema, Vivid, and studio-grade Warm Bias (6500K), plus Calm / Balanced / Dynamic reactivity speed. Preview changes live in Player Studio's 2.39:1 bars and bind 'Cycle ambient glow' to any colour key."
     },
     "And much more."
   ],

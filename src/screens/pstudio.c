@@ -161,7 +161,9 @@ static void st_layout(SLay *L, int cat) {
   case C_PICT:
     y = si_head(L, y, "Picture size");
     y = si_opts(L, y, "aspectMode");
+    y = si_head(L, y, "Ambient light");
     y = si_step(L, y, "Ambient glow", "ambientGlow");
+    y = si_step(L, y, "Ambient reactivity", "ambientSpeed");
     y = si_head(L, y, "Remote & shortcuts");
     y += si_row(L, IK_SWITCH, y, "Pointer during playback", "playerPtr", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     break;
@@ -451,7 +453,37 @@ static void frame_draw(GLuint t, float asp, float a) {
   if (!t || asp <= 0) gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(0x1c, 0x1a, 0x24), a));
   else { float u0, v0, u1, v1; img_cover_uv(asp, SB_W / SB_H, 0, &u0, &v0, &u1, &v1); float q = (1 - 1 / z) / 2, du = (u1 - u0) * q, dv = (v1 - v0) * q;
     gfx_image(t, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * a)), u0 + du, v0 + dv, u1 - du, v1 - dv); }
-  float hb = bk * (SB_H / 2 - (SB_W / 2.39f / 2) * z); if (hb > 0.5f) { gfx_rect(0, 0, SB_W, hb, BLACK_A((int)(255 * a))); gfx_rect(0, SB_H - hb, SB_W, hb, BLACK_A((int)(255 * a))); } }
+  float hb = bk * (SB_H / 2 - (SB_W / 2.39f / 2) * z);
+  if (hb > 0.5f) {
+    gfx_rect(0, 0, SB_W, hb, BLACK_A((int)(255 * a)));
+    gfx_rect(0, SB_H - hb, SB_W, hb, BLACK_A((int)(255 * a)));
+    /* Live Cinema Ambient Light preview inside the 2.39:1 letterbox bars */
+    const char *ag = store_get("ambientGlow", "cinema");
+    if (strcmp(ag, "off") != 0 && hb > 8.0f) {
+      int warm = !strcmp(ag, "warm"), vivid = !strcmp(ag, "vivid"), cin = !strcmp(ag, "cinema");
+      const char *sp = store_get("ambientSpeed", "balanced");
+      float spd = !strcmp(sp, "dynamic") ? 2.2f : !strcmp(sp, "calm") ? 0.55f : 1.15f;
+      float tm = (float)app_now() * spd;
+      float baseA = (warm ? 0.44f : vivid ? 0.72f : cin ? 0.50f : 0.34f) * a;
+      uint32_t c1 = warm ? RGB(255, 244, 224) : (ACC2 | 0xff000000u);
+      uint32_t c2 = warm ? RGB(255, 240, 214) : (ACC | 0xff000000u);
+      uint32_t c3 = warm ? RGB(255, 244, 224) : col_mix(ACC2 | 0xff000000u, RGB(58, 130, 246), 0.38f);
+      GLuint rad = gfx_radial_tex();
+      float rx = SB_W * 0.46f, ry = hb * 1.85f, dr = sinf(tm) * 110.0f, dr2 = cosf(tm * 0.8f) * 90.0f;
+      gfx_clip_push(0, 0, SB_W, hb);
+      gfx_alpha_tex(rad, SB_W * 0.24f + dr - rx, hb - ry, rx * 2, ry * 2, col_alpha(c1, baseA));
+      gfx_alpha_tex(rad, SB_W * 0.56f + dr2 - rx, hb - ry, rx * 2, ry * 2, col_alpha(c2, baseA * 0.92f));
+      gfx_alpha_tex(rad, SB_W * 0.84f - dr - rx, hb - ry, rx * 2, ry * 2, col_alpha(c3, baseA * 0.86f));
+      gfx_rrect_v(0, 0, SB_W, hb, 0, BLACK_A((int)(228 * a)), BLACK_A((int)(14 * a)));
+      gfx_clip_pop();
+      gfx_clip_push(0, SB_H - hb, SB_W, hb);
+      gfx_alpha_tex(rad, SB_W * 0.26f - dr2 - rx, SB_H - hb - ry, rx * 2, ry * 2, col_alpha(c2, baseA * 0.82f));
+      gfx_alpha_tex(rad, SB_W * 0.58f - dr - rx, SB_H - hb - ry, rx * 2, ry * 2, col_alpha(c3, baseA * 0.78f));
+      gfx_alpha_tex(rad, SB_W * 0.82f + dr2 - rx, SB_H - hb - ry, rx * 2, ry * 2, col_alpha(c1, baseA * 0.82f));
+      gfx_rrect_v(0, SB_H - hb, SB_W, hb, 0, BLACK_A((int)(14 * a)), BLACK_A((int)(234 * a)));
+      gfx_clip_pop();
+    }
+  } }
 /* the next-up card and the skip pill stand where the player puts them; left to right the studio's own column is there,
    so they stand just clear of it */
 static void prompt_place(float *right, float *bottom) { player_studio_prompt_place(right, bottom); if (!app_rtl() && *right > ST_CX - 44) *right = ST_CX - 44; }

@@ -958,3 +958,127 @@ int sp_selftest(void) {
   /* 9. the same-cut check (every quarter) and another release's pictures */
   st_cut_cases();
   fprintf(stderr, stFails ? "[sp-selftest] %d of %d checks FAILED\n" : "[sp-selftest] all ok (%d checks)\n", stFails ? stFails : stChecks, stChecks); return stFails == 0; }
+
+/* ---- Ambient Light scene sampler: zero-jank 16x9 RGB grid + baked-in letterbox fractions from seekprev ---- */
+static void sp_amb_downsample(const unsigned char *rgb, int W, int H, int bt, int bb, unsigned char out[16 * 9 * 3]) {
+  int y0 = bt, y1 = H - bb;
+  if (y1 - y0 < 9) { y0 = 0; y1 = H; }
+  int ah = y1 - y0;
+  for (int gy = 0; gy < 9; gy++) {
+    int py0 = y0 + (gy * ah) / 9, py1 = y0 + ((gy + 1) * ah) / 9;
+    if (py1 <= py0) py1 = py0 + 1;
+    if (py1 > y1) py1 = y1;
+    for (int gx = 0; gx < 16; gx++) {
+      int px0 = (gx * W) / 16, px1 = ((gx + 1) * W) / 16;
+      if (px1 <= px0) px1 = px0 + 1;
+      if (px1 > W) px1 = W;
+      long sr = 0, sg = 0, sb = 0, cnt = 0;
+      int stepY = (py1 - py0) > 12 ? 2 : 1, stepX = (px1 - px0) > 12 ? 2 : 1;
+      for (int y = py0; y < py1; y += stepY) {
+        const unsigned char *row = rgb + (size_t)y * (size_t)W * 3;
+        for (int x = px0; x < px1; x += stepX) {
+          sr += row[x * 3]; sg += row[x * 3 + 1]; sb += row[x * 3 + 2]; cnt++;
+        }
+      }
+      unsigned char *dst = out + (gy * 16 + gx) * 3;
+      if (cnt > 0) { dst[0] = (unsigned char)(sr / cnt); dst[1] = (unsigned char)(sg / cnt); dst[2] = (unsigned char)(sb / cnt); }
+      else { dst[0] = dst[1] = dst[2] = 0; }
+    }
+  }
+}
+int sp_ambient_sample(double t, unsigned char outRgb[16 * 9 * 3], float *barTop, float *barBot) {
+  if (barTop) *barTop = 0.0f;
+  if (barBot) *barBot = 0.0f;
+  if (!outRgb || spMemLvl >= 2) return 0;
+  static const Ctx *lastC; static int lastK = -1, lastValid;
+  static unsigned char lastGrid[16 * 9 * 3];
+  static int learnedK[16], nLearned;
+  pthread_mutex_lock(&gmu);
+  Ctx *c = cur;
+  if (!c) { pthread_mutex_unlock(&gmu); lastC = NULL; lastK = -1; lastValid = 0; nLearned = 0; return 0; }
+  pthread_mutex_lock(&c->mu);
+  c->refs++;
+  pthread_mutex_unlock(&gmu);
+
+  int W = c->W, H = c->H;
+  if (c != lastC) { lastC = c; lastK = -1; lastValid = 0; nLearned = 0; }
+  /* Report symmetric baked-in letterbox bars once 3+ frames confirm them */
+  int bt = 0, bb = 0;
+  if (H > 16 && c->barN >= 3) {
+    bt = c->barT; bb = c->barB;
+    int maxB = H * 18 / 100;
+    if (bt > maxB) bt = maxB;
+    if (bb > maxB) bb = maxB;
+    int minB = H * 45 / 1000; /* >= 4.5% of height */
+    int symTol = H * 45 / 1000 + 2;
+    if (bt >= minB && bb >= minB && abs(bt - bb) <= symTol) {
+      if (barTop) *barTop = (float)bt / (float)H;
+      if (barBot) *barBot = (float)bb / (float)H;
+    } else {
+      bt = 0; bb = 0;
+    }
+  }
+  int k = -1;
+  if (c->nk > 0 && W > 16 && H > 16) {
+    int kb = key_at_or_before(c, t);
+    int a = -1, b = -1;
+    for (int j = kb; j >= 0 && a < 0; j--) if (c->e[j].st == 2 && c->e[j].jpg) a = j;
+    for (int j = kb + 1; j < c->nk && b < 0; j++) if (c->e[j].st == 2 && c->e[j].jpg) b = j;
+    int best = a < 0 ? b : b < 0 ? a : (t - c->kt[a] <= c->kt[b] - t ? a : b);
+    if (best >= 0 && fabs(c->kt[best] - t) <= 24.0) k = best;
+  }
+  if (k < 0) { pthread_mutex_unlock(&c->mu); ctx_drop(c); return 0; }
+  if (lastValid && lastK == k) {
+    memcpy(outRgb, lastGrid, sizeof lastGrid);
+    pthread_mutex_unlock(&c->mu); ctx_drop(c);
+    return 1;
+  }
+  /* Fast path: already decoded in ring[] */
+  const unsigned char *ringRgb = NULL;
+  for (int i = 0; i < RING; i++) if (c->ring[i].rgb && c->ring[i].k == k) { ringRgb = c->ring[i].rgb; break; }
+  if (ringRgb) {
+    sp_amb_downsample(ringRgb, W, H, bt, bb, lastGrid);
+    int dup = 0; for (int i = 0; i < nLearned; i++) if (learnedK[i] == k) dup = 1;
+    if (!dup && c->barN < 16) { if (nLearned < 16) learnedK[nLearned++] = k; bars_learn(c, ringRgb); }
+    lastK = k; lastValid = 1;
+    memcpy(outRgb, lastGrid, sizeof lastGrid);
+    pthread_mutex_unlock(&c->mu); ctx_drop(c);
+    return 1;
+  }
+  /* Slow path (once per keyframe transition, ~0.5 ms): copy JPEG bytes out, decode unlocked */
+  unsigned char *jcopy = NULL; int jlen = 0;
+  if (c->e[k].jpg && c->e[k].len > 0 && c->e[k].len < (1 << 20)) {
+    jlen = c->e[k].len;
+    jcopy = malloc((size_t)jlen);
+    if (jcopy) memcpy(jcopy, c->e[k].jpg, (size_t)jlen);
+  }
+  pthread_mutex_unlock(&c->mu);
+  if (!jcopy) { ctx_drop(c); return 0; }
+  int dw = 0, dh = 0, dn = 0;
+  unsigned char *px = stbi_load_from_memory(jcopy, jlen, &dw, &dh, &dn, 3);
+  free(jcopy);
+  if (!px || dw != W || dh != H) {
+    if (px) stbi_image_free(px);
+    ctx_drop(c);
+    return 0;
+  }
+  pthread_mutex_lock(&c->mu);
+  int dup = 0; for (int i = 0; i < nLearned; i++) if (learnedK[i] == k) dup = 1;
+  if (!dup && c->barN < 16) { if (nLearned < 16) learnedK[nLearned++] = k; bars_learn(c, px); }
+  if (H > 16 && c->barN >= 3) {
+    int nbt = c->barT, nbb = c->barB, maxB = H * 18 / 100, minB = H * 45 / 1000, symTol = H * 45 / 1000 + 2;
+    if (nbt > maxB) nbt = maxB; if (nbb > maxB) nbb = maxB;
+    if (nbt >= minB && nbb >= minB && abs(nbt - nbb) <= symTol) {
+      bt = nbt; bb = nbb;
+      if (barTop) *barTop = (float)bt / (float)H;
+      if (barBot) *barBot = (float)bb / (float)H;
+    }
+  }
+  pthread_mutex_unlock(&c->mu);
+  sp_amb_downsample(px, W, H, bt, bb, lastGrid);
+  stbi_image_free(px);
+  lastK = k; lastValid = 1;
+  memcpy(outRgb, lastGrid, sizeof lastGrid);
+  ctx_drop(c);
+  return 1;
+}
