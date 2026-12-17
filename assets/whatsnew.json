@@ -1,15 +1,15 @@
 {
-  "version": "1.2.52",
+  "version": "1.2.53",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Unified Detail Page, Pre-Play Profanity Advisories & Editorial Fonts",
-      "text": "Redesigned the movie & series detail page with a smooth cinema scrim, zero duplicate ratings, clean box-free synopses (fixing missing ellipsis on wrapped paragraphs), and colour-coded pre-play IMDb Parents Guide / Profanity pills with age certification right before Play. Replaced Inter as the default font with authentic editorial Source Sans 3 (plus IBM Plex Sans, Open Sans & fixed-opsz Inter live in Display Settings)."
+      "title": "Readable Long-Form Text & Balanced Detail Page",
+      "text": "Larger, clearer synopses and episode descriptions on the title page (30 px editorial synopsis, 28 px episode story text) with stronger contrast, and Home & Discover hero descriptions no longer shrink to fit the cast line. The Classic Home hero was rebalanced so the logo, facts, starring line and full synopsis all fit comfortably."
     },
     {
       "icon": "wn_people",
-      "title": "Character Roles, Home/Discover Cast & UI-Language Trailers",
-      "text": "Actor character names and IMDb headshots now populate automatically even without a TMDB key, the top 3–4 starring actors now appear on Home and Discover, and trailers automatically search for a dubbed or subtitled version in your UI language (auto-enabling UI-language captions if only an English trailer exists)."
+      "title": "Cleaner Cast Row & Entity-Safe Names",
+      "text": "The face strip now stays in the content column and never overlaps the poster, actor and character labels are larger and easier to read, duplicate cast entries are merged automatically, and HTML entities in names (such as D&apos;Arcy) are decoded correctly across credits, Home, Discover and the title page."
     },
     "And much more."
   ],
