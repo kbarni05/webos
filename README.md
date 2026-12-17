@@ -11,7 +11,7 @@
 <p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.55)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.56)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;
@@ -36,7 +36,9 @@ LG TVs on **webOS 3 or later (ARM)**.
 
 ---
 
-## Highlights & Enhancements in This Fork (`v1.2.55`)
+## Highlights & Enhancements in This Fork (`v1.2.56`)
+
+See [CHANGELOG.md](CHANGELOG.md) for the recent release notes (v1.2.52 – v1.2.56).
 
 ### Latest upgrades (v1.2.48 – v1.2.55)
 - **Detail page & typography refresh:** unified cinema-scrim detail page, pre-play Parents Guide / profanity pills with age certification, editorial Source Sans 3 default font (IBM Plex Sans, Open Sans & Inter selectable live), larger readable synopses and episode descriptions, character roles on cast portraits, and clean cast rows that never overlap the cover.
@@ -95,6 +97,21 @@ Developed and tested on LG webOS TVs (webOS 3 to 26, ARM). [More](docs/compatibi
 - Sign-in goes directly to Stremio; your credentials stay on the TV.
 - Cloud Sync is optional, end-to-end encrypted (AES-256-GCM), and never syncs your Stremio `authKey`, passwords, or Trakt OAuth tokens.
 - Device/crash reports can be toggled off in *Settings → About*.
+
+## Troubleshooting & FAQ
+- **The Homebrew Channel does not show an update:** check that the repository URL is `https://kbarni05.github.io/webos/apps.json`; the feed is updated with each release. Manual installs can use the latest `.ipk` from Releases.
+- **Cloud Sync is stuck or reports a conflict:** open *Settings → Sync & Account → Cloud settings sync* – it shows the backend, revision and last sync time, and keeps local restore points. Retry with *Sync settings now*; a CAS conflict retries automatically and never overwrites a newer cloud copy.
+- **Something goes wrong / playback problem:** *Settings → About → Report a bug / Share logs* asks what happened, seals the recent logs with device and playback context, and gives a code plus QR to open a prefilled issue. No personal data or typed text is included.
+- **Kids profile:** Settings are locked in Kids mode and leaving it requires a parent profile with a PIN. Set a PIN on the parent profile in *Who's watching → Edit* before enabling Kids mode.
+- **Fonts or translations:** UI fonts are under the SIL OFL 1.1 (see [assets/fonts/README.txt](assets/fonts/README.txt)). Hungarian strings can be checked locally with `python tools/check_i18n.py`.
+
+## Development checks
+```bash
+python tools/check_i18n.py                      # Hungarian translation coverage + JSON validation
+python tools/release_feed.py --help             # update the Homebrew Channel gh-pages feed
+python tools/sync_shared.py --help              # compare/copy shared C sources with the Android fork
+```
+A ready GitHub Actions workflow is in `tools/ci-workflow.yml` (copy it to `.github/workflows/ci.yml`; note that pushing workflow files requires a GitHub token with the `workflow` scope).
 
 ## Credits & Upstream
 - Forked from [stremio-origin/webos](https://github.com/stremio-origin/webos) — all credit for the original native C engine and UI architecture goes to the upstream authors.

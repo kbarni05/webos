@@ -75,6 +75,7 @@ static void hexs(const unsigned char *b, size_t n, char *o) { static const char 
 static void pin_hash(const char *salt, const char *pin, char *out) { SHA256_CTX c; unsigned char d[32]; sha256_init(&c); sha256_update(&c, (const unsigned char *)salt, strlen(salt)); sha256_update(&c, (const unsigned char *)"|", 1); sha256_update(&c, (const unsigned char *)pin, strlen(pin)); sha256_final(&c, d); hexs(d, 16, out); }
 static int pin_ok_form(const char *p) { if (!p || strlen(p) != 4) return 0; for (int i = 0; i < 4; i++) if (p[i] < '0' || p[i] > '9') return 0; return 1; }
 int profiles_locked(const char *id) { const Profile *p = profiles_get(id); return p && p->pin[0]; }
+int profiles_other_locked(const char *id) { for (int i = 0; i < nlive; i++) { const Profile *p = &pr[live[i]]; if (p->pin[0] && (!id || strcmp(p->id, id))) return 1; } return 0; }
 int profiles_check_pin(const char *id, const char *pin4) { const Profile *p = profiles_get(id); if (!p || !p->pin[0]) return 1; if (!pin_ok_form(pin4)) return 0;
   const char *d = strchr(p->pin, '$'); if (!d) return 0; char salt[40]; snprintf(salt, sizeof salt, "%.*s", (int)(d - p->pin), p->pin); char h[40]; pin_hash(salt, pin4, h); return !strcmp(h, d + 1); }
 static int wrongN; static double closedUntil;

@@ -1,15 +1,15 @@
 {
-  "version": "1.2.55",
+  "version": "1.2.56",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Kids Profile Safety & Reduced-Motion Loading",
-      "text": "Settings are now locked while a Kids profile is active (switch to a parent profile to change addons, content or profiles), and a child cannot disable Kids mode or delete the profile they are using. Loading placeholders and spinners now follow the Animations setting, resting still when animations are off."
+      "title": "Kids Mode Parent PIN Protection",
+      "text": "Leaving a Kids profile now requires a non-kids profile protected by a PIN: if no parent profile has a PIN yet, enabling Kids mode asks you to set one first, and choosing an unlocked parent profile is refused with a reminder. A child can only edit their own face and name in the profile editor, not other profiles or new ones."
     },
     {
       "icon": "ps_picture",
-      "title": "Cleaner Project, CI Checks & Full Hungarian Coverage",
-      "text": "Added automated checks for Hungarian translation coverage and release metadata (tools/check_i18n.py, plus a ready GitHub Actions workflow in tools/ci-workflow.yml), fixed every missing Hungarian string, refreshed the README to v1.2.55 with the latest feature highlights, added a bug report template and bundled font licence notes, and documented the Homebrew feed updater tool."
+      "title": "FAQ, Changelog, Sync Helper & Issue Templates",
+      "text": "Added README troubleshooting/FAQ and development check sections, a CHANGELOG covering recent releases, a feature request issue template, and tools/sync_shared.py to compare or copy shared C sources between the webOS and Android forks. All new texts are translated to Hungarian and pass the i18n check."
     },
     "And much more."
   ],

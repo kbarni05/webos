@@ -548,5 +548,8 @@
   "Ask it from X-Ray, Discover or a show's page": "Kérdezd meg az X-Ray-től, a Felfedezéstől vagy egy sorozat oldaláról",
   "Test the connection": "A kapcsolat tesztelése",
   "Settings are locked in a Kids profile. Switch to a parent profile.": "A beállítások Gyerek profilban zárolva vannak. Válts szülői profilra.",
-  "Only a parent profile can change Kids mode": "A Gyerek módot csak szülői profil változtathatja meg"
+  "Only a parent profile can change Kids mode": "A Gyerek módot csak szülői profil változtathatja meg",
+  "Ask a parent to enter their PIN to leave Kids mode": "A Gyerek módból kilépéshez egy szülői profil PIN-kódja kell",
+  "Set a PIN on a parent profile first to lock Kids mode": "Előbb állíts be PIN-kódot egy szülői profilhoz, hogy a Gyerek mód zárolható legyen",
+  "Switch to a parent profile to edit profiles": "A profilok szerkesztéséhez válts szülői profilra"
 }
