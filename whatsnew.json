@@ -1,15 +1,15 @@
 {
-  "version": "1.2.54",
+  "version": "1.2.55",
   "items": [
     {
       "icon": "st_clock",
-      "title": "Splash, Buffering & Skeleton Motion Refresh",
-      "text": "The ORIGIN start screen now breathes with a soft halo and shows a glass loading rail with live status words, the player loading screen gained a glowing comet rail with clearer two-line status, buffering rings and spinners use a new tapered arc motion, and placeholder skeletons shimmer with a gentler comet trail and animated waiting surfaces on covers, reviews, search and the title page."
+      "title": "Kids Profile Safety & Reduced-Motion Loading",
+      "text": "Settings are now locked while a Kids profile is active (switch to a parent profile to change addons, content or profiles), and a child cannot disable Kids mode or delete the profile they are using. Loading placeholders and spinners now follow the Animations setting, resting still when animations are off."
     },
     {
       "icon": "ps_picture",
-      "title": "Clearer Loading Texts & Polished Hungarian Copy",
-      "text": "The real loading step now stays on screen the whole time while a lighter, playful loading line appears quietly beneath it instead of replacing it. Added Hungarian translations for the new startup lines and polished 36 Hungarian loading lines for natural, family-friendly phrasing."
+      "title": "Cleaner Project, CI Checks & Full Hungarian Coverage",
+      "text": "Added automated checks for Hungarian translation coverage and release metadata (tools/check_i18n.py, plus a ready GitHub Actions workflow in tools/ci-workflow.yml), fixed every missing Hungarian string, refreshed the README to v1.2.55 with the latest feature highlights, added a bug report template and bundled font licence notes, and documented the Homebrew feed updater tool."
     },
     "And much more."
   ],
