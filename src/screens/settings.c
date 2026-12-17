@@ -126,9 +126,10 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } };
   static const Opt SMO[] = { { "smart", "Smart (Forced on matching audio)" }, { "all", "All subtitles" }, { "forced", "Forced only" } };
   static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } };
+  static const Opt PVSO[] = { { "75", "75%" }, { "100", "100%" }, { "125", "125%" }, { "150", "150%" } };
   static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = {
     { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 5, "cinema" }, { "ambientSpeed", ASO, 3, "balanced" }, { "playerPtr", OO, 2, "false" },
-    { "playSpeed", SPEEDO, 6, "1" }, { "audDelayMs", ADO, 9, "0" }, { "subsMode", SMO, 3, "smart" }, { "subsHiPref", HIO, 3, "any" }, { "subsAutoSync", OO, 2, "true" }, { "nerdStats", OO, 2, "false" },
+    { "playSpeed", SPEEDO, 6, "1" }, { "audDelayMs", ADO, 9, "0" }, { "subsMode", SMO, 3, "smart" }, { "subsHiPref", HIO, 3, "any" }, { "subsAutoSync", OO, 2, "true" }, { "nerdStats", OO, 2, "false" }, { "seekPrevSize", PVSO, 4, "100" },
     { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "nextCard", NC, 2, "large" },
     { "bingeWatch", OO, 2, "true" }, { "nextCountdown", NCO, 5, "10" }, { "bingeLimit", BLO, 4, "0" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" },

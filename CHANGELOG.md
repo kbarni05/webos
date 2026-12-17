@@ -1,5 +1,9 @@
 # Changelog (recent releases)
 
+## v1.2.58
+- **Big fix – stream error auto-reconnect:** a mid-playback error now shows "Reconnecting…" and reloads the same stream at the same position up to 2 times (1.2 s apart) instead of failing immediately; alt URL and relay-off fallback also resume at the same position; retries reset after 45 s of stable playback and the status clears when playback resumes.
+- **Player Studio – Seek preview size:** new 75% / 100% / 125% / 150% option in the Seek bar stop, scaling the scrub strip and pointer preview live. Also in Android phone Settings → Playback, synced and copied into new profiles.
+
 ## v1.2.57
 - Player Studio: new **Audio & Speed** stop (default playback speed, live audio delay / lip-sync, auto-sync subtitles); Subtitle effects adds subtitle preference and HI/SDH preference; Picture & Pointer adds Stats for nerds.
 - Home Studio: new **Display** stop editing UI font, glass style, animations and menu background glow live over Home; Trailers adds trailer quality.
