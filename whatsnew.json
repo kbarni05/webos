@@ -1,15 +1,15 @@
 {
-  "version": "1.2.48",
+  "version": "1.2.49",
   "items": [
     {
-      "icon": "trailer",
-      "title": "Trailer Revamp: Smooth Playback, Fullscreen Expand & Delay Controls",
-      "text": "Fixed Watch Trailer stuttering with automatic 1080p→720p→480p stutter step-down, gated trailer track probing, and clean decoder handover. Added a Liquid Glass Fullscreen pill (Play/Green or pointer) with optional Auto-Fullscreen countdown ring, configurable start delay (2s–12s), and Trailer Quality setting."
+      "icon": "set_addon",
+      "title": "Catalog-First Liquid Glass Discover Redesign",
+      "text": "Redesigned Discover around a smooth, horizontally scrolling Liquid Glass Catalog Rail with direct one-click pills for every catalog (no unnecessary genre/year filter clutter). Includes compact Type and Catalogs (N) directory pills, an Addon-filtered 2-column Catalog Directory overlay, edge fade masks, and instant catalog switching."
     },
     {
-      "icon": "set_addon",
-      "title": "Liquid Glass Discover Category & Catalog Picker",
-      "text": "Replaced the cramped single-line Discover filter strip with a spacious Liquid Glass picker overlay featuring Addon filter chips, a 2-column scrollable catalog grid with addon badges, a 4-column genre/extra chip grid (supporting Year, Sort, Language & more), landscape grid support, and persistent last-used filters."
+      "icon": "trailer",
+      "title": "Trailer Revamp & Playback Polish",
+      "text": "Carries forward the smooth Trailer Revamp with automatic stutter step-down, Liquid Glass Fullscreen expand pill with optional Auto-Fullscreen countdown ring, configurable start delay, and Trailer Quality setting."
     },
     "And much more."
   ],
