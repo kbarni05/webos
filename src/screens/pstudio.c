@@ -43,10 +43,10 @@
 #include <math.h>
 
 static int dmOn; /* the Settings demo has the studio's state (see the end of this file) */
-enum { C_SUBS, C_SUBFX, C_NIGHT, C_SEEK, C_PICT, C_NEXT, C_SKIP, C_APPLY, NCATS };
-static const char *const CAT_NAME[NCATS] = { "Subtitles", "Subtitle effects", "Night & Comfort", "Seek bar", "Picture & Pointer", "Next episode", "Skip & Progress", "Apply" };
-static const char *const CAT_SUB[NCATS] = { "Size, colour, font & style", "Outline, shadow, alignment & SDH filter", "Dimmer, warm amber filter & sleep timer", "Previews, chapters & jump steps", "Aspect ratio & Magic Remote pointer", "Card style, auto-play & binge limit", "Skip intro/recap & mark watched", "Save all changes and close" };
-static const char *const CAT_ICON[NCATS] = { "ps_subs", "set_subs", "st_saver", "ps_seek", "ps_picture", "ps_next", "ps_skip", "check" };
+enum { C_SUBS, C_SUBFX, C_NIGHT, C_SEEK, C_PICT, C_NEXT, C_SKIP, C_AUDIO, C_APPLY, NCATS };
+static const char *const CAT_NAME[NCATS] = { "Subtitles", "Subtitle effects", "Night & Comfort", "Seek bar", "Picture & Pointer", "Next episode", "Skip & Progress", "Audio & Speed", "Apply" };
+static const char *const CAT_SUB[NCATS] = { "Size, colour, font & style", "Outline, shadow, alignment & SDH filter", "Dimmer, warm amber filter & sleep timer", "Previews, chapters & jump steps", "Aspect ratio, ambient light & Magic Remote pointer", "Card style, auto-play & binge limit", "Skip intro/recap & mark watched", "Default speed, lip-sync & subtitle matching", "Save all changes and close" };
+static const char *const CAT_ICON[NCATS] = { "ps_subs", "set_subs", "st_saver", "ps_seek", "ps_picture", "ps_next", "ps_skip", "set_aud", "check" };
 #define APPLY_BODY "Keep everything as it is now and close."
 #define ST_RX 1776.0f  /* the rail (left to right; right to left it is mirrored): 96 wide, its stops 82 apart round y 540 */
 #define ST_RW 96.0f
@@ -135,7 +135,9 @@ static void st_layout(SLay *L, int cat) {
     y = si_step(L, y, "Subtitle outline thickness", "subsOutlineW");
     y = si_step(L, y, "Subtitle drop shadow", "subsShadow");
     y = si_step(L, y, "Subtitle alignment", "subsAlign");
-    y = si_head(L, y, "Smart cleaning & timing");
+    y = si_head(L, y, "Matching & timing");
+    y = si_step(L, y, "Subtitle preference", "subsMode");
+    y = si_step(L, y, "Hearing-impaired (SDH/CC)", "subsHiPref");
     y += si_row(L, IK_SWITCH, y, "Clean HI / SDH subtitles", "subsStripHi", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     y = si_step(L, y, "Subtitle delay step", "subDelayStep");
     break;
@@ -164,8 +166,9 @@ static void st_layout(SLay *L, int cat) {
     y = si_head(L, y, "Ambient light");
     y = si_step(L, y, "Ambient glow", "ambientGlow");
     y = si_step(L, y, "Ambient reactivity", "ambientSpeed");
-    y = si_head(L, y, "Remote & shortcuts");
+    y = si_head(L, y, "Remote & diagnostics");
     y += si_row(L, IK_SWITCH, y, "Pointer during playback", "playerPtr", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
+    y += si_row(L, IK_SWITCH, y, "Stats for nerds", "nerdStats", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     break;
   case C_NEXT:
     y = si_head(L, y, "Next episode card");
@@ -180,6 +183,13 @@ static void st_layout(SLay *L, int cat) {
     y = si_opts(L, y, "skipIntro");
     y = si_head(L, y, "Binge & progress");
     y = si_step(L, y, "Mark watched at", "watchedPct");
+    break;
+  case C_AUDIO:
+    y = si_head(L, y, "Playback");
+    y = si_step(L, y, "Default playback speed", "playSpeed");
+    y = si_step(L, y, "Audio delay (lip-sync)", "audDelayMs");
+    y = si_head(L, y, "Subtitles & sync");
+    y += si_row(L, IK_SWITCH, y, "Auto-sync downloaded subtitles", "subsAutoSync", NULL, 64) + 12; L->it[L->n - 1].ci = nsw++;
     break;
   case C_APPLY: L->bodyY = y; L->bl = text_wrap_count(T(APPLY_BODY), ST_W, 5, 24, 400, 0); y += L->bl * 32 + 12; break;
   }

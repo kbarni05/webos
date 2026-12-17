@@ -72,6 +72,7 @@ void player_zap_end(void);     /* the switch found nothing: the old picture fade
 /* ---- the Player studio's previews (screens/pstudio.c): the player's own drawing, over the film paused under the
    studio or, with no film (the studio opened from Settings), over a still with a sample film's state ---- */
 void player_studio_enter(void);            /* over the film: it pauses, the tray and the controls step away */
+void player_apply_aud_delay(int ms);       /* audio lip-sync delay changed in Settings / the studio (live) */
 void player_studio_leave(int quiet);       /* the player as it was: the subtitle tray on Customise, playing again if it was (quiet: it is closing) */
 int  player_studio_film(void);             /* a film is under the studio */
 const char *player_studio_art(void);       /* that film's backdrop ("" none) */

@@ -9,6 +9,7 @@
 #include "ui/face.h"
 #include "screens/homeedit.h"
 #include "screens/pstudio.h"
+#include "screens/player.h"
 #include "screens/board.h"
 #include "platform/plat.h"
 #include "core/prevspike.h"
@@ -93,9 +94,14 @@ static const Opt TRDL[] = { { "2", "2s" }, { "3", "3s" }, { "5", "5s" }, { "8", 
 static const Opt TRAF[] = { { "off", "Off" }, { "10", "10s" }, { "15", "15s" }, { "20", "20s" }, { "30", "30s" } };
 static const Opt TRQ[] = { { "auto", "Auto" }, { "1080p", "1080p" }, { "720p", "720p" }, { "480p", "480p" } };
 /* Appearance's keys, their choices and defaults: the one list Settings and the Appearance studio on Home (screens/board.c) both read */
+static const Opt LK_FONT[] = { { "sourcesans", "Source Sans 3" }, { "plex", "IBM Plex Sans" }, { "opensans", "Open Sans" }, { "inter", "Inter" } };
+static const Opt LK_MOTION[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
+static const Opt LK_GLASS[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
+static const Opt LK_GLOW[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
 static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[] = { { "accent", ACCENT_OPTS, 20, "logo" }, { "ssDelay", SS_OPTS, 5, "5" }, { "clockFormat", CLOCKO, 2, "24" },
   { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" },
-  { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" } };
+  { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" },
+  { "uiFont", LK_FONT, 4, "sourcesans" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "aurora" } };
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
@@ -116,8 +122,13 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   static const Opt NCO[] = { { "3", "3 s" }, { "5", "5 s" }, { "10", "10 s" }, { "15", "15 s" }, { "0", "Manual only" } };
   static const Opt BLO[] = { { "0", "Off" }, { "2", "2 episodes" }, { "3", "3 episodes" }, { "5", "5 episodes" } };
   static const Opt WPO[] = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } };
+  static const Opt SPEEDO[] = { { "0.5", "0.5×" }, { "0.75", "0.75×" }, { "1", "1×" }, { "1.25", "1.25×" }, { "1.5", "1.5×" }, { "2", "2×" } };
+  static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } };
+  static const Opt SMO[] = { { "smart", "Smart (Forced on matching audio)" }, { "all", "All subtitles" }, { "forced", "Forced only" } };
+  static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } };
   static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = {
     { "seekStep", SEEK, 5, "10" }, { "seekLongStep", LSO, 5, "0" }, { "aspectMode", ASPECT, 3, "fit" }, { "ambientGlow", AGO, 5, "cinema" }, { "ambientSpeed", ASO, 3, "balanced" }, { "playerPtr", OO, 2, "false" },
+    { "playSpeed", SPEEDO, 6, "1" }, { "audDelayMs", ADO, 9, "0" }, { "subsMode", SMO, 3, "smart" }, { "subsHiPref", HIO, 3, "any" }, { "subsAutoSync", OO, 2, "true" }, { "nerdStats", OO, 2, "false" },
     { "skipIntro", SKIPO, 3, "auto" }, { "watchedPct", WPO, 4, "90" }, { "nextCard", NC, 2, "large" },
     { "bingeWatch", OO, 2, "true" }, { "nextCountdown", NCO, 5, "10" }, { "bingeLimit", BLO, 4, "0" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" },
@@ -589,6 +600,8 @@ int settings_apply_pref(const char *k, const char *v) {
   if (!strcmp(k, "playFromHome")) board_invalidate();
   if (!strcmp(k, "accent")) accent_apply();
   if (!strcmp(k, "uiFont")) text_set_ui_font(v);
+  if (!strcmp(k, "audDelayMs")) player_apply_aud_delay(atoi(v));
+  if (!strcmp(k, "subsAutoSync") || !strcmp(k, "subsMode") || !strcmp(k, "subsHiPref")) { /* read live when the next subtitle is chosen */ }
   return 1;
 }
 static void ab_tick(void) {
