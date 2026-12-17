@@ -1,10 +1,15 @@
 {
-  "version": "1.2.61",
+  "version": "1.2.62",
   "items": [
     {
-      "icon": "st_clock",
-      "title": "Loading Animation Polish",
-      "text": "The loading motions are richer and smoother: two soft accent/violet glows breathe behind the title while a stream loads, the loading rail has a wider aura, a glowing beating head and a trailing spark, the preview bar has a moving gleam with a pulsing edge light, and the spinner gained a glowing head halo, animated ring and trailing spark. The splash now has a slim violet comet turning around the mark, and the phone spinner respects the Animations setting."
+      "icon": "ps_seek",
+      "title": "Stream Stability & Relay Hardening",
+      "text": "The stream relay now forces HTTP/1.1 with shared TLS sessions, 256 KB buffers and transparent mid-stream byte-range resume, so 4K remuxes and paused streams survive CDN drops without kicking out. Fixed truncated long redirect headers, false rejections on text/plain MKVs, LAN loopback port rewriting, early-end retry leaks, and startup connection storms."
+    },
+    {
+      "icon": "set_look",
+      "title": "Player Studio & Home Studio Fixes",
+      "text": "Tall cards in Player Studio and Home Studio now scroll smoothly instead of clipping off screen, Home Studio Display & Trailers stepper labels no longer truncate, Player Studio live demo covers all 9 stops, sleep timer badges show minutes, and live playback speed / sleep timer updates apply immediately without double night-tint."
     },
     "And much more."
   ],

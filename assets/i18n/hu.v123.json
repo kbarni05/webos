@@ -560,5 +560,6 @@
   "Aspect ratio, ambient light & Magic Remote pointer": "Képarány, környezeti fény és Magic Remote mutató",
   "Default speed, lip-sync & subtitle matching": "Alap sebesség, ajakszinkron és feliratillesztés",
   "Seek preview size": "Előnézet mérete tekeréskor",
-  "Reconnecting…": "Újrakapcsolódás…"
+  "Reconnecting…": "Újrakapcsolódás…",
+  "{n} min": "{n} perc"
 }

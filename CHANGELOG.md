@@ -1,5 +1,16 @@
 # Changelog (recent releases)
 
+## v1.2.62
+- **Stream stability & relay hardening (big fix):**
+  - **Transparent mid-stream resume in relay:** if a debrid/CDN/proxy drops a connection mid-stream (token expiry, TCP reset, idle pause) while the TV is still reading, the local relay seamlessly reconnects upstream at the exact byte offset (`Range: bytes=<at>-<end>`) without closing the TV's socket.
+  - **HTTP/1.1 + 256 KB buffers + shared TLS sessions in relay:** eliminates HTTP/2 `RST_STREAM`/`GOAWAY` mid-stream disconnects on large 4K remuxes, prevents `LOW_SPEED_TIME` from killing paused movies after 60 s, detects abandoned TV connections immediately, and avoids 1–2 s TLS handshakes per seek.
+  - **Redirect & MIME fixes:** raised header line limit from 1 KB to 4 KB so long signed redirect URLs (AIOStreams/TorBox/CDN) are never truncated; `text/plain` responses are magic-byte sniffed before rejecting so mislabeled `.mkv`/`.mp4` streams play cleanly; LAN loopback rewriting now preserves the stream's own port (`127.0.0.1:11470` → `<lan-host>:11470`).
+  - **Player reconnect & startup contention fixes:** fixed `earlyEnd` state leaking across reloads, DV7/DTS HLS conversion handling early `VID_ENDED`, 45 s healthy-playback retry budget reset, delayed seek-preview startup until playback is live (with capped 4K fetcher threads), and added concise diagnostic tags (`[HTTP 429]`, `[TV 301]`, `[EOF]`) on final stream failure.
+- **Player Studio & Home Studio bugfixes:**
+  - Added smooth vertical card scrolling (capped at 910 px) in both Player Studio and Home Studio so tall cards (`Subtitles`, `Subtitle effects`, `Picture & Pointer`, `Trailers`) never clip off screen in Hungarian or other long languages.
+  - Fixed Home Studio `Display` & `Trailers` steppers truncating option labels inside a hardcoded 76 px box — now dynamically sized with chevron arrows and 2-line stacked label support.
+  - Fixed Player Studio live demo skipping the 8th stop (`Audio & Speed`), fixed switch animation glitches when changing stops, wrapped long card subtitles cleanly, fixed sleep timer badge units, applied `playSpeed` and `sleepTimer` live over playing video, removed double Night Dimmer / Warm Night tint in Player Studio, and fixed Unfold's "Where" label dimming in Home Studio.
+
 ## v1.2.61
 - **Loading animation polish:** richer, smoother loading motions across the app:
   - Player loading screen: two soft accent/violet glows now breathe behind the title/logo while a stream loads, together with the breathing logo and layered loading rail.
