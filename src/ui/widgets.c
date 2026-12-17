@@ -210,46 +210,63 @@ void ph_text(float x, float y, float w, int n, int px, float lineH, int align) {
   for (int i = 0; i < n; i++) { float bw = (n > 1 && i == n - 1) ? w * 0.58f : w, bx = align == ALIGN_CENTER ? x - bw / 2 : align == ALIGN_RIGHT ? x - bw : x;
     ph_box(bx, y + i * lh + (lh - bh) / 2, bw, bh, bh / 2); }
 }
-/* the app's loading motions: one tapered arc turning on a faint ring (head bright, tail fading) */
+/* the app's loading motions: one tapered comet turning on a faint ring (head bright, tail fading) */
 void ui_spinner(float cx, float cy, float r) {
   if (r <= 0.5f) return;
   float th = fmaxf(2.0f, r * 0.24f);
-  gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(36));
-  float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f;
+  float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f, pulse = 0.5f + 0.5f * sinf(ph);
+  gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(32 + (int)(8 * pulse)));
   int n = (int)(r * 1.5f); if (n < 14) n = 14; if (n > 36) n = 36;
   float span = 2.35f, rr = r - th * 0.5f, rad = fmaxf(1.25f, th * 0.50f);
+  float ah = ph + span * 0.5f, hx = cx + cosf(ah) * rr, hy = cy + sinf(ah) * rr;
+  gfx_circle(hx, hy, rad * 4.6f, col_alpha(ACC2 | 0xff000000u, 0.055f + 0.030f * pulse)); /* the head's soft halo */
+  gfx_circle(hx, hy, rad * 2.7f, col_alpha(ACC2 | 0xff000000u, 0.120f + 0.050f * pulse));
   for (int i = 0; i < n; i++) {
     float u = (float)i / (float)(n - 1), an = ph - span * 0.5f + span * u;
-    float a = 0.06f + 0.90f * u * u, rd = rad * (0.55f + 0.55f * u);
+    float a = 0.06f + 0.90f * u * u, rd = rad * (0.50f + 0.60f * u);
     gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rd, col_alpha(ACC2 | 0xff000000u, a));
   }
-  float ah = ph + span * 0.5f; gfx_circle(cx + cosf(ah) * rr, cy + sinf(ah) * rr, rad * 1.12f, WHITE_A(244));
+  { float an = ph - span * 0.5f - 0.32f; gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rad * 0.55f, col_alpha(ACC2 | 0xff000000u, 0.28f + 0.18f * pulse)); } /* a small spark trailing the tail */
+  gfx_circle(hx, hy, rad * 1.12f, WHITE_A((int)(236 + 18 * pulse)));
 }
 /* a soft comet gliding along a slim glass rail; p: 0..1 of its turn */
 void ui_loading_bar(float x, float y, float w, float p) {
   if (w <= 2) return;
   float h = 4.0f, r = h * 0.5f;
   gfx_rrect(x, y, w, h, r, WHITE_A(30));
-  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(16));
+  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(18));
   p = p - floorf(p);
   float span = w * 0.46f, travel = w + span, head = x - span + travel * p;
-  float gl = span * 1.18f, gx = head - gl * 0.5f;
-  gfx_clip_push(x, y - 6, w, h + 12);
-  gfx_rrect(gx, y - 3.5f, gl, h + 7, (h + 7) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.11f));
-  gfx_rrect_h(head - span, y, span * 0.72f, h, r, col_alpha(ACC2, 0.0f), col_alpha(ACC2, 0.88f));
-  gfx_rrect_h(head - span * 0.25f, y, span * 0.25f, h + 0.5f, r, ACC2, col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.62f));
-  gfx_circle(head - 1.5f, y + h * 0.5f, h * 0.78f, col_alpha(col_mix(ACC2, 0xffffffffu, 0.75f), 0.88f));
+  float pulse = 0.5f + 0.5f * sinf(p * 6.2832f * 2.0f);
+  float gl = span * 1.30f, gx = head - gl * 0.52f;
+  gfx_clip_push(x, y - 8, w, h + 16);
+  gfx_rrect(gx - span * 0.26f, y - 5.5f, gl + span * 0.52f, h + 11, (h + 11) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.045f + 0.020f * pulse)); /* wide aura */
+  gfx_rrect(gx, y - 3.5f, gl, h + 7, (h + 7) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.110f + 0.030f * pulse));
+  gfx_rrect_h(head - span, y, span * 0.72f, h, r, col_alpha(ACC2, 0.0f), col_alpha(ACC2, 0.90f));
+  gfx_rrect_h(head - span * 0.28f, y, span * 0.28f, h + 0.5f, r, ACC2, col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.66f));
+  if (w > 20) gfx_rrect(head - span * 0.92f, y + 1.3f, span * 0.42f, 1.3f, 0.65f, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.55f), 0.45f)); /* thin highlight on the tail */
+  gfx_circle(head - 1.5f, y + h * 0.5f, h * 1.55f + 0.45f * pulse, col_alpha(ACC2 | 0xff000000u, 0.16f + 0.06f * pulse)); /* the head's beat halo */
+  gfx_circle(head - 1.5f, y + h * 0.5f, h * 0.80f + 0.55f * pulse, col_alpha(col_mix(ACC2, 0xffffffffu, 0.80f), 0.86f));
+  { float tw = head - span * 0.42f - span * 0.13f * pulse; gfx_circle(tw, y + h * 0.5f, h * 0.30f, col_alpha(col_mix(ACC2, 0xffffffffu, 0.65f), 0.72f)); } /* trailing spark */
   gfx_clip_pop();
 }
-/* the same rail filled to a fraction, its edge softly lit */
+/* the same rail filled to a fraction, its edge softly lit and a quiet gleam moving through it */
 void ui_progress_bar(float x, float y, float w, float frac) {
   if (w <= 2) return;
   if (frac < 0) frac = 0; if (frac > 1) frac = 1;
   float h = 4.0f, r = h * 0.5f, fw = w * frac;
   gfx_rrect(x, y, w, h, r, WHITE_A(34));
+  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(16));
   if (fw > 0.5f) {
+    float ph = (float)fmod(ph_clock() / 1.4, 1.0);
     gfx_rrect_h(x, y, fw, h, r, ACC, ACC2);
-    if (frac < 0.999f) { gfx_circle(x + fw - 1.5f, y + h * 0.5f, 5.0f, col_alpha(ACC2 | 0xff000000u, 0.28f)); gfx_circle(x + fw - 1.5f, y + h * 0.5f, 2.2f, col_mix(ACC2, 0xffffffffu, 0.65f)); }
+    if (fw > 14) { gfx_clip_push(x, y - 6, fw, h + 12); float sx = x - 48 + (fw + 96) * ph, sw = fminf(72.0f, fw * 0.55f + 18);
+      gfx_rrect_h(sx, y, sw * 0.5f, h, r, WHITE_A(0), WHITE_A(96)); gfx_rrect_h(sx + sw * 0.5f, y, sw * 0.5f, h, r, WHITE_A(96), WHITE_A(0)); gfx_clip_pop(); }
+    if (frac < 0.999f) {
+      float pul = 0.5f + 0.5f * sinf((float)fmod(ph_clock() / 0.9, 1.0) * 6.2832f);
+      gfx_circle(x + fw - 1.5f, y + h * 0.5f, 6.2f + 1.4f * pul, col_alpha(ACC2 | 0xff000000u, 0.24f + 0.08f * pul));
+      gfx_circle(x + fw - 1.5f, y + h * 0.5f, 2.2f, col_mix(ACC2, 0xffffffffu, 0.70f));
+    }
   }
 }
 /* a picture in its box, or the waiting look under it until it has faded in (the picture's corners are its own) */

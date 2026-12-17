@@ -1,5 +1,12 @@
 # Changelog (recent releases)
 
+## v1.2.61
+- **Loading animation polish:** richer, smoother loading motions across the app:
+  - Player loading screen: two soft accent/violet glows now breathe behind the title/logo while a stream loads, together with the breathing logo and layered loading rail.
+  - Loading rail: wider aura, brighter head halo with a gentle beat, a thin highlight along the tail and a trailing spark; the preview progress bar gained a moving gleam and a pulsing edge light.
+  - Spinner (buffering, trays, lists, phone): glowing head halo, animated outer ring, trailing spark and a gentle head pulse; the phone's spinner now respects the Animations setting too.
+  - Splash: a slim violet comet turns around the mark while Home loads, on top of the refreshed loading rail.
+
 ## v1.2.60
 - **Big fix – streams exiting to the title page:** a stream that ended prematurely (AIOStreams/debrid proxy error or limit page, a server cut, an empty or HTML answer) was treated as the end of the film and closed the player to the details page. The player now detects an early end (before 92% of the known length, or without duration within 10 s), shows **Reconnecting…** and reloads the same stream at the last position (up to 3 tries for LAN, 2 for internet); if it still fails, a clear "The connection to the stream dropped" error screen stays up instead of kicking you back to the title page.
 - **Proxy error pages:** the relay detects HTML / JSON / plain-text or zero-length answers where video should be (e.g. an AIOStreams limit or error page) and returns an HTTP error to the player instead of passing the page as a video; long file names keep their tail (extension) in the relay address.

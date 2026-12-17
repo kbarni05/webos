@@ -3633,6 +3633,14 @@ static void draw_art(void) {
     int tag = P.isTrailer || !strcmp(P.type, "other"), ln = !ss && !P.failed; float L24 = text_line_height(24), L25 = text_line_height(25);
     float pwh = ss ? 0 : 92 * bez(C_INOUT, P.pwA.v); /* (Play now: 36 apart and 56 tall, its room opening smoothly) */
     float tot = lh + (tag && !ss ? 28 + L24 : 0) + (ln ? 46 : 0) + (ss ? 0 : 18 + fmaxf(32, L25) + (P.failed ? 0 : 26)) + pwh, y = SB_H / 2 - tot / 2;
+    if ((!P.live || P.pw.on) && !ss && !P.failed && bk > 0.01f) { /* loading: two soft glows breathing behind the title block (the accent and the app's violet) */
+      float mf = motion_factor(), lp = mf <= 0.0001f ? 0.35f : 0.5f - 0.5f * cosf((float)fmod(now_() / 3.6, 1.0) * 6.2832f);
+      GLuint rt = gfx_radial_tex(); float hx = SB_W / 2, hy = y + fmaxf(lh * 0.45f, 64), hw = (lw > 40 ? lw : SB_W * 0.34f) + 300 + 60 * lp, hh = fmaxf(lh * 1.7f, 240) + 44 * lp;
+      gfx_opacity_push(bk);
+      gfx_alpha_tex(rt, hx - hw / 2, hy - hh / 2, hw, hh, col_alpha(ACC2 | 0xff000000u, 0.09f + 0.08f * lp));
+      gfx_alpha_tex(rt, hx - hw * 0.40f + 34 * sinf((float)fmod(now_() / 7.0, 1.0) * 6.2832f), hy - hh * 0.42f, hw * 0.90f, hh * 0.86f, col_alpha(0x9a76ffu | 0xff000000u, 0.06f + 0.05f * (1 - lp)));
+      gfx_opacity_pop();
+    }
     float o = 1; if ((!P.live || P.pw.on) && !ss) { float p = fmodf((float)(now_() - P.openedAt) / 3.6f + .5f, 1); /* from full strength: it lands as it flew */ o = p < .5f ? .9f + .1f * bez(C_INOUT, p * 2) : 1 - .1f * bez(C_INOUT, (p - .5f) * 2); } /* breathing */
     if (P.closing) {} /* (the page's copy flies back) */
     else if (t) { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", P.id); sx_image(sk, t, SB_W / 2 - lw / 2, y, lw, lh, 0, WHITE_A((int)(255 * o)), 0, 0, 1, 1); }
