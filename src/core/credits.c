@@ -138,13 +138,22 @@ static void imdb_thumb_url(const char *raw, char *out, size_t cap) {
   } else snprintf(out, cap, "%s", raw);
 }
 static void tiffara_role(const cJSON *x, char *out, size_t cap) {
+  if (!out || !cap) return;
   out[0] = 0; const cJSON *ch = js_arr(x, "characters"), *e; int k = 0; size_t o = 0;
   cJSON_ArrayForEach(e, ch) {
     if (!cJSON_IsString(e) || !e->valuestring[0]) continue;
-    if (k >= 2) break;
+    if (k >= 2 || o + 1 >= cap) break;
     char cb[128]; js_html_unescape(e->valuestring, cb, sizeof cb);
-    if (k && o + 4 < cap) o += (size_t)snprintf(out + o, cap - o, " / ");
-    o += (size_t)snprintf(out + o, cap - o, "%s", cb);
+    if (k) {
+      if (o + 4 >= cap) break;
+      int s = snprintf(out + o, cap - o, " / ");
+      if (s < 0 || (size_t)s >= cap - o) { o = cap - 1; break; }
+      o += (size_t)s;
+    }
+    int w = snprintf(out + o, cap - o, "%s", cb);
+    if (w < 0) break;
+    if ((size_t)w >= cap - o) { o = cap - 1; break; }
+    o += (size_t)w;
     k++;
   }
 }

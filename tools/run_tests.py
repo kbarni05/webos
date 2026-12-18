@@ -63,6 +63,17 @@ SUITES = [
         ["src", "third_party/cjson"],
         ["-lm"],
     ),
+    (
+        "core_safety",
+        [
+            "tests/core_safety/test_core_safety.c",
+            "src/core/parental.c",
+            "src/core/credits.c",
+            "third_party/cjson/cJSON.c",
+        ],
+        ["src", "third_party/cjson"],
+        ["-lm"],
+    ),
 ]
 
 

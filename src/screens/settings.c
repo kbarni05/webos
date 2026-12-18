@@ -307,10 +307,12 @@ static int sync_opts(void) {
   int n = 0; syncSeen = setsync_serial();
   SyncHandoff hf;
   if (setsync_handoff_get(&hf)) {
-    int mm = (int)hf.pos / 60, ss2 = (int)hf.pos % 60;
-    char ds[180], lb[96];
+    int tot = hf.pos > 0 ? (int)hf.pos : 0, hh = tot / 3600, mm = (tot % 3600) / 60, ss2 = tot % 60;
+    char ds[180], lb[96], tm[24];
+    if (hh > 0) snprintf(tm, sizeof tm, "%d:%02d:%02d", hh, mm, ss2);
+    else snprintf(tm, sizeof tm, "%d:%02d", mm, ss2);
     snprintf(lb, sizeof lb, "%s", hf.fromPhone ? T("Continue from Phone") : T("Continue from TV"));
-    snprintf(ds, sizeof ds, "%s  \xc2\xb7  %d:%02d", hf.title[0] ? hf.title : hf.id, mm, ss2);
+    snprintf(ds, sizeof ds, "%s  \xc2\xb7  %s", hf.title[0] ? hf.title : hf.id, tm);
     Setting *ho = &syncS[n++]; set_act(ho, "__handoffGo", lb, ds); ho->raw = 1; ho->sec = "Device handoff";
     set_act(&syncS[n++], "__handoffDismiss", "Dismiss handoff", "Clear the pending resume offer from your other device");
   }

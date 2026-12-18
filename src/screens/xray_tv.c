@@ -47,10 +47,12 @@ static const char *xr_upper(XrUpper *u, const char *s) {
 static struct {
   float x, y, w, h, cx, cy, cr, bx, by, bw, bh;
   float tabX[5], tabW[5], tabY, tabH;
-  float cardX[16], chipY[16], chipW[16], cardY, cardW, cardH;
+  float cardX[32], chipY[32], chipW[32], cardY, cardW, cardH;
+  float follX[3], follW[3], follY, follH; int follMode[3], nfoll;
   float okX, okY, okW, okH, cnX, cnY, cnW, cnH;
   int n, ntab;
 } XRZ;
+static int xrFollIdx;
 
 static char xrCNames[12][96], xrCRoles[12][96], xrCImgs[12][300];
 static int xrCKinds[12], xrCTids[12];
@@ -213,9 +215,10 @@ void xray_tv_hide_instant(void) {
 }
 
 void xray_tv_reset(void) {
+  xrJumpTok++;
   if (XR.ai.tok) ai_cancel(XR.ai.tok);
   XR.ai.text[0] = 0; XR.ai.mode = 0; XR.ai.on = 0; XR.ai.busy = 0; XR.ai.failed = 0; XR.ai.tok = 0; XR.ai.sess++;
-  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0;
+  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0; xrFollIdx = 0;
   tween_set(&XR.a, 0); tween_set(&XR.x, 0); tween_set(&XR.tabX, 0);
 }
 
@@ -256,9 +259,22 @@ void xray_tv_key(int k) {
     else if (k == K_UP) xray_tv_close();
     return;
   }
+  if (XR.tab == 4 && XR.zone == 2) {
+    if (k == K_UP) { XR.zone = 0; return; }
+    if (k == K_DOWN) { xray_tv_close(); return; }
+    if (k == K_LEFT) { if (xrFollIdx > 0) xrFollIdx--; else if (H.nudge) H.nudge(k); return; }
+    if (k == K_RIGHT) { if (xrFollIdx + 1 < XRZ.nfoll) xrFollIdx++; else if (H.nudge) H.nudge(k); return; }
+    if (k == K_OK && xrFollIdx >= 0 && xrFollIdx < XRZ.nfoll) {
+      int m = XRZ.follMode[xrFollIdx]; XR.idx = m; XR.zone = 0; ai_ask(m); return;
+    }
+    return;
+  }
   int cnt = XR.tab == 0 ? XR.n : XR.tab == 1 ? xrSN : XR.tab == 3 ? PG_CATS : XR.tab == 4 ? AI_XR_N : 0;
   if (k == K_UP) { XR.zone = 1; return; }
-  if (k == K_DOWN) { xray_tv_close(); return; }
+  if (k == K_DOWN) {
+    if (XR.tab == 4 && XRZ.nfoll > 0) { XR.zone = 2; xrFollIdx = 0; return; }
+    xray_tv_close(); return;
+  }
   if (k == K_LEFT) { if (XR.idx > 0) XR.idx--; else if (H.nudge) H.nudge(k); }
   else if (k == K_RIGHT) { if (XR.idx + 1 < cnt) XR.idx++; else if (H.nudge) H.nudge(k); }
   else if (k == K_OK) {
@@ -291,8 +307,16 @@ void xray_tv_ptr(float x, float y, int down) {
         return;
       }
     }
-    if (y >= XRZ.cardY && y <= XRZ.cardY + XRZ.cardH) {
+    if (XR.tab == 4 && !XR.personOn && XRZ.nfoll > 0 && y >= XRZ.follY && y <= XRZ.follY + XRZ.follH) {
+      for (int i = 0; i < XRZ.nfoll; i++) if (x >= XRZ.follX[i] && x <= XRZ.follX[i] + XRZ.follW[i]) {
+        XR.zone = 2; xrFollIdx = i;
+        if (down) { int m = XRZ.follMode[i]; XR.idx = m; XR.zone = 0; ai_ask(m); }
+        return;
+      }
+    }
+    if (y >= XRZ.cardY && y <= XRZ.cardY + XRZ.cardH && (XR.tab == 4 || (x >= XRZ.x + 34 && x <= XRZ.x + XRZ.w - 34))) {
       for (int i = 0; i < XRZ.n; i++) {
+        if (XRZ.cardX[i] < -5000.0f) continue;
         float cw2 = (XR.tab == 4 && XRZ.chipW[i] > 0) ? XRZ.chipW[i] : XRZ.cardW;
         float cy2 = (XR.tab == 4 && XRZ.chipY[i] > 0) ? XRZ.chipY[i] : XRZ.cardY;
         float ch2 = XR.tab == 4 ? 46 : XRZ.cardH;
@@ -499,7 +523,7 @@ void xray_tv_draw(void) {
     { if (pDur >= 60) { int m = (int)((pDur + 30) / 60); if (m >= 60) snprintf(rtStr, sizeof rtStr, "%dh %dm", m / 60, m % 60); else snprintf(rtStr, sizeof rtStr, "%d min", m); }
       else if (pMeta) { const char *rt = js_str(pMeta, "runtime", ""); if (rt && *rt) snprintf(rtStr, sizeof rtStr, "%s", rt); } }
     { const cJSON *ga = pMeta ? js_arr(pMeta, "genres") : NULL;
-      if (ga && cJSON_GetArraySize(ga) > 0) { size_t o = 0; int k = 0; const cJSON *g; cJSON_ArrayForEach(g, ga) { if (!cJSON_IsString(g) || !g->valuestring[0] || k >= 3) continue; o += (size_t)snprintf(genStr + o, sizeof genStr - o, "%s%s", k ? "  \xc2\xb7  " : "", T(g->valuestring)); if (o >= sizeof genStr) break; k++; } }
+      if (ga && cJSON_GetArraySize(ga) > 0) { size_t o = 0; int k = 0; const cJSON *g; cJSON_ArrayForEach(g, ga) { if (!cJSON_IsString(g) || !g->valuestring[0] || k >= 3 || o + 1 >= sizeof genStr) continue; int w2 = snprintf(genStr + o, sizeof genStr - o, "%s%s", k ? "  \xc2\xb7  " : "", T(g->valuestring)); if (w2 <= 0) break; if ((size_t)w2 >= sizeof genStr - o) { o = sizeof genStr - 1; break; } o += (size_t)w2; k++; } }
       else if (pGenre[0]) snprintf(genStr, sizeof genStr, "%s", T(pGenre)); }
     if (rating[0]) {
       float rw = 18 + 8 + text_width(rating, 19, 800, 0) + 24;
@@ -645,11 +669,11 @@ void xray_tv_draw(void) {
       if (want > totW - vw) want = totW - vw; if (want < 0) want = 0;
       tween_to(&XR.x, want, .24f, EASE_OUT);
       gfx_clip_push(x + pad, rowY - 6, vw, cardH + 18);
-      XRZ.n = xrSN < 16 ? xrSN : 16;
+      XRZ.n = xrSN < 32 ? xrSN : 32;
       for (int i = 0; i < xrSN; i++) {
         float cx2 = x + pad + i * (cardW + gap) - XR.x.v;
-        if (i < 16) XRZ.cardX[i] = cx2;
-        if (cx2 + cardW < x + pad || cx2 > x + pad + vw) continue;
+        if (cx2 + cardW < x + pad || cx2 > x + pad + vw) { if (i < 32) XRZ.cardX[i] = -9999.0f; continue; }
+        if (i < 32) XRZ.cardX[i] = cx2;
         int foc = active && XR.zone == 0 && i == XR.idx, on = i == xrSCur;
         gfx_rrect(cx2, rowY, cardW, cardH, 22, foc ? WHITE_A(30) : on ? col_alpha(ACC, 0.22f) : WHITE_A(10));
         if (foc || on) gfx_rrect_v(cx2, rowY, cardW, cardH, 22, WHITE_A(16), WHITE_A(0));
@@ -690,7 +714,7 @@ void xray_tv_draw(void) {
         float m = w1 > w2 ? w1 : w2; if (m < best) { best = m; split = k; }
       }
     }
-    XRZ.cardY = sy; XRZ.cardH = rows * ch + (rows - 1) * rgap; XRZ.n = AI_XR_N; XRZ.cardW = 0;
+    XRZ.cardY = sy; XRZ.cardH = rows * ch + (rows - 1) * rgap; XRZ.n = AI_XR_N; XRZ.cardW = 0; XRZ.nfoll = 0;
     for (int r = 0; r < rows; r++) {
       int a0 = r == 0 ? 0 : split, a1 = r == 0 ? split : AI_XR_N; float rw = 0;
       for (int i = a0; i < a1; i++) rw += cw[i] + (i > a0 ? gap : 0);
@@ -723,14 +747,18 @@ void xray_tv_draw(void) {
       int maxL = (int)((room - 44) / lh); if (maxL < 2) maxL = 2;
       text_draw_wrapped(buf, x + pad + 30, py + 24, tw, maxL, fs, 500, WHITE_A(232), 0, ALIGN_LEFT, lh);
       { float fx = x + pad + 26, fy = py + ph - 48, fh = 34;
+        XRZ.follY = fy; XRZ.follH = fh; XRZ.nfoll = 0;
         for (int q = 1; q <= 3; q++) {
           int nm = (XR.idx + q) % AI_XR_N;
           const char *fl = ai_xray_label(nm);
           float fw = text_width(fl, 18, 700, 0) + 28;
           if (fx + fw > x + W - pad - 360) break;
-          gfx_rrect(fx, fy, fw, fh, fh / 2, WHITE_A(16));
-          gfx_ring(fx, fy, fw, fh, fh / 2, 1.0f, col_alpha(ACC2, 0.50f));
-          text_draw(fl, fx + fw / 2, fy + (fh - text_line_height(18)) / 2.0f, 18, 700, WHITE_A(225), 0, fw - 12, ALIGN_CENTER);
+          int fi = XRZ.nfoll++;
+          XRZ.follX[fi] = fx; XRZ.follW[fi] = fw; XRZ.follMode[fi] = nm;
+          int ffoc = active && XR.zone == 2 && xrFollIdx == fi;
+          gfx_rrect(fx, fy, fw, fh, fh / 2, ffoc ? acc_a(0.92f) : WHITE_A(16));
+          gfx_ring(fx, fy, fw, fh, fh / 2, ffoc ? 1.6f : 1.0f, ffoc ? ACC2 : col_alpha(ACC2, 0.50f));
+          text_draw(fl, fx + fw / 2, fy + (fh - text_line_height(18)) / 2.0f, 18, 700, ffoc ? ACC_FG : WHITE_A(225), 0, fw - 12, ALIGN_CENTER);
           fx += fw + 10;
         } }
     } else {

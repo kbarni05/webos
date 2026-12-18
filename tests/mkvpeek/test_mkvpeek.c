@@ -156,7 +156,7 @@ static Buf make_mkv(int dvProf, int dvEl, int relocateTracks) {
 }
 
 /* ---- Mock NetRange server ---- */
-static Buf g_mkv_dv8, g_mkv_dv7, g_mkv_reloc;
+static Buf g_mkv_dv8, g_mkv_dv7, g_mkv_reloc, g_mkv_badhdr, g_mkv_trunctracks;
 static int g_reloc_reads;
 static pthread_mutex_t g_mock_mu = PTHREAD_MUTEX_INITIALIZER;
 
@@ -176,7 +176,9 @@ int net_range_get(NetRange *r, const char *url, long long start, long len,
   else if (strstr(url, "/reloc.mkv")) {
     src = &g_mkv_reloc;
     pthread_mutex_lock(&g_mock_mu); g_reloc_reads++; pthread_mutex_unlock(&g_mock_mu);
-  } else if (strstr(url, "/lru_")) src = &g_mkv_dv8;
+  } else if (strstr(url, "/badhdr.mkv")) src = &g_mkv_badhdr;
+  else if (strstr(url, "/trunctracks.mkv")) src = &g_mkv_trunctracks;
+  else if (strstr(url, "/lru_")) src = &g_mkv_dv8;
   else if (strstr(url, "/notmkv.mp4")) {
     const char *junk = "ftypisom00000000isomiso2avc1mp41";
     *out = malloc(32); memcpy(*out, junk, 32); *got = 32;
@@ -208,6 +210,21 @@ int main(void) {
   g_mkv_dv8 = make_mkv(8, 0, 0);
   g_mkv_dv7 = make_mkv(7, 1, 0);
   g_mkv_reloc = make_mkv(8, 0, 1);
+
+  /* Malformed EBML header whose size overflows 64-bit / buffer bounds */
+  {
+    const unsigned char bad[] = {
+      0x1A, 0x45, 0xDF, 0xA3, /* EBML ID */
+      0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF0, /* huge VINT size */
+      0x42, 0x82, 0x88, 'm','a','t','r','o','s','k','a'
+    };
+    buf_put(&g_mkv_badhdr, bad, sizeof bad);
+  }
+  /* Relocated MKV truncated right after the Tracks element header (claims big size, short buffer) */
+  {
+    g_mkv_trunctracks = make_mkv(8, 0, 1);
+    if (g_mkv_trunctracks.n > 70040) g_mkv_trunctracks.n = 70040;
+  }
 
   MkvPeek pk;
 
@@ -252,6 +269,22 @@ int main(void) {
   mkv_peek_start(u6);
   CHECK(mkv_peek_get(u6, &pk) == 0, "HLS .m3u8 ignored cleanly");
 
+  /* 4b. Malformed overflowing EBML size, truncated SeekHead Tracks, and over-long URL */
+  const char *uBad = "https://cdn.example/badhdr.mkv";
+  mkv_peek_start(uBad);
+  CHECK(wait_peek(uBad, &pk) && pk.state == -1, "overflowing EBML header size rejected safely");
+
+  const char *uTrunc = "https://cdn.example/trunctracks.mkv";
+  mkv_peek_start(uTrunc);
+  CHECK(wait_peek(uTrunc, &pk) && (pk.state == 1 || pk.state == -1), "truncated SeekHead Tracks handled without OOB read");
+
+  char overlongUrl[4200];
+  memcpy(overlongUrl, "https://cdn.example/", 20);
+  memset(overlongUrl + 20, 'a', 4100);
+  memcpy(overlongUrl + 4120, ".mkv", 5);
+  mkv_peek_start(overlongUrl);
+  CHECK(mkv_peek_get(overlongUrl, &pk) == 0, "over-long URL (>=4096) ignored cleanly");
+
   /* 5. 16-slot LRU cache eviction */
   char urls[18][64];
   for (int i = 0; i < 16; i++) {
@@ -268,6 +301,7 @@ int main(void) {
   CHECK(mkv_peek_get(urls[1], &pk) == 0, "untouched oldest lru_01 evicted");
 
   free(g_mkv_dv8.d); free(g_mkv_dv7.d); free(g_mkv_reloc.d);
+  free(g_mkv_badhdr.d); free(g_mkv_trunctracks.d);
   printf("mkvpeek tests: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

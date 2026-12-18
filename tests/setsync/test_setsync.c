@@ -278,13 +278,35 @@ int main(void) {
     CHECK(setsync_handoff_get(&hf) == 0, "handoff older than 6h expires");
   }
 
-  /* 5b. Bidirectional 2-way merge (OP_SYNC): change one key locally, merge with cloud, bump rev */
+  /* 5b. Bidirectional 2-way merge (OP_SYNC): change one key locally without calling setsync_tick()
+     first — verifies sync_scan_local_changes() captures fresh local edits before merging */
   store_set("ambientSpeed", "chill");
-  setsync_tick(); /* records fresh local timestamp for ambientSpeed */
   setsync_now();
   pump_mock_net();
   CHECK(!setsync_busy() && g_vault_rev == 2, "2-way sync pushed merged vault at rev 2");
-  CHECK(!strcmp(store_get("subsHdrBright", ""), "70") && !strcmp(store_get("ambientSpeed", ""), "chill"), "2-way sync preserved cloud keys and kept newer local change");
+  CHECK(!strcmp(store_get("subsHdrBright", ""), "70") && !strcmp(store_get("ambientSpeed", ""), "chill"), "2-way sync preserved cloud keys and kept newer local change without prior tick");
+
+  /* 5c. Long value (>256 bytes, e.g. 320-byte aiKey) round-trips intact without truncation */
+  char longKey[324];
+  memset(longKey, 'K', 320); longKey[320] = 0;
+  store_set("aiKey", longKey);
+  setsync_push();
+  pump_mock_net();
+  CHECK(!setsync_busy() && g_vault_rev == 3, "long value pushed at rev 3");
+  store_set("aiKey", "short");
+  setsync_pull();
+  pump_mock_net();
+  CHECK(!strcmp(store_get("aiKey", ""), longKey), "320-byte value restored intact (not truncated at 256)");
+
+  /* 5d. Changing sync config while a sync request is in-flight cancels it cleanly */
+  store_set("subsHdrBright", "55");
+  setsync_pull();
+  CHECK(setsync_busy() == 1, "pull in-flight before config change");
+  CHECK(setsync_set_config("https://other-vault.example", "new-sync-code-5678") == 1, "reconfigure cancels in-flight sync");
+  CHECK(setsync_busy() == 0, "busy cleared after config change");
+  pump_mock_net(); /* stale response from old request arrives */
+  CHECK(!strcmp(store_get("subsHdrBright", ""), "55"), "stale in-flight response ignored after config change");
+  CHECK(setsync_set_config("https://vault.example", "alpha-beta-gamma-delta") == 1, "restore vault config");
 
   /* 6. Tampered ciphertext & wrong sync code rejected by AES-GCM */
   store_set("subsHdrBright", "85");

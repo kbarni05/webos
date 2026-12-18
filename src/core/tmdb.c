@@ -66,7 +66,9 @@ static char phoneKey[420]; static unsigned phoneKeyGen, seenKeyGen;  /* a key sa
 static int key_ok(const char *k) { size_t n = strlen(k); if (n < 20 || n > 400) return 0; for (const char *p = k; *p; p++) if (!isalnum((unsigned char)*p) && *p != '.' && *p != '_' && *p != '-') return 0; return 1; }
 static void strip_ws(const char *in, char *out, size_t cap) { size_t o = 0; for (; *in && o + 1 < cap; in++) if (!isspace((unsigned char)*in)) out[o++] = *in; out[o] = 0; }
 static int write_file(const char *p, const char *data, size_t len) {
-  char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", p); FILE *f = fopen(tmp, "wb"); if (!f) return 0;
+  static unsigned tmpSeq;
+  unsigned seq = __atomic_add_fetch(&tmpSeq, 1, __ATOMIC_RELAXED);
+  char tmp[1320]; snprintf(tmp, sizeof tmp, "%s.%u.tmp", p, seq); FILE *f = fopen(tmp, "wb"); if (!f) return 0;
   size_t w = fwrite(data, 1, len, f); fclose(f); if (w != len) { remove(tmp); return 0; } return rename(tmp, p) == 0;
 }
 static char *read_file(const char *p, size_t *len) {
@@ -172,8 +174,11 @@ static cJSON *fetch(const Job *j, int *err, int *none) {
   }
   return v;
 }
+static int pruning;
+static unsigned pruneCnt;
 static void prune(void) { /* keep the folder small: the oldest out past 800 titles */
-  DIR *d = opendir(locDir); if (!d) return;
+  if (__atomic_exchange_n(&pruning, 1, __ATOMIC_ACQUIRE)) return;
+  DIR *d = opendir(locDir); if (!d) { __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE); return; }
   struct { char n[64]; time_t t; } *fl = NULL; int n = 0, cap = 0; struct dirent *e;
   while ((e = readdir(d))) { if (e->d_name[0] == '.' || strlen(e->d_name) >= 64) continue;
     if (n == cap) { cap = cap ? cap * 2 : 256; fl = realloc(fl, (size_t)cap * sizeof *fl); }
@@ -182,6 +187,7 @@ static void prune(void) { /* keep the folder small: the oldest out past 800 titl
   if (n > 800) for (int k = 0; k < 200; k++) { int o = -1; for (int i = 0; i < n; i++) if (fl[i].n[0] && (o < 0 || fl[i].t < fl[o].t)) o = i;
     if (o < 0) break; char p[1300]; snprintf(p, sizeof p, "%s/%s", locDir, fl[o].n); remove(p); fl[o].n[0] = 0; }
   free(fl);
+  __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE);
 }
 static void run(Job *j) {
   char path[1400]; snprintf(path, sizeof path, "%s/%s_%s.json", locDir, j->lang, j->id);
@@ -198,7 +204,7 @@ static void run(Job *j) {
   cJSON *o = cJSON_CreateObject(); cJSON_AddNumberToObject(o, "at", (double)(long long)now_ms()); cJSON_AddItemToObject(o, "v", v);
   char *s = cJSON_PrintUnformatted(o); cJSON_Delete(o);
   if (s) { mkdir(locDir, 0755); write_file(path, s, strlen(s)); free(s); }
-  if (rand() % 20 == 0) prune();
+  if (__atomic_add_fetch(&pruneCnt, 1, __ATOMIC_RELAXED) % 20 == 0) prune();
 }
 static void *worker(void *arg) { plat_thread_background(10);
   (void)arg;
@@ -288,14 +294,23 @@ void tmdb_init(void) {
 int tmdb_has_key(void) { drain(); return key[0] != 0; }
 /* a call for another part of the app (collections): its URL and header with the key in use; 0 when there is none */
 /* the same from any thread (the pictures' workers): the key as it stands, nothing else touched */
-int tmdb_call_any(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { if (!key[0] || !apiBase[0]) return 0; call_url(path, key, url, ucap, hdr, hcap); return 1; }
-int tmdb_call(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { drain(); if (!key[0] || !apiBase[0]) return 0; call_url(path, key, url, ucap, hdr, hcap); return 1; }
-void tmdb_key_clear(void) { remove(keyPath); snprintf(key, sizeof key, "%s", builtin); resetReq = 1; }
+int tmdb_call_any(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) {
+  char k[420], base[256];
+  pthread_mutex_lock(&mu);
+  snprintf(k, sizeof k, "%s", key);
+  snprintf(base, sizeof base, "%s", apiBase);
+  pthread_mutex_unlock(&mu);
+  if (!k[0] || !base[0]) return 0;
+  call_url(path, k, url, ucap, hdr, hcap);
+  return 1;
+}
+int tmdb_call(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { drain(); return tmdb_call_any(path, url, ucap, hdr, hcap); }
+void tmdb_key_clear(void) { remove(keyPath); pthread_mutex_lock(&mu); snprintf(key, sizeof key, "%s", builtin); pthread_mutex_unlock(&mu); resetReq = 1; }
 int tmdb_set_key_local(const char *raw) { /* save a TMDB API key locally (e.g. pasted from clipboard on phone) */
   if (!inited) tmdb_init();
   char k[420]; strip_ws(raw ? raw : "", k, sizeof k); if (!key_ok(k)) return 0;
   if (!write_file(keyPath, k, strlen(k))) return 0;
-  snprintf(key, sizeof key, "%s", k); resetReq = 1; return 1;
+  pthread_mutex_lock(&mu); snprintf(key, sizeof key, "%s", k); pthread_mutex_unlock(&mu); resetReq = 1; return 1;
 }
 int tmdb_builtin(void) { if (!inited) tmdb_init(); return builtin[0] != 0; }
 unsigned tmdb_generation(void) { drain(); return gen; }

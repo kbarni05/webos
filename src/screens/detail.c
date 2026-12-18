@@ -138,9 +138,11 @@ static void flush_season(void) { if (D.sPending) { D.sPending = 0; build_eps(); 
 /* ---- trailers: resolved first, then the player in trailer mode ---- */
 #include "screens/btrailer.h"
 #include "core/bgtrailer.h"
-static struct { unsigned tok, metaTok; char type[16], id[SB_ID]; int busy; } TR;
+static struct { unsigned tok, metaTok, reqSeq; char type[16], id[SB_ID]; int busy; } TR;
 static void on_trailer(const Trailer *t, const char *err, void *ud) {
-  (void)err; (void)ud; TR.busy = 0; TR.tok = 0;
+  (void)err;
+  if ((unsigned)(uintptr_t)ud != TR.reqSeq || !TR.busy) return;
+  TR.busy = 0; TR.tok = 0;
   if (!player_waiting()) return; /* Back while it was being found */
   if (!t) { player_close(); toast(T("No trailer available"), 2600, NULL); return; }
   Stream s; memset(&s, 0, sizeof s); snprintf(s.url, sizeof s.url, "%s", t->url); snprintf(s.name, sizeof s.name, "%s", T(t->name[0] ? t->name : "Trailer"));
@@ -150,7 +152,7 @@ static void on_trailer(const Trailer *t, const char *err, void *ud) {
   player_trailer_localized(!strcmp(t->source, "ytloc"));
   app_play(&s, "other", TR.id, TR.id, 0);
 }
-static void trailer_go(const cJSON *m) { TR.tok = trailer_find_meta(m, TR.id, 0, on_trailer, NULL); }
+static void trailer_go(const cJSON *m) { TR.tok = trailer_find_meta(m, TR.id, 0, on_trailer, (void *)(uintptr_t)TR.reqSeq); }
 static void on_trailer_meta(cJSON *m, void *ud) { if ((unsigned)(uintptr_t)ud != TR.metaTok || !TR.busy) return; trailer_go(m); }
 void detail_trailer(const char *type, const char *id, const char *name) {
   (void)name;
@@ -159,7 +161,7 @@ void detail_trailer(const char *type, const char *id, const char *name) {
   /* Otherwise release any background trailer decoder synchronously before player_prepare to avoid Luna unload+load IPC races */
   if (btr_owns() || bgt_state() != BGT_OFF) btr_release();
   if (TR.busy && TR.tok) trailer_cancel(TR.tok);
-  snprintf(TR.type, sizeof TR.type, "%s", type); snprintf(TR.id, sizeof TR.id, "%s", id); TR.busy = 1; TR.tok = 0; TR.metaTok++;
+  snprintf(TR.type, sizeof TR.type, "%s", type); snprintf(TR.id, sizeof TR.id, "%s", id); TR.busy = 1; TR.tok = 0; TR.metaTok++; TR.reqSeq++;
   player_prepare("other", id, id, T("Trailer")); /* the title's art at once, the trailer found behind it */
   cJSON *m = sb_meta_cached(type, id); if (m) trailer_go(m); else sb_meta(type, id, on_trailer_meta, (void *)(uintptr_t)TR.metaTok);
 }

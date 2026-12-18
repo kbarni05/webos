@@ -84,7 +84,12 @@ static void on_ah_probe(int st, const unsigned char *body, size_t len, void *ud)
   AhProbe *p = ud;
   int ms = (int)((app_now() - p->t0) * 1000.0 + 0.5);
   if (ms < 1) ms = 1;
-  int ok = st >= 200 && st < 300 && body && len > 2 && body[0] == '{';
+  int ok = 0;
+  if (st >= 200 && st < 300 && body && len > 2) {
+    size_t off = (len >= 3 && body[0] == 0xEF && body[1] == 0xBB && body[2] == 0xBF) ? 3 : 0;
+    while (off < len && (body[off] == ' ' || body[off] == '\t' || body[off] == '\r' || body[off] == '\n')) off++;
+    if (off < len && body[off] == '{') ok = 1;
+  }
   sb_addon_health_record(p->name, ok, ms, st);
   if (p->gen == ahProbeGen) {
     if (ahProbePending > 0) ahProbePending--;

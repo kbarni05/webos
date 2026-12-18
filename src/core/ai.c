@@ -428,6 +428,12 @@ typedef struct { AiJob *job; int idx; } CandCtx;
 
 static void finish_picks(AiJob *j) {
   if (j->cancelled) { job_unlink(j); free(j); return; }
+  if (j->cfgGen != aiGen) {
+    AiPickList er; memset(&er, 0, sizeof er);
+    snprintf(er.err, sizeof er.err, "%s", T("AI request cancelled"));
+    if (j->pickCb) j->pickCb(0, &er, j->ud);
+    job_unlink(j); free(j); return;
+  }
   AiPickList res;
   memset(&res, 0, sizeof res);
   for (int i = 0; i < j->ncand && res.n < AI_MAX_PICKS; i++) {
@@ -500,6 +506,7 @@ static void parse_and_resolve_picks(AiJob *j, const char *raw) {
   char stripped[4096];
   /* Strip any <think> block before searching for JSON array */
   const char *src = raw;
+  while (*src && isspace((unsigned char)*src)) src++;
   if (!strncasecmp(src, "<think>", 7)) {
     const char *end = strcasestr(src + 7, "</think>");
     if (end) src = end + 8;
@@ -556,9 +563,12 @@ static void parse_and_resolve_picks(AiJob *j, const char *raw) {
     url_enc(j->cand[i].title, enc, sizeof enc);
     snprintf(url, sizeof url, "%s/catalog/%s/top/search=%s.json", CINEMETA, j->cand[i].type, enc);
     CandCtx *cx = malloc(sizeof *cx);
+    if (!cx) { j->cand[i].done = 1; j->resolved++; continue; }
     cx->job = j; cx->idx = i;
     j->cand[i].netId = net_get(url, on_cand_meta, cx);
+    if (!j->cand[i].netId) { free(cx); j->cand[i].done = 1; j->resolved++; }
   }
+  if (j->resolved >= j->ncand) finish_picks(j);
 }
 
 static void on_ai_http(int status, const unsigned char *body, size_t len, void *ud) {
@@ -713,6 +723,7 @@ static unsigned ai_send(const char *sysPrompt, const char *userPrompt, int maxTo
   if (!payload) return 0;
 
   AiJob *j = calloc(1, sizeof *j);
+  if (!j) { free(payload); return 0; }
   j->tok = nextTok++;
   if (!j->tok) j->tok = nextTok++;
   j->isPick = isPick;

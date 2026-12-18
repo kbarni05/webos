@@ -101,6 +101,7 @@ typedef struct Job {
   int capsLeft, capsFired; double capsCapAt;
   int locFired; double locCapAt;
   int cineTi;
+  unsigned cineNet, locNet;
   struct Job *next;
 } Job;
 static Job *jobs; static unsigned nextTok = 1;
@@ -136,7 +137,11 @@ static void deliver(Job *j) {
 static void send(Job *j, cJSON *o) {
   if (j->sent) { cJSON_Delete(o); return; }
   j->sent = 1;
-  if (*js_str(o, "url", "")) memo_put(trCache, j->key, cJSON_Duplicate(o, 1)); /* pressing Trailer again is instant */
+  {
+    const char *u = js_str(o, "url", "");
+    /* Do not cache ephemeral hproxy /b/<id>/ .mpd blobs (8-slot ring evicts them); locCache already caches the YT stream metadata for 2 h. */
+    if (*u && !strstr(u, "/b/")) memo_put(trCache, j->key, cJSON_Duplicate(o, 1));
+  }
   fprintf(stderr, "[trailer] %s -> %s %s\n", j->imdb[0] ? j->imdb : (j->nyt ? j->yt[0] : "?"), js_str(o, "source", js_str(o, "err", "")), js_str(o, "name", ""));
   j->out = o; j->deliver = 1; j->refs++; /* delivered on the next tick: never inside trailer_find */
 }
@@ -323,7 +328,7 @@ static void on_innertube(int st, const unsigned char *body, size_t len, void *ud
     }
     cJSON *subs = cJSON_CreateArray(); const cJSON *c;
     char want3[8] = ""; if (r->lang[0]) lang2_to_iso3(r->lang, want3);
-    int hasWant = 0; const char *enUrl = "";
+    int hasWant = 0, enIsEng = 0; const char *enUrl = "";
     cJSON_ArrayForEach(c, js_arr(js_obj(js_obj(j, "captions"), "playerCaptionsTracklistRenderer"), "captionTracks")) {
       const char *bu = js_str(c, "baseUrl", ""); if (!*bu) continue;
       const cJSON *nm = js_obj(c, "name"), *runs = js_arr(nm, "runs"), *r0 = runs ? cJSON_GetArrayItem(runs, 0) : NULL;
@@ -331,7 +336,7 @@ static void on_innertube(int st, const unsigned char *body, size_t len, void *ud
       char lc[16]; cpy(lc, sizeof lc, js_str(c, "languageCode", "")); for (char *q = lc; *q; q++) *q = (char)lower(*q);
       char lang[8]; if (!strcmp(lc, "en")) strcpy(lang, "eng"); else if (strlen(lc) == 2) lang2_to_iso3(lc, lang); else cpy(lang, sizeof lang, lc);
       if (want3[0] && !strcmp(lang, want3)) hasWant = 1;
-      if (!*enUrl && (!strcmp(lang, "eng") || !*enUrl)) enUrl = bu;
+      if (!*enUrl || (!enIsEng && !strcmp(lang, "eng"))) { enUrl = bu; enIsEng = !strcmp(lang, "eng"); }
       cJSON *s = cJSON_CreateObject(); cJSON_AddStringToObject(s, "name", snm); cJSON_AddStringToObject(s, "lang", lang); cJSON_AddStringToObject(s, "url", bu); cJSON_AddStringToObject(s, "kind", "timedtext");
       cJSON_AddItemToArray(subs, s);
     }
@@ -646,6 +651,7 @@ static void loc_fin(Job *j, cJSON *res) {
 }
 static void on_loc_yt(cJSON *res, void *ud) {
   Job *j = ud;
+  if (j->cancelled) { cJSON_Delete(res); loc_fin(j, NULL); job_unref(j); return; }
   int len = res ? (int)js_num(res, "len", 0) : 0;
   int ok = res && len >= 35 && len <= 290 && (js_obj(res, "dash") || *js_str(res, "hi", "") || *js_str(res, "lo", ""));
   char ck[96]; snprintf(ck, sizeof ck, "%s|%s", j->imdb[0] ? j->imdb : j->title, j->lang);
@@ -657,6 +663,8 @@ static void on_loc_yt(cJSON *res, void *ud) {
 }
 static void on_loc_search(int st, const unsigned char *body, size_t len, void *ud) {
   (void)len; Job *j = ud;
+  j->locNet = 0;
+  if (j->cancelled) { loc_fin(j, NULL); job_unref(j); return; }
   if (j->locFired) { job_unref(j); return; }
   cJSON *r = st == 200 ? net_json(body) : NULL;
   LocCand best; memset(&best, 0, sizeof best); best.score = -1;
@@ -691,8 +699,9 @@ static void loc_start(Job *j) {
   cJSON_AddStringToObject(cl, "gl", gl);
   char *body = cJSON_PrintUnformatted(b); cJSON_Delete(b);
   j->refs++;
-  if (!body || !net_post_hdr_t("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, "application/json",
-                               "User-Agent: " YT_UA "\nX-Youtube-Client-Name: 3\nX-Youtube-Client-Version: " YT_VER, 4500, on_loc_search, j)) {
+  j->locNet = body ? net_post_hdr_t("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, "application/json",
+                                    "User-Agent: " YT_UA "\nX-Youtube-Client-Name: 3\nX-Youtube-Client-Version: " YT_VER, 4500, on_loc_search, j) : 0;
+  if (!j->locNet) {
     free(body); job_unref(j); loc_fin(j, NULL); return;
   }
   free(body);
@@ -749,6 +758,7 @@ static void on_yt_url(Job *j, const char *url, const char *err) {
   reply(j, o);
 }
 static void decide(Job *j) {
+  if (j->cancelled) { send(j, err_obj("cancelled")); return; }
   const cJSON *list = j->imdbList; int nl = cJSON_GetArraySize(list), nc = cJSON_GetArraySize(j->caps);
   /* Prefer UI-language localized trailer when available, with IMDb MP4 queued as automatic fallback */
   if (j->locRes) {
@@ -809,7 +819,9 @@ static int add_ids(Job *j, const cJSON *arr) {
 }
 static void cine_next(Job *j);
 static void on_cine(int st, const unsigned char *body, size_t len, void *ud) {
-  Job *j = ud; cJSON *r = st > 0 ? net_json(body) : NULL; const cJSON *m = js_obj(r, "meta");
+  (void)len; Job *j = ud; j->cineNet = 0;
+  if (j->cancelled) { job_unref(j); return; }
+  cJSON *r = st > 0 ? net_json(body) : NULL; const cJSON *m = js_obj(r, "meta");
   j->nyt = 0; add_ids(j, js_arr(m, "trailers")); add_ids(j, js_arr(m, "trailerStreams"));
   cJSON_Delete(r);
   if (j->nyt) { cJSON *ids = cJSON_CreateArray(); for (int i = 0; i < j->nyt; i++) cJSON_AddItemToArray(ids, cJSON_CreateString(j->yt[i])); memo_put(cineYt, j->imdb, ids); with_yt(j); }
@@ -818,9 +830,11 @@ static void on_cine(int st, const unsigned char *body, size_t len, void *ud) {
 }
 static void cine_next(Job *j) {
   static const char *types[] = { "movie", "series" };
+  if (j->cancelled) return;
   if (j->cineTi >= 2) { with_yt(j); return; }
   char u[256]; snprintf(u, sizeof u, "https://v3-cinemeta.strem.io/meta/%s/%s.json", types[j->cineTi++], j->imdb);
-  j->refs++; net_get_hdr(u, "User-Agent: " WEB_UA "\nAccept: */*", on_cine, j);
+  j->refs++; j->cineNet = net_get_hdr(u, "User-Agent: " WEB_UA "\nAccept: */*", on_cine, j);
+  if (!j->cineNet) { job_unref(j); with_yt(j); }
 }
 static void cinemeta_yt(Job *j) {
   if (!valid_tt(j->imdb, 1, 20)) { with_yt(j); return; }
@@ -873,17 +887,30 @@ unsigned trailer_find_meta(const cJSON *meta, const char *id, int lowQuality, Tr
   if (ys && strlen(ys) >= 4 && ys[0] >= '1' && ys[0] <= '2') snprintf(yr, sizeof yr, "%.4s", ys);
   return trailer_find_ex(imdb, yt, title, orig, yr, lowQuality, cb, ud);
 }
-void trailer_cancel(unsigned tok) { for (Job *j = jobs; j; j = j->next) if (j->tok == tok) j->cancelled = 1; }
+void trailer_cancel(unsigned tok) {
+  for (Job *j = jobs; j; j = j->next) if (j->tok == tok) {
+    j->cancelled = 1;
+    j->imdbRetryAt = 0;
+    if (j->cineNet) { unsigned id = j->cineNet; j->cineNet = 0; net_cancel(id); }
+    if (j->locNet) { unsigned id = j->locNet; j->locNet = 0; net_cancel(id); }
+  }
+}
 void trailer_tick(void) {
   if (!jobs) return;
   double t = now_s();
   for (Job *j = jobs, *n; j; j = n) {
     j->refs++; /* nothing below may free it while it is looked at */
     if (j->deliver) { deliver(j); j->refs--; }  /* the ref send() took */
-    if (!j->sent && t >= j->deadline) { send(j, err_obj("timeout")); deliver(j); j->refs--; }
-    if (j->imdbRetryAt && t >= j->imdbRetryAt) { j->imdbRetryAt = 0; imdb_ask(j); }
-    if (j->caps && !j->capsFired && t >= j->capsCapAt) caps_fin(j);
-    if (j->locCapAt > 0 && !j->locFired && t >= j->locCapAt) loc_fin(j, NULL);
+    if (j->cancelled) {
+      j->imdbRetryAt = 0;
+      if (j->caps && !j->capsFired) caps_fin(j);
+      if (j->locCapAt > 0 && !j->locFired) loc_fin(j, NULL);
+    } else {
+      if (!j->sent && t >= j->deadline) { send(j, err_obj("timeout")); deliver(j); j->refs--; }
+      if (j->imdbRetryAt && t >= j->imdbRetryAt) { j->imdbRetryAt = 0; imdb_ask(j); }
+      if (j->caps && !j->capsFired && t >= j->capsCapAt) caps_fin(j);
+      if (j->locCapAt > 0 && !j->locFired && t >= j->locCapAt) loc_fin(j, NULL);
+    }
     n = j->next; job_unref(j);
   }
 }

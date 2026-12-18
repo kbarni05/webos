@@ -341,7 +341,6 @@ void ambient_draw_phone(int active, float W, float H, float dt, float uiAlpha) {
   int vw = video_width(), vh = video_height();
   if (vw <= 0 || vh <= 0) return;
 
-  AMB.wantSample = 1;
   float fit = fminf(W / (float)vw, H / (float)vh);
   float fw = vw * fit, fh = vh * fit;
   float fx = (W - fw) * 0.5f, fy = (H - fh) * 0.5f;
@@ -350,7 +349,12 @@ void ambient_draw_phone(int active, float W, float H, float dt, float uiAlpha) {
   float at = fy + fmaxf(0.0f, fh * AMB.barT - 4.0f);
   float ab = fy + fh - fmaxf(0.0f, fh * AMB.barB - 4.0f);
   float leftW = al, rightW = W - ar, topH = at, botH = H - ab;
-  if (leftW < 6.0f && rightW < 6.0f && topH < 6.0f && botH < 6.0f) return;
+  if (leftW < 6.0f && rightW < 6.0f && topH < 6.0f && botH < 6.0f) {
+    /* Probe once before first live sample to detect baked-in letterbox bars, then idle on full-screen video */
+    if (!AMB.hasLive) AMB.wantSample = 1;
+    return;
+  }
+  AMB.wantSample = 1;
 
   int warmBias = !strcmp(ag, "warm"), vivid = !strcmp(ag, "vivid"), cinema = !strcmp(ag, "cinema");
   if (!AMB.hasLive) {
