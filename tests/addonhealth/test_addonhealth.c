@@ -102,26 +102,32 @@ int main(void) {
   sb_addon_health_reset();
   g_addons = cJSON_CreateArray();
   cJSON_AddItemToArray(g_addons, make_addon("FastAddon", "https://fast.example/manifest.json", 0));
+  cJSON_AddItemToArray(g_addons, make_addon("BomAddon", "https://bom.example/manifest.json", 0));
   cJSON_AddItemToArray(g_addons, make_addon("BrokenAddon", "https://broken.example/manifest.json", 0));
   cJSON_AddItemToArray(g_addons, make_addon("DisabledAddon", "https://off.example/manifest.json", 1));
   cJSON_AddItemToArray(g_addons, make_addon("LocalAddon", "file:///local/manifest.json", 0));
   g_nreq = 0; g_upd_calls = 0; g_now = 500.0;
 
   sb_addon_health_probe_all(on_upd, NULL);
-  CHECK(g_nreq == 2, "probed only 2 enabled HTTP addons");
+  CHECK(g_nreq == 3, "probed only 3 enabled HTTP addons");
   CHECK(sb_addon_health_probing() == 1, "probing == 1 while pending");
 
   g_now = 500.145; /* 145 ms */
   const unsigned char okBody[] = "{\"id\":\"fast\",\"name\":\"FastAddon\"}";
   g_reqs[0].cb(200, okBody, sizeof(okBody) - 1, g_reqs[0].ud);
-  CHECK(sb_addon_health_probing() == 1, "still probing 1 remaining");
+  CHECK(sb_addon_health_probing() == 1, "still probing remaining");
   CHECK(sb_addon_health_get("FastAddon", &h) == 1 && h.okCount == 1 && h.lastMs == 145 && h.lastStatus == 200, "FastAddon 145 ms ok");
+
+  g_now = 500.210; /* 210 ms, UTF-8 BOM + leading whitespace before '{' */
+  const unsigned char bomBody[] = "\xEF\xBB\xBF \t\r\n{\"id\":\"bom\",\"name\":\"BomAddon\"}";
+  g_reqs[1].cb(200, bomBody, sizeof(bomBody) - 1, g_reqs[1].ud);
+  CHECK(sb_addon_health_get("BomAddon", &h) == 1 && h.okCount == 1 && h.failCount == 0 && h.lastMs == 210, "UTF-8 BOM + whitespace JSON accepted");
 
   g_now = 500.420; /* 420 ms, HTML error page with 200 should fail JSON check */
   const unsigned char badBody[] = "<html>502 Bad Gateway</html>";
-  g_reqs[1].cb(200, badBody, sizeof(badBody) - 1, g_reqs[1].ud);
+  g_reqs[2].cb(200, badBody, sizeof(badBody) - 1, g_reqs[2].ud);
   CHECK(sb_addon_health_probing() == 0, "probing == 0 once all answered");
-  CHECK(g_upd_calls == 2, "update callback invoked for each probe answer");
+  CHECK(g_upd_calls == 3, "update callback invoked for each probe answer");
   CHECK(sb_addon_health_get("BrokenAddon", &h) == 1 && h.failCount == 1 && h.okCount == 0, "HTML body rejected as failure");
 
   cJSON_Delete(g_addons); g_addons = NULL;

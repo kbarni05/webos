@@ -59,17 +59,18 @@ static Ask *flying; /* the requests on their way: a second ask for one joins it 
 static void unlink_ask(Ask *a) { for (Ask **pp = &flying; *pp; pp = &(*pp)->next) if (*pp == a) { *pp = a->next; break; } }
 static void on_net(int st, const unsigned char *body, size_t len, void *ud) {
   Ask *a = ud; if (st == -1) { unlink_ask(a); free(a); return; }
-  ParGuide g; int got = 0; cJSON *j = st == 200 ? net_json(body) : NULL;
+  ParGuide g; memset(&g, 0, sizeof g); int got = 0; cJSON *j = st == 200 ? net_json(body) : NULL;
+  int okJson = (j != NULL);
   if (j) got = parse_guide(j, &g); net_json_free(j);
   fprintf(stderr, "[parental] %s: status %d, %d votes, age %d\n", a->id, st, got ? g.votes : 0, got ? g.age : 0);
-  if (st == 200) { keep(a->id, &g); if (len) { char k[48]; snprintf(k, sizeof k, "pg2:%s", a->id); cache_write(k, body, len); } } /* (a failure is not kept: asked again next time) */
+  if (st == 200 && okJson) { keep(a->id, &g); if (len) { char k[48]; snprintf(k, sizeof k, "pg2:%s", a->id); cache_write(k, body, len); } } /* (a failure or bad JSON is not kept: asked again next time) */
   unlink_ask(a);
   for (int i = 0; i < a->nw; i++) if (a->cb[i]) a->cb[i](&g, a->ud[i]); free(a);
 }
 void parental_get(const char *id, ParGuideCb cb, void *ud) {
   char t[16]; size_t n = 0; if (!id || strncmp(id, "tt", 2)) return; while (id[n] && id[n] != ':' && n + 1 < sizeof t) { t[n] = id[n]; n++; } t[n] = 0; /* (an episode: its show's guide) */
   for (int i = 0; i < keptN; i++) if (!strcmp(kept[i].id, t)) { if (cb) cb(&kept[i].g, ud); return; }
-  { char k[48]; snprintf(k, sizeof k, "pg2:%s", t); size_t len = 0; unsigned char *d = cache_read(k, PG_CACHE_AGE, &len); if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); ParGuide g; if (j) { int ok = parse_guide(j, &g); cJSON_Delete(j); if (ok) { keep(t, &g); if (cb) cb(&g, ud); return; } } } }
+  { char k[48]; snprintf(k, sizeof k, "pg2:%s", t); size_t len = 0; unsigned char *d = cache_read(k, PG_CACHE_AGE, &len); if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); ParGuide g; memset(&g, 0, sizeof g); if (j) { int ok = parse_guide(j, &g); cJSON_Delete(j); if (ok) { keep(t, &g); if (cb) cb(&g, ud); return; } } } }
   for (Ask *f = flying; f; f = f->next) if (!strcmp(f->id, t)) { if (cb && f->nw < 4) { f->cb[f->nw] = cb; f->ud[f->nw] = ud; f->nw++; } return; } /* (already on its way) */
   Ask *a = calloc(1, sizeof *a); if (!a) return; snprintf(a->id, sizeof a->id, "%s", t); if (cb) { a->cb[0] = cb; a->ud[0] = ud; a->nw = 1; }
   char url[160]; snprintf(url, sizeof url, PG_URL, t); if (!net_get(url, on_net, a)) { free(a); return; } a->next = flying; flying = a;

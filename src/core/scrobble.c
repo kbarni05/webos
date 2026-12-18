@@ -41,11 +41,13 @@ static void auth_save(void) {
   free(s);
 }
 static void auth_clear(void) { memset(A.access, 0, sizeof A.access); memset(A.refresh, 0, sizeof A.refresh); memset(A.secret, 0, sizeof A.secret); A.expires = 0; A.user[0] = 0; A.acct[0] = 0; A.client[0] = 0; A.state = TRAKT_OFF; remove(A.path); }
-static void take_tokens(const cJSON *j) { /* a token answer: access, refresh, when it ends */
+static void take_tokens(const cJSON *j, int keepClient) { /* a token answer: access, refresh, when it ends */
   snprintf(A.access, sizeof A.access, "%s", js_str(j, "access_token", "")); snprintf(A.refresh, sizeof A.refresh, "%s", js_str(j, "refresh_token", ""));
   double cr = js_num(j, "created_at", 0), ex = js_num(j, "expires_in", 7 * 86400.0); A.expires = (long long)((cr > 0 ? cr : (double)time(NULL)) + ex);
-  snprintf(A.client, sizeof A.client, "%s", trakt_client_id());
-  snprintf(A.secret, sizeof A.secret, "%s", trakt_client_secret());
+  if (!keepClient || !A.client[0]) {
+    snprintf(A.client, sizeof A.client, "%s", trakt_client_id());
+    snprintf(A.secret, sizeof A.secret, "%s", trakt_client_secret());
+  }
   A.state = TRAKT_LINKED; auth_save();
 }
 static void headers(char *out, size_t cap, int bearer) {
@@ -95,7 +97,7 @@ static void on_refresh(int st, const unsigned char *b, size_t n, void *ud) {
   RefCtx *rc = ud; unsigned g = rc ? rc->g : AG;
   if (g != AG) { cJSON *j = st == 200 ? net_json(b) : NULL; if (j && *js_str(j, "access_token", "")) refresh_to_file(rc->path, j); net_json_free(j); free(rc); return; }
   free(rc); (void)n; A.refreshing = 0; cJSON *j = st == 200 ? net_json(b) : NULL;
-  if (j && *js_str(j, "access_token", "")) { take_tokens(j); fprintf(stderr, "[trakt] access renewed\n"); }
+  if (j && *js_str(j, "access_token", "")) { take_tokens(j, 1); fprintf(stderr, "[trakt] access renewed\n"); }
   else if (st == 400 || st == 401 || st == 403) { A.state = TRAKT_RELINK; auth_save(); fprintf(stderr, "[trakt] the access could not be renewed (%d): connect again\n", st); } /* (the refresh token is spent or revoked) */
   else { A.retryAt = mono() + 600; fprintf(stderr, "[trakt] renewing failed (%d): tried again later\n", st); }
   net_json_free(j);
@@ -128,8 +130,11 @@ int scrobble_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_
 
 /* ---- connecting with a device code ---- */
 static struct { int on, busy, done, over; unsigned tok; char device[160], code[24], url[160], err[160]; double interval, until, nextAt; void (*cb)(int, void *); void *ud; } L;
+static unsigned linkTokSeq;
+static void q_clear_all(void);
+static void cur_clear_all(void);
 /* the person in use changed (profiles): their own link read; what was on its way for the one before is dropped */
-void scrobble_reload(void) { AG++; memset(&A, 0, sizeof A); memset(&L, 0, sizeof L); memset(&PR, 0, sizeof PR); prAt = -1e9; scrobble_init(); }
+void scrobble_reload(void) { AG++; q_clear_all(); cur_clear_all(); memset(&A, 0, sizeof A); memset(&L, 0, sizeof L); memset(&PR, 0, sizeof PR); prAt = -1e9; scrobble_init(); }
 static void on_code(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; if ((unsigned)(uintptr_t)ud != L.tok || !L.on) return; cJSON *j = st == 200 ? net_json(b) : NULL;
   const char *dc = js_str(j, "device_code", ""), *uc = js_str(j, "user_code", "");
@@ -140,7 +145,7 @@ static void on_code(int st, const unsigned char *b, size_t n, void *ud) {
   net_json_free(j); if (L.cb) L.cb(1, L.ud);
 }
 void scrobble_link_start(void (*cb)(int, void *), void *ud) {
-  if (!A.inited) scrobble_init(); memset(&L, 0, sizeof L); L.on = 1; L.tok = (unsigned)(mono() * 1000); L.cb = cb; L.ud = ud;
+  if (!A.inited) scrobble_init(); memset(&L, 0, sizeof L); L.on = 1; L.tok = ++linkTokSeq; L.cb = cb; L.ud = ud;
   if (!trakt_client_id()[0]) { L.on = 0; if (cb) cb(0, ud); return; }
   cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "client_id", trakt_client_id());
   char *s = cJSON_PrintUnformatted(o); cJSON_Delete(o); char h[256]; snprintf(h, sizeof h, "trakt-api-version: 2\ntrakt-api-key: %s", trakt_client_id());
@@ -150,8 +155,8 @@ const char *scrobble_link_code(void) { return L.code; }
 const char *scrobble_link_url(void) { return L.url; }
 const char *scrobble_link_error(void) { return L.err; }
 static void on_token(int st, const unsigned char *b, size_t n, void *ud) {
-  (void)n; L.busy = 0; if ((unsigned)(uintptr_t)ud != L.tok || !L.on) return; cJSON *j = st == 200 ? net_json(b) : NULL;
-  if (j && *js_str(j, "access_token", "")) { snprintf(A.acct, sizeof A.acct, "%s", sb_signed_in() ? sb_user_id() : ""); take_tokens(j); A.user[0] = 0; L.done = 1; fprintf(stderr, "[trakt] this TV is connected\n"); ask_user(); }
+  (void)n; if ((unsigned)(uintptr_t)ud != L.tok || !L.on) return; L.busy = 0; cJSON *j = st == 200 ? net_json(b) : NULL;
+  if (j && *js_str(j, "access_token", "")) { snprintf(A.acct, sizeof A.acct, "%s", sb_signed_in() ? sb_user_id() : ""); take_tokens(j, 0); A.user[0] = 0; L.done = 1; fprintf(stderr, "[trakt] this TV is connected\n"); ask_user(); }
   else if (st == 400 || st == 0) { } /* not entered yet (or no answer): asked again at the interval */
   else if (st == 429) L.interval += 5; /* Trakt asks for slower polling */
   else { L.over = 1; snprintf(L.err, sizeof L.err, "%s", T(st == 418 ? "Trakt access was refused" : st == 410 || st == 404 ? "The code expired. Try again" : st == 409 ? "This code was already used. Try again" : "Couldn’t connect to Trakt. Try again"));
@@ -197,7 +202,7 @@ static void on_exchange(int st, const unsigned char *b, size_t n, void *ud) {
   cJSON *j = st == 200 ? net_json(b) : NULL;
   if (j && *js_str(j, "access_token", "")) {
     snprintf(A.acct, sizeof A.acct, "%s", sb_signed_in() ? sb_user_id() : "");
-    take_tokens(j); A.user[0] = 0; ask_user();
+    take_tokens(j, 0); A.user[0] = 0; ask_user();
     net_json_free(j);
     fprintf(stderr, "[trakt] connected via browser OAuth\n");
     if (cb) cb(1, "", cud);
@@ -246,6 +251,7 @@ typedef struct { int kind, tries; char key[160]; char *body; double notBefore, m
 static Job Q[QN]; static int qn, inFlight;
 static const char *KIND[3] = { "start", "pause", "stop" };
 static void q_drop(int i) { free(Q[i].body); memmove(&Q[i], &Q[i + 1], sizeof(Job) * (size_t)(qn - i - 1)); qn--; }
+static void q_clear_all(void) { while (qn > 0) q_drop(0); inFlight = 0; }
 static void q_add(int kind, const char *key, cJSON *body) {
   if (kind != J_STOP) for (int i = qn - 1; i >= (inFlight ? 1 : 0); i--) if (Q[i].kind != J_STOP && !strcmp(Q[i].key, key)) q_drop(i); /* a newer start / pause of the same item replaces one not sent yet */
   if (qn == QN) { int i = 0; while (i < qn && (Q[i].kind == J_STOP || (inFlight && i == 0))) i++; if (i == qn) i = inFlight ? 1 : 0; if (i < qn) q_drop(i); } /* full: the oldest start / pause goes first */
@@ -253,10 +259,10 @@ static void q_add(int kind, const char *key, cJSON *body) {
   Job *j = &Q[qn++]; memset(j, 0, sizeof *j); j->kind = kind; snprintf(j->key, sizeof j->key, "%s", key); j->body = s; j->made = mono();
 }
 static void on_sent(int st, const unsigned char *b, size_t n, void *ud) {
-  (void)b; (void)n; (void)ud; inFlight = 0; if (!qn) return; Job *j = &Q[0];
+  (void)b; (void)n; if ((unsigned)(uintptr_t)ud != AG) return; inFlight = 0; if (!qn) return; Job *j = &Q[0];
   if (st == 201 || st == 200 || st == 409) { fprintf(stderr, "[trakt] %s sent%s\n", KIND[j->kind], st == 409 ? " (already watched just now)" : ""); q_drop(0); return; }
   if (st == 404 || st == 422 || st == 400) { fprintf(stderr, "[trakt] %s not taken (%d): Trakt doesn't know this item or its progress\n", KIND[j->kind], st); q_drop(0); return; }
-  if (st == 401 || st == 403) { fprintf(stderr, "[trakt] %s refused (%d): renewing the access\n", KIND[j->kind], st); if (A.state == TRAKT_LINKED) refresh_now(); j->tries++; if (j->tries > 2) q_drop(0); return; }
+  if (st == 401 || st == 403) { fprintf(stderr, "[trakt] %s refused (%d): renewing the access\n", KIND[j->kind], st); if (A.state == TRAKT_LINKED && mono() >= A.retryAt) refresh_now(); j->tries++; if (j->tries > 2) q_drop(0); else j->notBefore = mono() + 15; return; }
   j->tries++; double wait = st == 429 ? 60 : 15 * j->tries; /* no answer, a busy Trakt: later */
   if (j->tries > (j->kind == J_STOP ? 6 : 3)) { fprintf(stderr, "[trakt] %s given up (%d)\n", KIND[j->kind], st); q_drop(0); return; }
   j->notBefore = mono() + wait; fprintf(stderr, "[trakt] %s failed (%d): again in %.0f s\n", KIND[j->kind], st, wait);
@@ -279,11 +285,12 @@ void scrobble_tick(void) {
   Job *j = &Q[0]; double now = mono(); if (now < j->notBefore) return;
   if (j->kind != J_STOP && now - j->made > 600) { q_drop(0); return; } /* a start / pause ten minutes old says nothing true any more */
   char url[96], h[512]; snprintf(url, sizeof url, API "/scrobble/%s", KIND[j->kind]); headers(h, sizeof h, 1);
-  inFlight = 1; if (!net_post_hdr_t(url, j->body, "application/json", h, 20000, on_sent, NULL)) { inFlight = 0; j->notBefore = now + 15; }
+  inFlight = 1; if (!net_post_hdr_t(url, j->body, "application/json", h, 20000, on_sent, (void *)(uintptr_t)AG)) { inFlight = 0; j->notBefore = now + 15; }
 }
 
 /* ---- the player's item, followed ---- */
 static struct { char key[160]; cJSON *media; int sent, jumped; /* sent: 0 nothing yet, 1 started, 2 paused */ double playingSince, lastPos, lastAt, lastDur, lastProg; } C;
+static void cur_clear_all(void) { cJSON_Delete(C.media); memset(&C, 0, sizeof C); }
 static cJSON *media_of(const ScrobbleItem *it) { /* Trakt's object for it, NULL when it can't be named */
   const char *id = it->id ? it->id : ""; cJSON *ids = cJSON_CreateObject();
   if (!strncmp(id, "tt", 2) && id[2] >= '0' && id[2] <= '9') { char t[24]; size_t k = 0; while (id[k] && id[k] != ':' && k + 1 < sizeof t) { t[k] = id[k]; k++; } t[k] = 0; cJSON_AddStringToObject(ids, "imdb", t); }

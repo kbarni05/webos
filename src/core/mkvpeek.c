@@ -42,7 +42,7 @@ enum {
 typedef const unsigned char cu8;
 
 static int pk_read_id(cu8 *b, long n, long o, unsigned *id) {
-  if (o >= n) return 0;
+  if (o < 0 || o >= n) return 0;
   unsigned c = b[o];
   int l = (c & 0x80) ? 1 : (c & 0x40) ? 2 : (c & 0x20) ? 3 : (c & 0x10) ? 4 : 0;
   if (!l || o + l > n) return 0;
@@ -53,7 +53,7 @@ static int pk_read_id(cu8 *b, long n, long o, unsigned *id) {
 }
 
 static int pk_read_size(cu8 *b, long n, long o, long long *size) {
-  if (o >= n) return 0;
+  if (o < 0 || o >= n) return 0;
   unsigned c = b[o];
   int l = 1;
   unsigned m = 0x80;
@@ -207,7 +207,7 @@ static int pk_each_seekhead(void *c_, unsigned id, long d, long long sz, long at
   if (id != PK_ID_SEEK || sz < 0) return 0;
   PkCtx k = *c; k.which = 0; k.pos = -1;
   pk_each(c->b, c->n, d, d + (long)sz, pk_each_seek, &k);
-  if (k.pos >= 0 && k.which == PK_ID_TRACKS && c->info->tracksPos < 0)
+  if (k.pos >= 0 && k.pos <= (1LL << 48) && k.which == PK_ID_TRACKS && c->info->tracksPos < 0)
     c->info->tracksPos = c->info->segStart + k.pos;
   return 0;
 }
@@ -242,7 +242,7 @@ static int pk_parse_head(PkInfo *i, cu8 *b, long n) {
   int il = pk_read_id(b, n, 0, &id);
   if (!il || id != PK_ID_EBML) return 0;
   int sl = pk_read_size(b, n, il, &sz);
-  if (!sl || sz < 0) return 0;
+  if (!sl || sz < 0 || sz > n - il - sl) return 0;
   long o = il + sl + (long)sz;
   il = pk_read_id(b, n, o, &id);
   if (!il || id != PK_ID_SEGMENT) return 0;
@@ -260,6 +260,7 @@ static int pk_parse_head(PkInfo *i, cu8 *b, long n) {
 typedef struct { char url[4096]; MkvPeek pk; unsigned touch; int used; } PeekEnt;
 static PeekEnt PK[PK_MAX];
 static unsigned pkTick;
+static int pkActive;
 static pthread_mutex_t pkMu = PTHREAD_MUTEX_INITIALIZER;
 
 static const char *pk_vcodec(const char *c) {
@@ -312,11 +313,11 @@ static void *pk_thread(void *arg) {
           if (net_range_get(nr, url, info->tracksPos, PK_HEAD_BYTES, &b2, &n2, NULL, &st, 7000) == NR_OK && b2 && n2 > 4) {
             unsigned id = 0; long long sz = 0;
             int il = pk_read_id(b2, n2, 0, &id), sl = il ? pk_read_size(b2, n2, il, &sz) : 0;
-            if (il && id == PK_ID_TRACKS && sl && sz >= 0) {
+            if (il && id == PK_ID_TRACKS && sl && sz >= 0 && sz < (1 << 20)) {
               long d = il + sl;
-              if (d + sz > n2 && sz < (1 << 20)) {
+              if (d + sz > n2) {
                 free(b2); b2 = NULL; n2 = 0;
-                if (net_range_get(nr, url, info->tracksPos, d + (long)sz, &b2, &n2, NULL, &st, 7000) == NR_OK && b2)
+                if (net_range_get(nr, url, info->tracksPos, d + (long)sz, &b2, &n2, NULL, &st, 7000) == NR_OK && b2 && n2 >= d + (long)sz)
                   pk_parse_tracks(info, b2, n2, d, sz);
               } else {
                 pk_parse_tracks(info, b2, n2, d, sz);
@@ -354,36 +355,48 @@ static void *pk_thread(void *arg) {
   }
   pthread_mutex_lock(&pkMu);
   for (int i = 0; i < PK_MAX; i++) if (PK[i].used && !strcmp(PK[i].url, url)) { PK[i].pk = res; break; }
+  if (pkActive > 0) pkActive--;
   pthread_mutex_unlock(&pkMu);
   free(url);
   return NULL;
 }
 
 void mkv_peek_start(const char *url) {
-  if (!url || strncmp(url, "http", 4) != 0 || strstr(url, ".m3u8")) return;
+  if (!url || strncmp(url, "http", 4) != 0 || strstr(url, ".m3u8") || strlen(url) >= sizeof PK[0].url) return;
   pthread_mutex_lock(&pkMu);
   for (int i = 0; i < PK_MAX; i++) if (PK[i].used && !strcmp(PK[i].url, url)) {
     PK[i].touch = ++pkTick;
     pthread_mutex_unlock(&pkMu);
     return;
   }
+  if (pkActive >= 3) { pthread_mutex_unlock(&pkMu); return; }
   int slot = -1;
   for (int i = 0; i < PK_MAX; i++) if (!PK[i].used) { slot = i; break; }
   if (slot < 0) {
-    slot = 0;
-    for (int i = 1; i < PK_MAX; i++) if (PK[i].touch < PK[slot].touch) slot = i;
+    /* Prefer evicting completed slots so an active probe is not clobbered */
+    for (int i = 0; i < PK_MAX; i++) if (PK[i].pk.state != 0 && (slot < 0 || PK[i].touch < PK[slot].touch)) slot = i;
+    if (slot < 0) {
+      slot = 0;
+      for (int i = 1; i < PK_MAX; i++) if (PK[i].touch < PK[slot].touch) slot = i;
+    }
   }
   memset(&PK[slot], 0, sizeof PK[slot]);
   PK[slot].used = 1; PK[slot].touch = ++pkTick; PK[slot].pk.state = 0;
   snprintf(PK[slot].url, sizeof PK[slot].url, "%s", url);
+  char *cp = strdup(PK[slot].url);
+  if (!cp) {
+    PK[slot].pk.state = -1;
+    pthread_mutex_unlock(&pkMu);
+    return;
+  }
+  pkActive++;
   pthread_mutex_unlock(&pkMu);
-  char *cp = strdup(url);
-  if (!cp) return;
   pthread_t th;
   if (pthread_create(&th, NULL, pk_thread, cp)) {
     free(cp);
     pthread_mutex_lock(&pkMu);
     for (int i = 0; i < PK_MAX; i++) if (PK[i].used && !strcmp(PK[i].url, url)) { PK[i].pk.state = -1; break; }
+    if (pkActive > 0) pkActive--;
     pthread_mutex_unlock(&pkMu);
   } else {
     pthread_detach(th);

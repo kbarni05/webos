@@ -42,7 +42,9 @@ static void headers(const char *k, char *out, size_t cap) {
 }
 
 static int write_file(const char *p, const char *data, size_t len) {
-  char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", p);
+  static unsigned tmpSeq;
+  unsigned seq = __atomic_add_fetch(&tmpSeq, 1, __ATOMIC_RELAXED);
+  char tmp[1320]; snprintf(tmp, sizeof tmp, "%s.%u.tmp", p, seq);
   FILE *f = fopen(tmp, "wb"); if (!f) return 0;
   size_t w = fwrite(data, 1, len, f); fclose(f);
   if (w != len) { remove(tmp); return 0; }

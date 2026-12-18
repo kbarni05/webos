@@ -36,7 +36,7 @@ static int send_all(int fd, const void *p, size_t n) { const char *c = p; while 
 /* one answer's head, kept until its end so it is sent once, for the last hop (redirects are followed here) */
 typedef struct { int fd, head, sent, status, failed; char hdr[2048]; size_t hl; const Ent *e; unsigned entId;
   int pl, sniff, maybeBad, badPage, clientClosed, resuming, resOk, locTrunc; char base[4096]; unsigned char *buf; size_t bl, bc; char pend[3072]; int pendN;
-  int viaFin, retry; long long at, end, resAt, winBytes; Uint32 reqT0, winT0; void *tapSt; unsigned tapId; } Conn; /* at: the file offset of the next byte to the TV; end: expected exclusive end offset (-1 unknown); tapSt: its tap's state (NULL none) */
+  int viaFin, retry; long long at, end, cl, resAt, winBytes; Uint32 reqT0, winT0; void *tapSt; unsigned tapId; } Conn; /* at: the file offset of the next byte to the TV; end: expected exclusive end offset (-1 unknown); tapSt: its tap's state (NULL none) */
 /* pl: an HLS playlist, kept whole to be rewritten; base: its address after redirects; sniff: its first bytes awaited
    (a playlist by its content though not by its address or type), its head (pend) held until they tell */
 /* an address another one points to (a playlist's line, a redirect): absolute, from the root, or beside it */
@@ -90,7 +90,7 @@ static void stat_bytes(Conn *c, size_t n) {
     c->winBytes = 0; c->winT0 = now;
   }
 }
-static int sniff_pass(Conn *c) { c->sniff = 0; c->sent = 1; int ok = send_all(c->fd, c->pend, (size_t)c->pendN) && (!c->bl || send_all(c->fd, c->buf, c->bl)); if (ok) { c->at += (long long)c->bl; stat_bytes(c, c->bl); tap_feed(c, c->buf, c->bl); } else { c->clientClosed = 1; c->failed = 1; } c->bl = 0; return ok; }
+static int sniff_pass(Conn *c) { c->sniff = 0; c->sent = 1; int ok = send_all(c->fd, c->pend, (size_t)c->pendN) && (!c->bl || send_all(c->fd, c->buf, c->bl)); if (ok) { tap_feed(c, c->buf, c->bl); c->at += (long long)c->bl; stat_bytes(c, c->bl); } else { c->clientClosed = 1; c->failed = 1; } c->bl = 0; return ok; }
 static const char *const PASS[] = { "content-type:", "content-length:", "content-range:", "accept-ranges:", "last-modified:", "etag:", NULL };
 static int overridden(const Ent *e, const char *line) { /* the addon's response headers win over the server's */
   const char *c = strchr(line, ':'); if (!c) return 0; size_t n = (size_t)(c - line);
@@ -132,13 +132,14 @@ static void on_hdr(const char *line, void *ud) {
     return;
   }
   if (c->sent || c->sniff) return;
-  int code; if (sscanf(line, "HTTP/%*s %d", &code) == 1) { c->status = code; c->hl = 0; c->end = -1; return; } /* a new hop */
+  int code; if (sscanf(line, "HTTP/%*s %d", &code) == 1) { c->status = code; c->hl = 0; c->end = -1; c->cl = -1; return; } /* a new hop */
   if (!strncasecmp(line, "location:", 9)) { char loc[4096], nb[4096]; const char *v = line + 9; while (*v == ' ') v++; size_t ll = strcspn(v, "\r\n"); if (ll >= sizeof loc - 8 || strlen(line) >= 4090) c->locTrunc = 1; snprintf(loc, sizeof loc, "%.*s", (int)(ll < sizeof loc - 1 ? ll : sizeof loc - 1), v); url_resolve(c->base, loc, nb, sizeof nb); snprintf(c->base, sizeof c->base, "%s", nb); } /* where the playlist really is: its own lines are beside it */
   if (!strncasecmp(line, "content-range:", 14)) { long long a = -1, b = -1; if (sscanf(line + 14, " bytes %lld-%lld", &a, &b) >= 1 && a >= 0) { c->at = a; if (b >= a) c->end = b + 1; } } /* (the TV's tap & mid-stream resume: where these bytes sit in the file) */
-  if (!strncasecmp(line, "content-length:", 15)) { long long cl = atoll(line + 15); if (cl > 0 && c->end < 0) c->end = c->at + cl; }
+  if (!strncasecmp(line, "content-length:", 15)) { long long cl = atoll(line + 15); if (cl > 0) c->cl = cl; }
   if (line[0] == '\r' || line[0] == '\n') { if (c->status < 200 || (c->status >= 300 && c->status < 400)) return; /* the end of a redirect's head */
     if (c->viaFin && c->status >= 400) { c->retry = 1; c->sent = 1; c->failed = 1; return; } /* (the address it led to last no longer answers: asked again from the start, nothing sent yet) */
-    if (c->status == 200) { c->at = 0; if (c->end > 0) { /* keep content-length as end */ } } /* (the whole file, whatever was asked) */
+    if (c->status == 200) { c->at = 0; c->end = c->cl > 0 ? c->cl : -1; } /* (the whole file, whatever was asked) */
+    else if (c->end < 0 && c->cl > 0) c->end = c->at + c->cl;
     if (c->status < 300 && !c->head && (c->pl || strcasestr(c->hdr, "mpegurl") || strcasestr(c->e->resp, "mpegurl"))) { c->pl = 1; c->sent = 1; return; } /* a playlist (by its address or its type): kept whole, rewritten, sent after */
     int maybePlain = 0;
     if (c->status < 300 && !c->head && bad_body_hdr(c->hdr, c->status, &maybePlain)) {
@@ -160,7 +161,7 @@ static int on_body(const unsigned char *p, size_t n, void *ud) { Conn *c = ud; i
     if (c->resuming && !c->resOk && SDL_GetTicks() - c->reqT0 > 15000) { c->failed = 1; return 0; }
     if (!c->resuming && !c->sent && !c->sniff && SDL_GetTicks() - c->reqT0 > 25000) { c->failed = 1; return 0; } /* TTFB wait cap */
     return 1; }
-  if (c->resuming) { if (!c->resOk) return 0; if (!send_all(c->fd, p, n)) { c->clientClosed = 1; c->failed = 1; return 0; } c->at += (long long)n; stat_bytes(c, n); tap_feed(c, p, n); return 1; }
+  if (c->resuming) { if (!c->resOk) return 0; if (!send_all(c->fd, p, n)) { c->clientClosed = 1; c->failed = 1; return 0; } tap_feed(c, p, n); c->at += (long long)n; stat_bytes(c, n); return 1; }
   if (!c->sent && !c->sniff) return 1;
   if (c->sniff) { if (!buf_add(c, p, n)) { c->failed = 1; return 0; } int m = m3u_start(c->buf, c->bl); if (m < 0) return 1;
     if (m) { c->sniff = 0; c->pl = 1; c->sent = 1; return 1; }
@@ -168,17 +169,17 @@ static int on_body(const unsigned char *p, size_t n, void *ud) { Conn *c = ud; i
     return sniff_pass(c); } /* a playlist by its first line: kept whole as one */
   if (c->pl) { if (c->bl + n > 8u << 20) { c->failed = 1; return 0; } /* (a playlist is a few KB; 8 MB is not one) */
     if (!buf_add(c, p, n)) { c->failed = 1; return 0; } return 1; }
-  if (!send_all(c->fd, p, n)) { c->clientClosed = 1; c->failed = 1; return 0; } c->at += (long long)n; stat_bytes(c, n); tap_feed(c, p, n); return 1; }
+  if (!send_all(c->fd, p, n)) { c->clientClosed = 1; c->failed = 1; return 0; } tap_feed(c, p, n); c->at += (long long)n; stat_bytes(c, n); return 1; }
 /* an HLS playlist through here: every address in it (variants, segments, keys, init sections, audio and subtitle
    renditions) made one of ours, so each is fetched with the stream's headers too. Before, the playlist came through
    with them and everything it named went straight to its server without: a stream whose server checks them played
    for some channels and not others */
 static void send_playlist(Conn *c, unsigned id) {
-  size_t cap = c->bl * 3 + 65536, o = 0; char *out = malloc(cap); if (!out) return;
+  size_t cap = c->bl * 3 + 65536, o = 0; char *out = malloc(cap); int oom = !out;
   char abs[4096], enc[12300];
-  #define PUT(s, n) do { size_t _n = (n); if (o + _n < cap) { memcpy(out + o, (s), _n); o += _n; } } while (0)
-  #define OURS(u) do { url_resolve(c->base, (u), abs, sizeof abs); pct_enc(abs, enc, sizeof enc); char _p[64]; int _k = snprintf(_p, sizeof _p, "http://127.0.0.1:%d/s/%u/u/", port, id); PUT(_p, (size_t)_k); PUT(enc, strlen(enc)); } while (0)
-  for (char *ln = (char *)c->buf; ln && *ln; ) {
+  #define PUT(s, n) do { size_t _n = (n); if (!oom) { if (o + _n >= cap) { size_t _nc = cap; while (_nc <= o + _n && _nc < (16u << 20)) _nc *= 2; if (_nc <= o + _n) { oom = 1; } else { char *_nb = realloc(out, _nc); if (!_nb) oom = 1; else { out = _nb; cap = _nc; } } } if (!oom) { memcpy(out + o, (s), _n); o += _n; } } } while (0)
+  #define OURS(u) do { url_resolve(c->base, (u), abs, sizeof abs); pct_enc(abs, enc, sizeof enc); char _p[64]; int _k = snprintf(_p, sizeof _p, "http://127.0.0.1:%d/s/%u/u/", port, id); if (_k > 0) PUT(_p, (size_t)_k); PUT(enc, strlen(enc)); } while (0)
+  for (char *ln = (char *)c->buf; !oom && ln && *ln; ) {
     char *nl = strchr(ln, '\n'); size_t L = nl ? (size_t)(nl - ln) : strlen(ln); size_t T = L; if (T && ln[T - 1] == '\r') T--;
     char save = ln[T]; ln[T] = 0;
     if (T && ln[0] != '#') OURS(ln); /* a variant or a segment */
@@ -188,6 +189,7 @@ static void send_playlist(Conn *c, unsigned id) {
     ln[T] = save; PUT("\n", 1); ln = nl ? nl + 1 : NULL; }
   #undef OURS
   #undef PUT
+  if (oom) { free(out); const char *b = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(c->fd, b, strlen(b)); return; }
   char head[256]; int k = snprintf(head, sizeof head, "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: %zu\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", o);
   if (send_all(c->fd, head, (size_t)k)) send_all(c->fd, out, o); free(out);
 }
@@ -269,9 +271,8 @@ static int rd_read(void *ud, long long pos, unsigned char *buf, int n) {
   for (int i = 0; i < k; ) { int o = (int)((pos + i) % r->cap), m = k - i < r->cap - o ? k - i : r->cap - o; memcpy(buf + i, r->ring + o, m); i += m; }
   return k;
 }
-static const sbd_api *D; static int dTried;
-static int dts_load(void) { /* the converter library, beside the app */
-  if (D) return 1; if (dTried) return 0; dTried = 1;
+static const sbd_api *D; static pthread_once_t dtsOnce = PTHREAD_ONCE_INIT;
+static void dts_load_once(void) { /* the converter library, beside the app */
   char *base = SDL_GetBasePath(), p[1200];
 #ifdef __APPLE__
   snprintf(p, sizeof p, "%slibsbdts.dylib", base ? base : "");
@@ -279,13 +280,14 @@ static int dts_load(void) { /* the converter library, beside the app */
   snprintf(p, sizeof p, "%slibsbdts.so", base ? base : "");
 #endif
   SDL_free(base);
-  void *h = dlopen(p, RTLD_NOW | RTLD_LOCAL); if (!h) { fprintf(stderr, "[dts] no converter library: %s\n", dlerror()); return 0; }
+  void *h = dlopen(p, RTLD_NOW | RTLD_LOCAL); if (!h) { fprintf(stderr, "[dts] no converter library: %s\n", dlerror()); return; }
   const sbd_api *(*get)(void) = (const sbd_api *(*)(void))dlsym(h, "sbd_get");
-  if (!get || !get() || get()->api() != SBD_API_VERSION) { fprintf(stderr, "[dts] the converter library does not match\n"); return 0; }
-  D = get(); fprintf(stderr, "[dts] converter %s\n", D->version()); return 1;
+  if (!get || !get() || get()->api() != SBD_API_VERSION) { fprintf(stderr, "[dts] the converter library does not match\n"); return; }
+  __atomic_store_n(&D, get(), __ATOMIC_RELEASE); fprintf(stderr, "[dts] converter %s\n", D->version());
 }
+static int dts_load(void) { pthread_once(&dtsOnce, dts_load_once); return __atomic_load_n(&D, __ATOMIC_ACQUIRE) != NULL; }
 int hls_conv_available(void) {
-  if (D) return 1; char *base = SDL_GetBasePath(), p[1200];
+  if (__atomic_load_n(&D, __ATOMIC_ACQUIRE)) return 1; char *base = SDL_GetBasePath(), p[1200];
 #ifdef __APPLE__
   snprintf(p, sizeof p, "%slibsbdts.dylib", base ? base : "");
 #else
@@ -301,12 +303,18 @@ static int rss_mb(void) {
   FILE *f = fopen("/proc/self/statm", "r"); long a = 0, b = 0; if (f) { if (fscanf(f, "%ld %ld", &a, &b) != 2) b = 0; fclose(f); } return (int)(b * (sysconf(_SC_PAGESIZE) / 1024) / 1024);
 #endif
 }
-typedef struct Conv { unsigned id; int ord, flags, state, refs, running; volatile int stop, dead; char err[160]; Reader rd; SbdSrc *src; sbd_info info; pthread_mutex_t runMu; double t0; } Conv;
+typedef struct Conv { unsigned id, wantGen; int ord, flags, state, refs, running; volatile int stop, dead; char err[160]; Reader rd; SbdSrc *src; sbd_info info; pthread_mutex_t runMu; double t0; } Conv;
 static Conv *conv; static unsigned convN; /* the current one, under mu */
-static void conv_unref(Conv *c) { /* the last holder frees it (the run in progress, the opening thread, the current slot) */
-  pthread_mutex_lock(&mu); int last = --c->refs == 0; pthread_mutex_unlock(&mu); if (!last) return;
+static void conv_free_now(Conv *c) {
   if (c->src) D->close(c->src); lanes_join(&c->rd); net_range_free(c->rd.net); for (int k = 1; k < LANES; k++) net_range_free(c->rd.lane[k]); free(c->rd.ring); pthread_mutex_destroy(&c->runMu); free(c);
 }
+static void *conv_free_bg(void *a) { plat_thread_background(10); conv_free_now((Conv *)a); return NULL; }
+static void conv_unref_ex(Conv *c, int allowBg) { /* the last holder frees it (the run in progress, the opening thread, the current slot) */
+  pthread_mutex_lock(&mu); int last = --c->refs == 0; pthread_mutex_unlock(&mu); if (!last) return;
+  if (allowBg) { pthread_t t; if (pthread_create(&t, NULL, conv_free_bg, c) == 0) { pthread_detach(t); return; } }
+  conv_free_now(c);
+}
+static void conv_unref(Conv *c) { conv_unref_ex(c, 0); }
 static Conv *conv_get(unsigned id) { pthread_mutex_lock(&mu); Conv *c = conv && conv->id == id ? conv : NULL; if (c) c->refs++; pthread_mutex_unlock(&mu); return c; }
 static void *conv_open(void *a) {
   plat_thread_background(5); Conv *c = a; char err[160] = ""; SbdSrc *s = NULL;
@@ -346,8 +354,8 @@ int hls_conv_poll(char *url, size_t cap, char *why, size_t whyCap, HlsConvInfo *
   pthread_mutex_unlock(&mu); return st;
 }
 void hls_conv_stop(void) {
-  pthread_mutex_lock(&mu); Conv *c = conv; conv = NULL; if (c) { c->dead = 1; c->stop = 1; } pthread_mutex_unlock(&mu);
-  if (c) { fprintf(stderr, "[dts] conversion ended (%d MB)\n", rss_mb()); conv_unref(c); }
+  pthread_mutex_lock(&mu); Conv *c = conv; conv = NULL; if (c) { c->dead = 1; c->stop = 1; c->wantGen++; } pthread_mutex_unlock(&mu);
+  if (c) { fprintf(stderr, "[dts] conversion ended (%d MB)\n", rss_mb()); conv_unref_ex(c, 1); } /* off-thread teardown: never block main UI on lane_warm join */
 }
 static int fd_write(void *ud, const unsigned char *p, int n) { /* one HTTP chunk per write (the muxer's 32 KB) */
   int fd = *(int *)ud; char h[16]; int hl = snprintf(h, sizeof h, "%x\r\n", n);
@@ -357,15 +365,28 @@ static void conv_serve(int fd, unsigned id, const char *path, int head) {
   if (!c || c->state <= 0 || !nm) { const char *b = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); if (c) conv_unref(c); return; }
   nm++;
   if (!strncmp(nm, "index.m3u8", 10)) { /* the keyframe index as a VOD playlist */
-    int n = c->info.nseg; size_t cap = 256 + (size_t)n * 40; char *pl = malloc(cap); size_t k = 0; double mx = 1;
+    int n = c->info.nseg; size_t cap = 256 + (size_t)n * 48; char *pl = malloc(cap);
+    if (!pl) { const char *b = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); conv_unref(c); return; }
+    size_t k = 0; double mx = 1;
     for (int i = 0; i < n; i++) { double d = D->seg_dur(c->src, i); if (d > mx) mx = d; }
-    k += snprintf(pl + k, cap - k, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n", (int)ceil(mx));
-    for (int i = 0; i < n && k < cap; i++) k += snprintf(pl + k, cap - k, "#EXTINF:%.3f,\n%d.ts\n", D->seg_dur(c->src, i), i);
-    if (k < cap) k += snprintf(pl + k, cap - k, "#EXT-X-ENDLIST\n");
+    int w = snprintf(pl + k, cap - k, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n", (int)ceil(mx));
+    if (w > 0) k += (size_t)w < cap - k ? (size_t)w : cap - k - 1;
+    for (int i = 0; i < n && k + 1 < cap; i++) {
+      w = snprintf(pl + k, cap - k, "#EXTINF:%.3f,\n%d.ts\n", D->seg_dur(c->src, i), i);
+      if (w <= 0) break;
+      if ((size_t)w >= cap - k) { k = cap - 1; break; }
+      k += (size_t)w;
+    }
+    if (k + 1 < cap) { w = snprintf(pl + k, cap - k, "#EXT-X-ENDLIST\n"); if (w > 0) k += (size_t)w < cap - k ? (size_t)w : cap - k - 1; }
     char h[200]; int hl = snprintf(h, sizeof h, "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", k);
     send_all(fd, h, (size_t)hl); if (!head) send_all(fd, pl, k); free(pl); conv_unref(c); return;
   }
-  if (sscanf(nm, "%d.ts", &seg) != 1) { seg = -1; const char *t = strstr(nm, "t="); from = t ? atof(t + 2) : 0; if (strncmp(nm, "all.ts", 6)) { conv_unref(c); return; } }
+  if (sscanf(nm, "%d.ts", &seg) == 1) {
+    if (seg < 0) { const char *b = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); conv_unref(c); return; }
+  } else {
+    seg = -1; const char *t = strstr(nm, "t="); from = t ? atof(t + 2) : 0;
+    if (strncmp(nm, "all.ts", 6)) { const char *b = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); conv_unref(c); return; }
+  }
   if (seg >= c->info.nseg || (seg >= 0 && !c->info.indexed)) { const char *b = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(fd, b, strlen(b)); conv_unref(c); return; }
   /* the length is not known before the segment is made: sent in chunks, the last one saying it is complete */
   const char *h = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-cache\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
@@ -375,10 +396,18 @@ static void conv_serve(int fd, unsigned id, const char *path, int head) {
   /* (the head goes out at once: a player opening the next segment while still reading this one waits for it, and this
      one's run would wait for that player) */
   if (!send_all(fd, h, strlen(h))) { conv_unref(c); return; }
-  pthread_mutex_lock(&mu); int follows = seg >= 0 && c->running >= 0 && seg == c->running + 1; if (!follows) c->stop = 1; pthread_mutex_unlock(&mu);
-  pthread_mutex_lock(&c->runMu); c->stop = c->dead;
-  pthread_mutex_lock(&mu); c->running = seg; pthread_mutex_unlock(&mu);
-  {
+  pthread_mutex_lock(&mu);
+  unsigned myGen = ++c->wantGen;
+  int follows = seg >= 0 && c->running >= 0 && seg == c->running + 1;
+  if (!follows) c->stop = 1;
+  pthread_mutex_unlock(&mu);
+  pthread_mutex_lock(&c->runMu);
+  pthread_mutex_lock(&mu);
+  int skip = c->dead || myGen != c->wantGen;
+  c->stop = skip ? 1 : 0;
+  if (!skip) c->running = seg;
+  pthread_mutex_unlock(&mu);
+  if (!skip) {
     sbd_stats st; char err[160] = ""; c->rd.stop = &c->stop;
     int r = D->run(c->src, seg, from, fd_write, &fd, &c->stop, &st, err, sizeof err);
     if (r == 0) send_all(fd, "0\r\n\r\n", 5); /* (a run cut short ends without it: the player sees it incomplete) */
@@ -423,7 +452,7 @@ static void *serve(void *a) {
       const char *rg = strcasestr(req, "\r\nrange:"); if (rg) { rg += 8; while (*rg == ' ') rg++; size_t l = strcspn(rg, "\r\n"); size_t hl = strlen(hdrs); snprintf(hdrs + hl, sizeof hdrs - hl, "Range: %.*s\n", (int)(l < 200 ? l : 200), rg); }
       /* /s/<id>/u/<address>: one an HLS playlist of this stream names (see send_playlist), else the stream itself */
       char target[4096]; const char *us = strchr(path + 3, '/'); if (us && !strncmp(us, "/u/", 3)) pct_dec(us + 3, target, sizeof target); else snprintf(target, sizeof target, "%s", e.url);
-      long long rgAt = 0; if (rg) sscanf(rg, "bytes=%lld", &rgAt);
+      long long rgAt = 0; if (rg) sscanf(rg, "bytes=%lld", &rgAt); if (rgAt < 0) rgAt = 0;
       int useFin = e.tap && e.fin[0] && !(us && !strncmp(us, "/u/", 3)); Conn c; int st = 0; Uint32 tq = SDL_GetTicks();
       for (int pass = 0; pass < 2; pass++) { /* (a tapped stream: where its address led last, then the address itself if that fails) */
         memset(&c, 0, sizeof c); c.fd = fd; c.e = &e; c.entId = id; c.head = !strcmp(method, "HEAD"); c.viaFin = useFin && !pass; c.at = rgAt; c.end = -1; c.reqT0 = SDL_GetTicks();

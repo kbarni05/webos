@@ -231,10 +231,13 @@ static void ensure_dev_id(void) {
     G.lastAt = (long long)js_num(st, "last", 0);
     return;
   }
-  unsigned int seed = (unsigned int)time(NULL) ^ (unsigned int)(uintptr_t)&G;
-  uint8_t h[32]; char raw[64];
-  snprintf(raw, sizeof raw, "%s|%u|%lld", G.isPhone ? "ph" : "tv", seed, (long long)time(NULL));
-  sbc_sha256(raw, strlen(raw), h);
+  uint8_t h[32];
+  if (!sb_random(h, 4)) {
+    unsigned int seed = (unsigned int)time(NULL) ^ (unsigned int)(uintptr_t)&G;
+    char raw[64];
+    snprintf(raw, sizeof raw, "%s|%u|%lld", G.isPhone ? "ph" : "tv", seed, (long long)time(NULL));
+    sbc_sha256(raw, strlen(raw), h);
+  }
   snprintf(G.dev, sizeof G.dev, "%s-%02x%02x%02x%02x", G.isPhone ? "ph" : "tv", h[0], h[1], h[2], h[3]);
   st_save_meta();
 }
@@ -291,6 +294,9 @@ int setsync_set_config(const char *url, const char *code) {
   if (ul < 10 || strlen(c) < 6) return 0;
   const char *prevUrl = store_root_get("syncUrl", ""), *prevCode = store_root_get("syncCode", "");
   if (strcmp(prevUrl, u) != 0 || strcmp(prevCode, c) != 0) {
+    if (G.busy && G.reqId) net_cancel(G.reqId); /* abort any in-flight sync against the previous vault */
+    G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
+    v2_free_remote(); G.v2 = 0; G.stage = 0; G.verify = 0; G.writeTries = 0;
     store_root_remove("syncGistId");
     store_root_remove("syncCaps"); /* (a new code or server: ask it again what it can do) */
     G.legacy = 0;
@@ -322,9 +328,12 @@ void setsync_clear_config(void) {
 void setsync_gen_code(char *out, size_t cap) {
   static const char *ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   static unsigned counter;
-  char seed[96]; uint8_t h[32];
-  snprintf(seed, sizeof seed, "%s|%lld|%u|%p", G.dev, (long long)time(NULL), ++counter, (void *)out);
-  sbc_sha256(seed, strlen(seed), h);
+  uint8_t h[32];
+  if (!sb_random(h, 16)) {
+    char seed[96];
+    snprintf(seed, sizeof seed, "%s|%lld|%u|%p", G.dev, (long long)time(NULL), ++counter, (void *)out);
+    sbc_sha256(seed, strlen(seed), h);
+  }
   char tmp[16]; int k = 0;
   for (int i = 0; i < 12; i++) {
     if (i == 4 || i == 8) tmp[k++] = '-';
@@ -427,7 +436,7 @@ static int apply_remote_keys(const cJSON *keys, int forceAll) {
     if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) < 3) continue;
     const cJSON *v = cJSON_GetArrayItem(a, 0), *t = cJSON_GetArrayItem(a, 1), *d = cJSON_GetArrayItem(a, 2);
     if (!cJSON_IsString(v) || !v->valuestring || !cJSON_IsNumber(t) || !cJSON_IsString(d)) continue;
-    if (strlen(v->valuestring) >= 256) continue;
+    if (strlen(v->valuestring) >= sizeof G.snap[0]) continue;
     long long rTs = (long long)t->valuedouble;
     const char *rDev = d->valuestring ? d->valuestring : "";
     long long lTs = 0; const char *lDev = "";
@@ -574,6 +583,7 @@ int setsync_restore_snapshot(int idx) {
   if (!cJSON_IsObject(keys)) return 0;
   int applied = 0;
   long long now = (long long)time(NULL);
+  if (now < 1000000000LL) now = 1765000000LL;
   char prevLang[32]; snprintf(prevLang, sizeof prevLang, "%s", store_kept("uiLang", "auto"));
   char prevAcc[32]; snprintf(prevAcc, sizeof prevAcc, "%s", store_kept("accent", "logo"));
   for (int i = 0; i < NSYNC_KEYS; i++) {
@@ -622,6 +632,8 @@ static void finish_fail(int silent, const char *err) {
   G.serial++;
 }
 
+static int sync_scan_local_changes(void);
+
 static void finish_ok(int op, int silent, int rev, long long upd, int applied, int pushed) {
   G.busy = 0; G.op = OP_NONE; G.reqId = 0; G.silent = 0;
   v2_free_remote(); G.v2 = 0; G.stage = 0; G.verify = 0; G.writeTries = 0;
@@ -655,6 +667,7 @@ static void on_cloud_resp(int st, const unsigned char *b, size_t n, void *ud) {
   int rev = (int)js_num(j, "rev", G.rev);
   long long upd = (long long)js_num(j, "updatedAt", (double)time(NULL));
   int pushed = (int)js_num(j, "pushed", 0);
+  sync_scan_local_changes();
   int applied = (op == OP_PUSH) ? 0 : apply_remote_keys(js_obj(j, "keys"), op == OP_PULL);
   net_json_free(j);
   finish_ok(op, silent, rev, upd, applied, pushed);
@@ -717,7 +730,10 @@ static void gist_write_vault(const char *gistId, int rev, long long upd, cJSON *
 static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud);
 static void v2_gist_read(const cJSON *doc, const char *gid) {
   if (gid && *gid) store_root_set("syncGistId", gid);
-  if (!doc) { v2_free_remote(); G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; G.remoteV = 2; G.remoteRev = 0; G.remoteUpd = 0; v2_after_read(); return; }
+  if (!doc) {
+    if (G.op == OP_PULL) { finish_fail(G.silent, T("No cloud backup found for this code")); return; }
+    v2_free_remote(); G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; G.remoteV = 2; G.remoteRev = 0; G.remoteUpd = 0; v2_after_read(); return;
+  }
   int pr = v2_parse_remote(doc);
   if (pr == -2) { finish_fail(G.silent, T("Wrong sync code, or the cloud copy was changed")); return; }
   if (pr < 0) { finish_fail(G.silent, T("Sync server error")); return; }
@@ -741,10 +757,10 @@ static void on_gist_v2_written(int st, const unsigned char *b, size_t n, void *u
   if ((st != 200 && st != 201) || !cJSON_IsObject(j)) { net_json_free(j); finish_fail(G.silent, st ? T("Sync server error") : T("Can\xe2\x80\x99t reach sync server")); return; }
   const char *gid = js_str(j, "id", ""); if (gid && *gid) store_root_set("syncGistId", gid);
   net_json_free(j);
-  if (G.op == OP_SYNC && !G.verify && G.writeTries < 2) { /* (confirm it stuck: another device may have written at the same moment) */
+  const char *id = store_root_get("syncGistId", "");
+  if (G.op == OP_SYNC && !G.verify && G.writeTries < 2 && id && *id) { /* (confirm it stuck: another device may have written at the same moment) */
     G.verify = 1; G.stage = 3;
     char hdr[360], url[256]; gist_headers(hdr, sizeof hdr);
-    const char *id = store_root_get("syncGistId", "");
     snprintf(url, sizeof url, "https://api.github.com/gists/%s", id);
     G.reqId = net_get_hdr(url, hdr, on_gist_get, NULL);
     return;
@@ -796,6 +812,7 @@ static void gist_merge_and_save(const char *gistId, const cJSON *remoteDoc) {
   }
 
   /* Two-way LWW merge */
+  sync_scan_local_changes();
   cJSON *loc = build_local_keys_obj(0);
   cJSON *merged = cJSON_IsObject(remKeys) ? cJSON_Duplicate(remKeys, 1) : cJSON_CreateObject();
   int pushed = 0, needWrite = !gistId || !*gistId || !remoteDoc;
@@ -871,6 +888,7 @@ static void on_gist_get(int st, const unsigned char *b, size_t n, void *ud) {
   if (st == 404) {
     /* Cached gist ID was deleted remotely: rediscover via list */
     store_root_remove("syncGistId");
+    G.stage = 1; G.verify = 0;
     char hdr[360]; gist_headers(hdr, sizeof hdr);
     G.reqId = net_get_hdr("https://api.github.com/gists?per_page=50", hdr, on_gist_list, NULL);
     return;
@@ -912,6 +930,7 @@ static int v2_parse_remote(const cJSON *j) {
 }
 static void v2_write(cJSON *keys); /* owns keys */
 static void v2_after_read(void) {
+  sync_scan_local_changes();
   if (!G.remoteKeys) { G.remoteKeys = cJSON_CreateObject(); G.remoteExists = 0; }
   if (G.op == OP_PULL) { int ap = apply_remote_keys(G.remoteKeys, 1); finish_ok(G.op, G.silent, G.remoteRev > 0 ? G.remoteRev : 1, G.remoteUpd, ap, 0); return; }
   if (G.op == OP_PUSH) { cJSON *loc = build_local_keys_obj(1); G.pendingApplied = 0; G.pendingPushed = cJSON_GetArraySize(loc); v2_write(loc); return; }
@@ -1084,6 +1103,7 @@ static void start_op(int op, int silent) {
   if (!G.inited) setsync_init(0);
   if (G.busy) return;
   if (!setsync_configured()) { if (!silent) toast(T("Set up cloud sync first"), 2400, NULL); return; }
+  sync_scan_local_changes();
   G.busy = 1; G.op = op; G.silent = silent; G.dirty = 0; G.serial++;
   int bk = backend_kind(store_root_get("syncUrl", ""));
   if (bk == BK_GIST) { G.legacy = 0; start_v2(); return; }
@@ -1097,25 +1117,28 @@ void setsync_now(void) { store_root_remove("syncCaps"); start_op(OP_SYNC, 0); } 
 void setsync_push(void) { start_op(OP_PUSH, 0); }
 void setsync_pull(void) { start_op(OP_PULL, 0); }
 
+static int sync_scan_local_changes(void) {
+  if (!G.inited || store_serial() == G.lastStoreSer) return 0;
+  long long now = (long long)time(NULL);
+  if (now < 1000000000LL) now = 1765000000LL;
+  int changed = 0;
+  for (int i = 0; i < NSYNC_KEYS; i++) {
+    const char *k = SYNC_KEYS[i];
+    const char *v = store_kept(k, NULL);
+    int has = v != NULL;
+    if (has != G.snapHas[i] || (has && strcmp(v, G.snap[i]) != 0)) {
+      G.snapHas[i] = has;
+      snprintf(G.snap[i], sizeof G.snap[i], "%s", v ? v : "");
+      if (has) { ts_put_local(k, now); changed = 1; }
+    }
+  }
+  G.lastStoreSer = store_serial();
+  return changed;
+}
+
 void setsync_tick(void) {
   if (!G.inited) return;
-  if (store_serial() != G.lastStoreSer) {
-    long long now = (long long)time(NULL);
-    if (now < 1000000000LL) now = 1765000000LL;
-    int changed = 0;
-    for (int i = 0; i < NSYNC_KEYS; i++) {
-      const char *k = SYNC_KEYS[i];
-      const char *v = store_kept(k, NULL);
-      int has = v != NULL;
-      if (has != G.snapHas[i] || (has && strcmp(v, G.snap[i]) != 0)) {
-        G.snapHas[i] = has;
-        snprintf(G.snap[i], sizeof G.snap[i], "%s", v ? v : "");
-        if (has) { ts_put_local(k, now); changed = 1; }
-      }
-    }
-    G.lastStoreSer = store_serial();
-    if (changed && setsync_configured()) { G.dirty = 1; G.dirtyAt = app_now(); }
-  }
+  if (sync_scan_local_changes() && setsync_configured()) { G.dirty = 1; G.dirtyAt = app_now(); }
 
   if (!setsync_configured() || G.busy) return;
   if (strcmp(store_root_get("syncAuto", "true"), "true") != 0) return;
