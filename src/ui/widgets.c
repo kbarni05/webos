@@ -11,6 +11,7 @@
 #include "core/app.h"
 #include "core/keys.h"
 #include "core/i18n.h"
+#include "core/tmdb.h"
 #include "core/live.h"
 #include "ui/livewall.h"
 #include <stdio.h>
@@ -290,16 +291,33 @@ static void card_art(const char *src, float x, float y, float w, float h, float 
   if (tex && !wide && cardKey[0] && !ph_hold() && gfx_tex_fade(tex) >= 1) { sx_image(cardKey, tex, x, y, w, h, 0, WHITE_A(255), 0, 0, 1, 1); *shown = 1; return; } /* named: it can fly */
   if (ph_picture(tex, x, y, w, h, r, WHITE_A(255))) *shown = 1; /* corners are in the picture: the plain program */
 }
+static const char *card_loc_name(const Item *it) {
+  if (!it || !it->id[0] || live_type(it->type) || !tmdb_wanted(it->id)) return it ? it->name : "";
+  const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
+  return (L && L->name && L->name[0]) ? L->name : it->name;
+}
+static const char *card_loc_poster(const Item *it, char *buf, size_t cap) {
+  if (!it || !it->id[0] || live_type(it->type) || !tmdb_wanted(it->id)) return NULL;
+  const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
+  if (!L || !L->poster || !L->poster[0]) return NULL;
+  snprintf(buf, cap, "%s", L->poster);
+  char *p = strstr(buf, "/t/p/w500/");
+  if (p) memcpy(p, "/t/p/w342/", 10);
+  return buf;
+}
 void card_prep(CardPrep *cp, const Item *it, int wide, const char *artOverride) {
   cp->lg = i18n_gen(); cp->lbl[0] = cp->left[0] = 0; cp->leftW = 0; cp->cat = 0;
-  if (artOverride) { Item *tmp = malloc(sizeof *tmp); if (tmp) { *tmp = *it; snprintf(tmp->poster, sizeof tmp->poster, "%s", artOverride); sb_poster_of(tmp, cp->art, sizeof cp->art); free(tmp); } else cp->art[0] = 0;
-    snprintf(cp->pre, sizeof cp->pre, "%s", artOverride); } /* the card shows the address as a poster; the fetch ahead asks for it as given */
+  char locBuf[512];
+  const char *ao = artOverride ? artOverride : (!wide ? card_loc_poster(it, locBuf, sizeof locBuf) : NULL);
+  if (ao) { Item *tmp = malloc(sizeof *tmp); if (tmp) { *tmp = *it; snprintf(tmp->poster, sizeof tmp->poster, "%s", ao); sb_poster_of(tmp, cp->art, sizeof cp->art); free(tmp); } else cp->art[0] = 0;
+    snprintf(cp->pre, sizeof cp->pre, "%s", ao); } /* the card shows the address as a poster; the fetch ahead asks for it as given */
   else { if (wide) sb_bg_small(it, cp->art, sizeof cp->art); else sb_poster_of(it, cp->art, sizeof cp->art); snprintf(cp->pre, sizeof cp->pre, "%s", cp->art); }
   if (!wide) return;
+  const char *nm = card_loc_name(it);
   const char *c = strrchr(it->videoId, ':'); int ep = 0, se = 0;
   int anime = (!strncmp(it->videoId, "kitsu:", 6) || !strncmp(it->videoId, "mal:", 4) || !strncmp(it->videoId, "anilist:", 8)) && c && c > strchr(it->videoId, ':'); /* (an anime id, "kitsu:43806:7": no season, its last number the episode, as the title page reads it. From taljeri's #122) */
   if (c) { ep = atoi(c + 1); const char *p = c - 1; while (p > it->videoId && *p != ':') p--; if (*p == ':') se = atoi(p + 1); }
-  if (c && anime && ep > 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  E%d", it->name, ep); else if (c && !anime && se >= 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  S%d E%d", it->name, se, ep); else snprintf(cp->lbl, sizeof cp->lbl, "%s", it->name);
+  if (c && anime && ep > 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  E%d", nm, ep); else if (c && !anime && se >= 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  S%d E%d", nm, se, ep); else snprintf(cp->lbl, sizeof cp->lbl, "%s", nm);
   if (it->left > 0) { if (it->left < 1) snprintf(cp->left, sizeof cp->left, "%s", T("Less than a minute left")); else { char r[32]; sb_fmt_runtime((int)(it->left + 0.5f) < 1 ? 1 : (int)(it->left + 0.5f), r, sizeof r); snprintf(cp->left, sizeof cp->left, "%s", T1("{t} left", "t", r)); }
     cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; }
   else if (it->cw && it->newEp) { char nn[12]; snprintf(nn, sizeof nn, "%d", it->newEp); snprintf(cp->left, sizeof cp->left, "%s", it->newEp > 1 ? T1("{n} new episodes", "n", nn) : T("New episode")); cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; }
@@ -346,7 +364,8 @@ void card_standin(const Item *it, float x, float y, float w, float h, float r, i
   char b[512]; const char *bg = wide ? sb_poster_of(it, b, sizeof b) : sb_bg_small(it, b, sizeof b); /* (a poster's stand-in: its backdrop; wide art's: its poster) */
   if (bg && *bg && !img_shaped_failed(bg, (int)w, (int)h, r, 1)) { GLuint t = img_get_shaped(bg, (int)w, (int)h, r, 1); if (t) ph_picture(t, x, y, w, h, r, WHITE_A(170)); }
   gfx_rrect_v(x, y + h * 0.35f, w, h * 0.65f, r, BLACK_A(0), BLACK_A(200));
-  const char *nm = it->name[0] ? it->name : it->id; float px = w < 300 ? 18 : 24, lh = (w < 300 ? 26 : 30) * 1.25f; int fs = w < 300 ? 26 : 30, nl = text_wrap_count(nm, w - 2 * px, 4, fs, 800, -0.3f); if (nl < 1) nl = 1;
+  const char *nm0 = card_loc_name(it);
+  const char *nm = (nm0 && nm0[0]) ? nm0 : it->id; float px = w < 300 ? 18 : 24, lh = (w < 300 ? 26 : 30) * 1.25f; int fs = w < 300 ? 26 : 30, nl = text_wrap_count(nm, w - 2 * px, 4, fs, 800, -0.3f); if (nl < 1) nl = 1;
   text_draw_wrapped(nm, app_rtl() ? x + w - px : x + px, y + h - px - foot - nl * lh, w - 2 * px, 4, fs, 800, WHITE_A(245), -0.3f, ALIGN_START, lh);
   gfx_ring(x, y, w, h, r, 1, WHITE_A(22));
 }
@@ -376,7 +395,7 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
   gfx_clip_push(x, y, w, h);
   if (shown < 0) { gfx_clip_pop(); card_standin(it, x, y, w, h, CARD_R, wide, 0); gfx_clip_push(x, y, w, h); } /* the art failed: its stand-in, never an empty card */
   int cat = wide && cp->cat; if (cat) wide = 0; /* (#116: a landscape catalog's card: 16:9, otherwise a poster's, its marks and no name over it) */
-  if (label && !wide) { float lh = text_line_height(25), gh = 34 + lh + 13; gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(235)); text_draw(it->name, app_rtl() ? x + w - 15 : x + 15, y + h - 13 - lh, 25, 600, WHITE_A(255), 0, w - 30, ALIGN_START); }
+  if (label && !wide) { float lh = text_line_height(25), gh = 34 + lh + 13; gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(235)); text_draw(card_loc_name(it), app_rtl() ? x + w - 15 : x + 15, y + h - 13 - lh, 25, 600, WHITE_A(255), 0, w - 30, ALIGN_START); }
   /* on a poster: watched, a disc with a check, always in the top corner; saved to the Library (not on the Library's own
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
@@ -389,7 +408,18 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     /* the name over a fade (12 15 26 padding: the inset progress line sits under it), the time left in a chip */
     float lh = text_line_height(26), gh = 12 + lh + 26;
     gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(224));
-    text_draw(cp->lbl, app_rtl() ? x + w - 15 : x + 15, y + h - 26 - lh, 26, 600, WHITE_A(255), 0, w - 30, ALIGN_START);
+    const char *wLbl = cp->lbl;
+    char wLocLbl[320];
+    if (tmdb_wanted(it->id) && !live_type(it->type)) {
+      const char *lnm = card_loc_name(it);
+      if (lnm && lnm != it->name && lnm[0]) {
+        const char *sp = strstr(cp->lbl, "  ");
+        if (sp) snprintf(wLocLbl, sizeof wLocLbl, "%s%s", lnm, sp);
+        else snprintf(wLocLbl, sizeof wLocLbl, "%s", lnm);
+        wLbl = wLocLbl;
+      }
+    }
+    text_draw(wLbl, app_rtl() ? x + w - 15 : x + 15, y + h - 26 - lh, 26, 600, WHITE_A(255), 0, w - 30, ALIGN_START);
     if (cp->left[0]) {
       int isNew = it->progress <= 0.001f;
       float tw = cp->leftW + (isNew ? 14 : 0), th = 10 + text_line_height(22), bx = app_rtl() ? x + 12 : x + w - 12 - tw;
