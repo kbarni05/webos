@@ -141,6 +141,20 @@ void login_backdrop_draw(void) {
 static void draw(void) {
   login_glows_draw();
   int rtl = app_rtl();
+  /* Centered subtle brand lockup at top of sign-in screen */
+  if (!L.done) {
+    static char bicon[600]; if (!bicon[0]) snprintf(bicon, sizeof bicon, "file://%s/icon.png", plat_asset_dir());
+    const char *brand = "Stremio Origin";
+    float tw = text_width(brand, 24, 800, 0.2f), ic = 38.0f, gap = 12.0f;
+    float bw = 20.0f + ic + gap + tw + 24.0f, bh = 56.0f, bx0 = SB_W * 0.5f - bw * 0.5f, by0 = 40.0f;
+    gfx_rrect(bx0, by0, bw, bh, bh * 0.5f, RGBA(18, 16, 28, 170));
+    gfx_rrect_v(bx0, by0, bw, bh * 0.5f, bh * 0.5f, WHITE_A(18), WHITE_A(0));
+    gfx_ring(bx0, by0, bw, bh, bh * 0.5f, 1.0f, WHITE_A(44));
+    float asp; GLuint bt = img_get(bicon, 128, 128, &asp);
+    float bix = rtl ? bx0 + bw - 14.0f - ic : bx0 + 14.0f;
+    if (bt) gfx_image(bt, bix, by0 + (bh - ic) * 0.5f, ic, ic, 0, WHITE_A(255), 0, 0, 1, 1);
+    text_draw(brand, rtl ? bix - gap : bix + ic + gap, by0 + bh * 0.5f - text_line_height(24) * 0.5f, 24, 800, WHITE_A(245), 0.2f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  }
   /* the box: QR half | divider | form half, centred */
   float h2 = text_line_height(40), qrH = h2 + 10 + text_line_height(24) + 26 + 300 + 20 + text_line_height(46) + (L.stat[0] ? 14 + text_line_height(24) : 0);
   float lin = 18 * 2 + text_line_height(28), fH = h2 + 22 + lin + 16 + lin + 16 + 10 + (16 * 2 + text_line_height(29)) + 16 + 28;

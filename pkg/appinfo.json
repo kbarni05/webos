@@ -10,7 +10,7 @@
   "bgImage": "bgImage.png",
   "imageForRecents": "imageForRecents.png",
   "bgColor": "#0c0b11",
-  "iconColor": "#1a1430",
+  "iconColor": "#241748",
   "resolution": "1920x1080",
   "requiredPermissions": [
     "all",

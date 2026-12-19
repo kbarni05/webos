@@ -62,13 +62,33 @@ void splash_draw(void) {
     if (motion_factor() > 0.0001f && la > 0.002f) { float ph = (float)fmod(t / 2.2, 1.0) * 6.2832f; int n = 26; float span = 1.9f, rr = R + 30;
       for (int i = 0; i < n; i++) { float u = (float)i / (float)(n - 1), an = ph - span * 0.5f + span * u; gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, 1.8f + 2.0f * u, RGBA(0xb7, 0x9c, 0xff, (int)((10 + 78 * u * u) * la))); } } }
   gfx_scale_push(s, s, cx, cy);
-  gfx_opacity_push(k); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, RGB(0x6a, 0x45, 0xe0), RGB(0x2f, 0x1a, 0x9e)); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, WHITE_A(26), WHITE_A(0)); /* (its light from the top, inside the circle) */ gfx_opacity_pop();
-  { float S = 2 * R * 512 / 264.0f; gfx_opacity_push(kp); icon_draw("o_play", cx - S * 256 / 512 + 6 * (1 - kp), cy - S * 226 / 512, S, WHITE_A(255)); gfx_opacity_pop(); }
+  gfx_opacity_push(k);
+  /* Refreshed Origin medallion: deep royal-indigo gradient, liquid-glass sheen, orbital aperture arc, hairline rim */
+  gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, RGB(0x84, 0x5c, 0xf8), RGB(0x27, 0x13, 0x7c));
+  gfx_rrect_v(cx - R, cy - R, 2 * R, R * 1.15f, R, WHITE_A(42), WHITE_A(0));
+  gfx_ring(cx - R + 1, cy - R + 1, 2 * R - 2, 2 * R - 2, R - 1, 2.0f, WHITE_A(72));
+  { /* Signature open orbital aperture arc rotating slowly */
+    float ar = R * 0.80f, rot = t * 0.22f; int segs = 38;
+    for (int i = 0; i < segs; i++) {
+      float u = (float)i / (float)(segs - 1);
+      float an = rot - 2.35f - 2.15f + 4.30f * u;
+      float edge = sinf(u * 3.14159f);
+      gfx_circle(cx + cosf(an) * ar, cy + sinf(an) * ar, 2.3f, RGBA(0xdc, 0xcc, 0xff, (int)(170 * edge)));
+    }
+  }
+  gfx_opacity_pop();
+  { float S = 2 * R * 512 / 264.0f; gfx_opacity_push(kp);
+    icon_draw("o_play", cx - S * 256 / 512 + 6 * (1 - kp) + 2, cy - S * 226 / 512 + 5, S, BLACK_A(65));
+    icon_draw("o_play", cx - S * 256 / 512 + 6 * (1 - kp), cy - S * 226 / 512, S, WHITE_A(255));
+    gfx_opacity_pop(); }
   gfx_scale_pop();
-  gfx_opacity_push(kt); text_draw("ORIGIN", cx + 10, cy + R + 56 + 8 * (1 - kt), 40, 700, WHITE_A(240), 20 - 6 * kt, 0, ALIGN_CENTER); gfx_opacity_pop();
+  gfx_opacity_push(kt);
+  text_draw("STREMIO", cx + 6, cy + R + 32 + 6 * (1 - kt), 17, 700, WHITE_A(150), 11.0f, 0, ALIGN_CENTER);
+  text_draw("ORIGIN", cx + 10, cy + R + 56 + 8 * (1 - kt), 42, 800, WHITE_A(248), 18 - 5 * kt, 0, ALIGN_CENTER);
+  gfx_opacity_pop();
   { float ka = ease_apply(EASE_OUT, (t - 0.72f) / 0.55f) * (1 - lv); /* the loading rail and a line of words under the mark */
     if (ka > 0.002f) { const char *msg = t < 1.95f ? T("Getting your Home ready…") : T("Bringing your posters in…");
-      gfx_opacity_push(ka); ui_loading_bar(cx - 110, cy + R + 126, 220, (float)fmod(t / 1.7, 1.0));
-      xline_draw(&splLine, msg, cx, cy + R + 142, 24, WHITE_A(190), SB_W - 80, ALIGN_CENTER); gfx_opacity_pop(); } }
+      gfx_opacity_push(ka); ui_loading_bar(cx - 110, cy + R + 132, 220, (float)fmod(t / 1.7, 1.0));
+      xline_draw(&splLine, msg, cx, cy + R + 148, 24, WHITE_A(190), SB_W - 80, ALIGN_CENTER); gfx_opacity_pop(); } }
   gfx_opacity_pop();
 }
