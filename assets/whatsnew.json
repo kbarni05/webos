@@ -1,20 +1,20 @@
 {
-  "version": "1.2.63",
+  "version": "1.2.64",
   "items": [
     {
+      "icon": "set_look",
+      "title": "Netflix-Style Genres & Sub-Catalog Filters",
+      "text": "Discover now features a 2-tier Liquid Glass filter bar with per-catalog genre and extra sub-catalog filters (genre, year, sort, language, country, rating, network) plus 14 curated color-gradient genre collections."
+    },
+    {
+      "icon": "similar",
+      "title": "Localized Titles Everywhere",
+      "text": "Cards across Discover, Home, Library, Collections, and More like this now automatically display localized titles and posters via TMDB when using Hungarian or other non-English UI languages."
+    },
+    {
       "icon": "ps_seek",
-      "title": "Smart Auto-Failover & MKV Header Peek",
-      "text": "Fatal stream errors now show a cancelable 3-second countdown to try the next best stream automatically. Hold OK or press Right on any stream row to inspect its actual embedded video/Dolby Vision, audio and subtitle tracks before starting a large remux."
-    },
-    {
-      "icon": "g_sync",
-      "title": "TV ↔ Phone Handoff & Addon Speed Monitor",
-      "text": "Continue watching seamlessly between your TV and phone via encrypted Cloud Sync (Blue key or 1-click banner on Home), and benchmark all installed Stremio addons live from Settings → Addons."
-    },
-    {
-      "icon": "st_saver",
-      "title": "OLED Care, Live Diagnostics & QoL Suite",
-      "text": "Added OLED subtitle pixel shift, automatic HDR/Dolby Vision subtitle brightness dimming, live relay Mbps & resume stats in Stats for nerds, resume rewind buffer, Back-to-exit confirmation, persistent stream sort, Reset progress, 5 new colour-key shortcuts, and full Hungarian localization."
+      "title": "Deep Stability, Memory & Safety Hardening",
+      "text": "Fixed PGS/VobSub leaks, relay OOM/race/UI-freeze edge cases, MKV header overflow guards, Cloud Sync 512 B values & immediate local scans, Trakt reload cleanup, stream info UAF, 64-bit Nerds mutex safety, and added core_safety unit tests (5/5 suites green)."
     },
     "And much more."
   ],

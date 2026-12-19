@@ -1,5 +1,20 @@
 # Changelog (recent releases)
 
+## v1.2.64
+- **Netflix-Style Curated Genres & Sub-Catalog Filters in Discover:**
+  - Restored per-catalog **genre** and **sub-catalog extra** filters (`genre`, `year`, `sort`, `language`, `country`, `rating`, `network`, up to 2 simultaneous extras) in a sleek 2-tier Liquid Glass bar directly below the catalog rail.
+  - Added **14 curated color-gradient genre collections** (*Action & Adrenaline*, *Sci-Fi Worlds*, *Edge-of-Seat Thrillers*, *Laugh Out Loud*, *Dark Horror & Chills*, *Crime & Noir*, *Deep Drama*, *Mystery & Twists*, *Epic Fantasy*, *Feel-Good Family*, *Animated Universes*, *Romance & Heart*, *True Stories*, *Great Adventures*) inside a new **Genres** overlay with *Collections* and *Catalog genres* tabs, D-pad & pointer support, subtle page wash, and 1-click return to catalog view.
+  - Persists `discEx0`, `discEx1`, `discCurGenre`, and `discCustomGenre`.
+- **Localized Titles Across Cards & “More like this”:**
+  - `card_prep()`, `card_body()`, and `card_standin()` now resolve localized TMDB titles and posters (`tmdb_loc()`) automatically when using Hungarian or other non-English UI languages.
+  - Fixed `similar.c` (*More like this*) header and card grid staying in English, and translated Discover catalog names.
+- **Deep Stability, Memory & Concurrency Hardening:**
+  - Hardened `mkvpeek.c` (overflow/negative offset guards, bounded concurrent probes), `hproxy.c` (`tap_feed()` order, HTTP 200 reset, dynamic 16 MiB playlist buffer, `pthread_once` DTS init, background `hls_conv_stop()`), `parental.c` (zero-init, no caching on HTTP/JSON errors), and `credits.c` (`tiffara_role()` `snprintf` clamping).
+  - Hardened `setsync.c` (`sb_random()`, cancel on reconfigure, 512 B snapshot values, immediate local scan before merge, Gist 404/empty fixes), `scrobble.c`, `stremio.c` (hashed keys, batched season watched, `adult_skip(ad, cat)` fix, case-insensitive genre match), `trailer.c`, `ai.c`, `tmdb.c`, `trakt.c`, and `addonhealth.c` (UTF-8 BOM handling).
+  - Fixed `player.c` PGS/VobSub leak & `mkv` UAF, smooth `3→2→1` auto-failover countdown, HDR subtitle dimming on colored/secondary subs, `streams.c` info-panel UAF (`infoCopy`), `xray_tv.c` Tab 4 D-pad AI follow-up chips, `nerds.c` 64-bit mutex safety, and `detail.c` stale trailer callback guard.
+- **Verification & Tests:**
+  - Added `tests/core_safety/` and expanded `addonhealth`, `mkvpeek`, and `setsync` regression tests (**5/5 suites green** under `-Wall -Wextra -Werror`), **22/22** shared module parity, and **0 missing** Hungarian i18n keys.
+
 ## v1.2.63
 - **Smart Auto-Failover (`autoTryNext`):** Fatal stream errors now display a cancelable 3-second countdown (`Back` cancels, `OK` jumps immediately, capped at 3 retries per video) that automatically switches to the next best stream. Configurable in Settings → Playback and Player Studio → Skip & Progress.
 - **MKV Header Peek in Stream Picker:** Hold `OK` or press `Right` on **any** stream row to open the liquid-glass details panel and automatically inspect the actual embedded video codec/Dolby Vision profile, audio tracks (language, codec, channels) and subtitle languages via a lightweight 1-shot header Range probe.
