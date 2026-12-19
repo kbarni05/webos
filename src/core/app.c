@@ -764,14 +764,14 @@ static float lin_at(const float (*st)[2], int n, float t) {
 #define VTY 9
 static unsigned char vigUsed[4][VTY][VTX]; /* per tile of the shading: 1 when any texel there (or one beside it) is not clear */
 /* the shading's darkness at (u, v) of the screen: the page's gradients down and across, and (on the boards) its oval */
-static const float mV[][2] = { { 0, .26f }, { .10f, 0 }, { .32f, 0 }, { .46f, .16f }, { .58f, .46f }, { .68f, .74f }, { .77f, .92f }, { .84f, 1 }, { 1, 1 } };
-static const float mH[][2] = { { 0, .84f }, { .32f, .5f }, { .62f, .12f }, { 1, 0 } };
-static const float dV[][2] = { { 0, .18f }, { .12f, 0 }, { .5f, 0 }, { .7f, .32f }, { .86f, .7f }, { 1, .92f } };
-static const float dH[][2] = { { 0, .78f }, { .34f, .42f }, { .6f, .06f }, { 1, 0 } };
+static const float mV[][2] = { { 0, .68f }, { .075f, .34f }, { .145f, .08f }, { .24f, 0 }, { .38f, .24f }, { .50f, .54f }, { .62f, .80f }, { .74f, .94f }, { .83f, 1 }, { 1, 1 } };
+static const float mH[][2] = { { 0, .90f }, { .28f, .68f }, { .52f, .34f }, { .72f, .08f }, { .88f, 0 }, { 1, 0 } };
+static const float dV[][2] = { { 0, .52f }, { .08f, .18f }, { .16f, 0 }, { .5f, 0 }, { .7f, .34f }, { .86f, .72f }, { 1, .94f } };
+static const float dH[][2] = { { 0, .82f }, { .34f, .46f }, { .62f, .08f }, { 1, 0 } };
 static float vig_at(int detail, int rtl, float u, float v) {
   float hx = rtl ? 1 - u : u, a1, a2, a3 = 0;
-  if (detail) { a1 = lin_at(dV, 6, v); a2 = lin_at(dH, 4, hx); }
-  else { a1 = lin_at(mV, 9, v); a2 = lin_at(mH, 4, hx);
+  if (detail) { a1 = lin_at(dV, 7, v); a2 = lin_at(dH, 4, hx); }
+  else { a1 = lin_at(mV, 10, v); a2 = lin_at(mH, 6, hx);
     float ex = (u - (rtl ? .38f : .62f)) / .85f, ey = (v - .22f) / .7f, d = sqrtf(ex * ex + ey * ey); /* the oval: 85% x 70% of the screen */
     a3 = d <= .55f ? 0 : d >= 1 ? .36f : .36f * (d - .55f) / .45f; }
   return 1 - (1 - a1) * (1 - a2) * (1 - a3);

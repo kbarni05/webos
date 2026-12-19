@@ -51,6 +51,7 @@ void ui_progress_bar(float x, float y, float w, float frac);
 int  ph_picture(GLuint tex, float x, float y, float w, float h, float r, uint32_t tint);
 void card_standin(const Item *it, float x, float y, float w, float h, float r, int wide, float foot); /* a title with no art to show: its backdrop (wide: its poster) or a colour of its name, the title over it (foot: room kept clear under it, for a tag) */
 int  card_marks(const Item *it, float bx, float by, int dir); /* a title's watched and saved discs (42) from there, the second beside the first (dir -1 left, 1 right) */
+const char *card_loc_name(const Item *it); /* localized display title (TMDB cache or it->name) */
 void card_draw_round(const Item *it, float x, float y, float d); /* a live channel's round badge (All channels: the one marked LIVE) */
 int  ph_hold(void);   /* development (SB_PH_HOLD=1): pictures are held back, every placeholder stays */
 

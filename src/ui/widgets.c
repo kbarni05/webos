@@ -291,7 +291,7 @@ static void card_art(const char *src, float x, float y, float w, float h, float 
   if (tex && !wide && cardKey[0] && !ph_hold() && gfx_tex_fade(tex) >= 1) { sx_image(cardKey, tex, x, y, w, h, 0, WHITE_A(255), 0, 0, 1, 1); *shown = 1; return; } /* named: it can fly */
   if (ph_picture(tex, x, y, w, h, r, WHITE_A(255))) *shown = 1; /* corners are in the picture: the plain program */
 }
-static const char *card_loc_name(const Item *it) {
+const char *card_loc_name(const Item *it) {
   if (!it || !it->id[0] || live_type(it->type) || !tmdb_wanted(it->id)) return it ? it->name : "";
   const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
   return (L && L->name && L->name[0]) ? L->name : it->name;
@@ -395,7 +395,7 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
   gfx_clip_push(x, y, w, h);
   if (shown < 0) { gfx_clip_pop(); card_standin(it, x, y, w, h, CARD_R, wide, 0); gfx_clip_push(x, y, w, h); } /* the art failed: its stand-in, never an empty card */
   int cat = wide && cp->cat; if (cat) wide = 0; /* (#116: a landscape catalog's card: 16:9, otherwise a poster's, its marks and no name over it) */
-  if (label && !wide) { float lh = text_line_height(25), gh = 34 + lh + 13; gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(235)); text_draw(card_loc_name(it), app_rtl() ? x + w - 15 : x + 15, y + h - 13 - lh, 25, 600, WHITE_A(255), 0, w - 30, ALIGN_START); }
+  if (label && !wide) { float lh = text_line_height(25), gh = 48 + lh + 16; gfx_rrect_v(x, y + h - gh, w, gh * 0.45f, 0, BLACK_A(0), BLACK_A(135)); gfx_rrect_v(x, y + h - gh * 0.55f, w, gh * 0.55f, 0, BLACK_A(135), BLACK_A(245)); text_draw(card_loc_name(it), app_rtl() ? x + w - 15 : x + 15, y + h - 14 - lh, 25, 600, WHITE_A(255), 0, w - 30, ALIGN_START); }
   /* on a poster: watched, a disc with a check, always in the top corner; saved to the Library (not on the Library's own
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
@@ -405,9 +405,10 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     float cw = 12 + 10 + 8 + lw + 13, ch = 8 + text_line_height(20), cx = rtl ? x + w - 12 - cw : x + 12;
     gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(12, 11, 17, 199)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
   if (wide) {
-    /* the name over a fade (12 15 26 padding: the inset progress line sits under it), the time left in a chip */
-    float lh = text_line_height(26), gh = 12 + lh + 26;
-    gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(224));
+    /* the name over a stronger two-step fade so bright cartoons never wash out titles (12 15 26 padding: inset progress line sits under it) */
+    float lh = text_line_height(26), gh = 54 + lh + 30;
+    gfx_rrect_v(x, y + h - gh, w, gh * 0.46f, 0, BLACK_A(0), BLACK_A(148));
+    gfx_rrect_v(x, y + h - gh * 0.54f, w, gh * 0.54f, 0, BLACK_A(148), BLACK_A(245));
     const char *wLbl = cp->lbl;
     char wLocLbl[320];
     if (tmdb_wanted(it->id) && !live_type(it->type)) {
