@@ -9,6 +9,7 @@
 void homeedit_open(void);      /* on Home */
 void homeedit_open_home(void); /* from elsewhere (Settings): Home first, then the editor over it */
 int  homeedit_on(void);
+int  board_spatial_glass(void); /* 1 when Spatial Home needs the whole-page blurred glass FBO */
 int  home_rows_only(void);      /* (weak, 0 here) 1: Edit Home is only Arrange rows (opens there; Reset clears homeLayout alone; homeScale / homeStyle passed through); its Settings row reads "Arrange rows" */
 int  home_edit_available(void); /* this face has Edit Home (weak, 1 here: a face that has none overrides it with 0; Home then shows at 100% in Classic, the stored homeScale / homeStyle passed through untouched) */
 void homeedit_home_tick(void); /* Home calls it each frame */

@@ -1355,7 +1355,7 @@ static void lg_tick(void) {
   /* made again when what is behind the bar changes: a new backdrop (and each frame while it fades), another page, Home's
      face, the layout's own shading over it (Cinema's veils, Unfold's glow and its colour: board_glass_sig; every other
      frame at most while that glides), a picture that was still decoding when it was last made, the studio's glass wanted */
-  static unsigned lgSig, lgSigF; static int lgLoaded = -1, lgFw; unsigned sig = board_glass_sig(); int fw = homeedit_glass() != 0;
+  static unsigned lgSig, lgSigF; static int lgLoaded = -1, lgFw; unsigned sig = board_glass_sig(); int fw = homeedit_glass() != 0 || board_spatial_glass();
   int loaded = (bgL[bgTop].tex != 0) + 2 * (bgL[bgTop].bakedOk && !strcmp(bgL[bgTop].bakedUrl, bgL[bgTop].url)); /* (its picture in, its shaded copy made: each changes what the glass shows) */
   int want = !lgOk || lgGen != bgGen || lgScr != (int)SCR || bgFade.on || app_reveal_x(0.05f, 0.7f) < 1 || fk != lgFace || loaded != lgLoaded || (fw && !lgFw) || (fw && !lgFOk); /* (each frame while the backdrop fades: the glass fades with it) */
   if (!want && sig != lgSig && FRAME - lgSigF >= 2) want = 1;
