@@ -110,16 +110,16 @@ static int editing(const Board *b) { return b->kind == 0 && (ED.arr || ED.ak.v >
 static int focusOn(Board *b) { return cur() == b && !topNav.active && !spotOn(b) && !(b->kind == 0 && ED.on); } /* (the studio open: Home's focus rests where it is, a quiet ring) */
 #define RD_D 178.0f /* a live badge's diameter */
 static float RK(const Row *r) { return r->k > 0 ? r->k : 1; }
-/* ---- Home's layouts (homeStyle, a person's): 0 Classic, 1 Cinema (Apple TV+), 3 Unfold (legacy, kept working),
-   4 Spatial (Liquid Glass Bento), 5 Netflix, 6 Prime (2 was Billboard, dropped: a stored 2 reads as Classic).
-   Home Studio exposes the 5 curated layouts (Classic, Spatial, Netflix, Cinema, Prime) while stored 3 still renders Unfold. ---- */
+/* ---- Home's layouts (homeStyle, a person's): 0 Classic, 1 Cinema, 3 Unfold (legacy, kept working),
+   4 Spatial (Liquid Glass Bento), 5 Marquee (Billboard & Top 10), 6 Gallery (clean cards with metadata underneath).
+   Home Studio exposes the 5 modern layouts (Classic, Spatial, Marquee, Cinema, Gallery) while stored 3 still renders Unfold. ---- */
 /* The Appearance studio (the end of this file) holds no copy of any layout: its Layout choices are these layouts' names and
    preview the real Home re-flowed into them (store_preview of homeStyle: style_shown() below), Size runs home_size_tick,
    Arrange rows' small cards are these rows' own pictures. A change to a layout here shows in the studio as it is. */
-enum { LY_CLASSIC, LY_CINEMA, LY_UNFOLD = 3, LY_SPATIAL = 4, LY_NETFLIX = 5, LY_PRIME = 6 }; /* (2: Billboard's, gone) */
+enum { LY_CLASSIC, LY_CINEMA, LY_UNFOLD = 3, LY_SPATIAL = 4, LY_MARQUEE = 5, LY_GALLERY = 6 }; /* (2: Billboard's, gone) */
 static int style_shown(void);
 static int LY(const Row *r) { return r->home ? style_shown() : 0; } /* (the layout drawn: it changes while the page has dipped out) */
-static int is_shelf_ly(int ly) { return ly == LY_CLASSIC || ly == LY_NETFLIX || ly == LY_PRIME; }
+static int is_shelf_ly(int ly) { return ly == LY_CLASSIC || ly == LY_MARQUEE || ly == LY_GALLERY; }
 /* a row drawn with 16:9 cards: Continue Watching and Upcoming (wide), and a catalog whose addon gives landscape art
    (posterShape "landscape", #116: lcat), except in Cinema, whose catalogs are 16:9 already in their own way */
 #define WIDE(r) ((r)->wide || ((r)->lcat && LY(r) != LY_CINEMA))
@@ -130,18 +130,18 @@ static int is_shelf_ly(int ly) { return ly == LY_CLASSIC || ly == LY_NETFLIX || 
 #define CI_RD 150.0f   /* its live badges, 186 apart, centred on the shelf */
 #define CI_RSTEP 186.0f
 #define CI_FOOT 997.0f /* the shelf's foot (its cards 808-997, its title's baseline 786) */
-#define NF_PW 232.0f   /* Netflix: sleek tight shelves, bold Top 10 ranking */
-#define NF_PH 348.0f
-#define NF_WW 416.0f
-#define NF_WH 234.0f
-#define NF_GAP 16.0f
-#define NF_RANK_G 92.0f /* extra leading room for giant stylized Top 10 numerals */
-#define PR_PW 244.0f   /* Prime: clean cards with title + year/rating subtitle underneath */
-#define PR_PH 366.0f
-#define PR_WW 392.0f
-#define PR_WH 220.0f
-#define PR_GAP 22.0f
-#define PR_SUB_H 58.0f /* clean text band below each Prime card */
+#define MQ_PW 232.0f   /* Marquee: sleek tight shelves, bold Top 10 ranking */
+#define MQ_PH 348.0f
+#define MQ_WW 416.0f
+#define MQ_WH 234.0f
+#define MQ_GAP 16.0f
+#define MQ_RANK_G 92.0f /* extra leading room for giant stylized Top 10 numerals */
+#define GL_PW 244.0f   /* Gallery: clean cards with title + year/rating subtitle underneath */
+#define GL_PH 366.0f
+#define GL_WW 392.0f
+#define GL_WH 220.0f
+#define GL_GAP 22.0f
+#define GL_SUB_H 58.0f /* clean text band below each Gallery card */
 #define SP_SIDE_X 48.0f  /* Spatial: frosted glass Bento 2-column layout */
 #define SP_SIDE_W 392.0f
 #define SP_MAIN_X 468.0f
@@ -152,8 +152,6 @@ static int is_shelf_ly(int ly) { return ly == LY_CLASSIC || ly == LY_NETFLIX || 
 #define SP_CARD_W 332.0f
 #define SP_CARD_H 326.0f
 #define SP_CARD_GAP 24.0f
-#define SP_BLUE RGB(0x00, 0xa8, 0xe1)
-#define NF_RED  RGB(0xe5, 0x09, 0x14)
 #define UF_PW 150.0f   /* Unfold: compact rows */
 #define UF_PH 225.0f
 #define UF_WW 300.0f
@@ -185,39 +183,39 @@ static int land(const Row *r) { int ly = LY(r); return ly == LY_CINEMA ? !r->rou
 static float card_w(const Row *r) { int ly = LY(r);
   if (ly == LY_CINEMA) return (r->round ? CI_RD : CI_W) * RK(r);
   if (ly == LY_UNFOLD) return uf_w(r) * RK(r);
-  if (ly == LY_NETFLIX) return (r->round ? RD_D * 0.88f : WIDE(r) ? NF_WW : NF_PW) * RK(r);
-  if (ly == LY_PRIME) return (r->round ? RD_D * 0.90f : WIDE(r) ? PR_WW : PR_PW) * RK(r);
+  if (ly == LY_MARQUEE) return (r->round ? RD_D * 0.88f : WIDE(r) ? MQ_WW : MQ_PW) * RK(r);
+  if (ly == LY_GALLERY) return (r->round ? RD_D * 0.90f : WIDE(r) ? GL_WW : GL_PW) * RK(r);
   if (ly == LY_SPATIAL) return (r->round ? 148.0f : WIDE(r) ? 356.0f : SP_CARD_W) * RK(r);
   return (r->round ? RD_D : r->grid ? (WIDE(r) ? GCW_W : GC_W) : WIDE(r) ? RW_W : RC_W) * RK(r); }
 static float card_h(const Row *r) { int ly = LY(r);
   if (ly == LY_CINEMA) return (r->round ? CI_RD : CI_H) * RK(r);
   if (ly == LY_UNFOLD) return uf_h(r) * RK(r);
-  if (ly == LY_NETFLIX) return (r->round ? RD_D * 0.88f : WIDE(r) ? NF_WH : NF_PH) * RK(r);
-  if (ly == LY_PRIME) return (r->round ? RD_D * 0.90f : WIDE(r) ? PR_WH : PR_PH) * RK(r);
+  if (ly == LY_MARQUEE) return (r->round ? RD_D * 0.88f : WIDE(r) ? MQ_WH : MQ_PH) * RK(r);
+  if (ly == LY_GALLERY) return (r->round ? RD_D * 0.90f : WIDE(r) ? GL_WH : GL_PH) * RK(r);
   if (ly == LY_SPATIAL) return (r->round ? 148.0f : WIDE(r) ? 200.0f : SP_CARD_H) * RK(r);
   return (r->round ? RD_D : r->grid ? (WIDE(r) ? GCW_H : GC_H) : WIDE(r) ? RW_H : RC_H) * RK(r); }
 /* the size a card's picture is made at (drawn scaled to its size: Unfold's unit opens from its card's own picture) */
 static float own_w(const Row *r) { if (LY(r) != LY_UNFOLD) return card_w(r) / RK(r); return r->round ? UF_RD : WIDE(r) ? UF_WW : UF_SW; }
 static float own_h(const Row *r) { if (LY(r) != LY_UNFOLD) return card_h(r) / RK(r); return r->round ? UF_RD : WIDE(r) ? UF_WH : UF_SH; }
-static float tpx_f(const Row *r) { int ly = LY(r); if (ly == LY_NETFLIX) return 28 * RK(r); if (ly == LY_PRIME) return 29 * RK(r); return (ly == LY_UNFOLD ? 26 + 4 * r->uk.v : 30) * RK(r); } /* a layout's row title, as it grows */
+static float tpx_f(const Row *r) { int ly = LY(r); if (ly == LY_MARQUEE) return 28 * RK(r); if (ly == LY_GALLERY) return 29 * RK(r); return (ly == LY_UNFOLD ? 26 + 4 * r->uk.v : 30) * RK(r); } /* a layout's row title, as it grows */
 static int title_px(const Row *r) { int ly = LY(r); if (ly == LY_CINEMA || ly == LY_UNFOLD || ly == LY_SPATIAL) { int p = (int)((ly == LY_UNFOLD && r->uk.v < 0.5f ? 26 : ly == LY_SPATIAL ? 26 : 30) * RK(r) + 0.5f); return p < 22 ? 22 : p; }
-  int p = (int)((ly == LY_NETFLIX ? 28 : ly == LY_PRIME ? 29 : 31) * RK(r) + 0.5f); return p < 24 ? 24 : p; } /* (never under 24: read from across the room) */
+  int p = (int)((ly == LY_MARQUEE ? 28 : ly == LY_GALLERY ? 29 : 31) * RK(r) + 0.5f); return p < 24 ? 24 : p; } /* (never under 24: read from across the room) */
 static float GK(const Row *r) { float c = RK(r); return c < 1 ? c - (c - (1 - (1 - c) / 0.75f)) * 0.8f : c; } /* a row's spacing, smaller: most of the way from its cards' size down to the size set (the rows come closer) */
 /* from a row's top (its title's) to its cards: the layouts set their titles' baselines (Cinema 22 above the cards, the
    others 20) */
-static float cards_dy(const Row *r) { int ly = LY(r); if (is_shelf_ly(ly)) return r->grid ? 18 : (ly == LY_NETFLIX ? 14 : 18) * GK(r) + text_line_height(title_px(r)) + (ly == LY_NETFLIX ? 18 : 22) * GK(r); return BL(tpx_f(r)) + (ly == LY_CINEMA ? 22 : 20) * RK(r); }
+static float cards_dy(const Row *r) { int ly = LY(r); if (is_shelf_ly(ly)) return r->grid ? 18 : (ly == LY_MARQUEE ? 14 : 18) * GK(r) + text_line_height(title_px(r)) + (ly == LY_MARQUEE ? 18 : 22) * GK(r); return BL(tpx_f(r)) + (ly == LY_CINEMA ? 22 : 20) * RK(r); }
 static float row_h(const Row *r) { if (r->filt) return FILT_H; if (r->grid) return 18 + card_h(r) + 34; int ly = LY(r);
   if (ly == LY_CINEMA || ly == LY_UNFOLD || ly == LY_SPATIAL) { float k = RK(r), band = ly == LY_CINEMA ? CI_H * k : ly == LY_SPATIAL ? SP_CARD_H * k : uf_band(r) * k + (r->round ? UF_NAMES * k * (1 - clampf(r->uk.v * 2, 0, 1)) : 0);
     float after = ly == LY_UNFOLD ? 66 * k - BL(26 * k) : 60 * k - BL(30 * k);
     return (cards_dy(r) + band + after) * (r->closing || r->opening ? r->hk : 1); }
-  float extra = ly == LY_PRIME && !r->round ? PR_SUB_H * RK(r) : 0;
-  float gap = ly == LY_NETFLIX ? 24 * GK(r) : 32 * GK(r);
+  float extra = ly == LY_GALLERY && !r->round ? GL_SUB_H * RK(r) : 0;
+  float gap = ly == LY_MARQUEE ? 24 * GK(r) : 32 * GK(r);
   return (cards_dy(r) + card_h(r) + extra + gap + (r->round ? 42 * RK(r) : 0)) * (r->closing || r->opening ? r->hk : 1); }
 static float step_of(const Row *r) { int ly = LY(r);
   if (ly == LY_CINEMA) return (r->round ? CI_RSTEP : CI_W + CI_GAP) * RK(r);
   if (ly == LY_UNFOLD) return ((r->round ? UF_RD : WIDE(r) ? UF_WW : UF_PW) + 16) * RK(r); /* (the compact step: the row's scroll counts in it, open or not) */
-  if (ly == LY_NETFLIX) return card_w(r) + (NF_GAP + (r->shape == SH_TOP && !r->round && !WIDE(r) ? NF_RANK_G : 0)) * RK(r);
-  if (ly == LY_PRIME) return card_w(r) + PR_GAP * RK(r);
+  if (ly == LY_MARQUEE) return card_w(r) + (MQ_GAP + (r->shape == SH_TOP && !r->round && !WIDE(r) ? MQ_RANK_G : 0)) * RK(r);
+  if (ly == LY_GALLERY) return card_w(r) + GL_GAP * RK(r);
   if (ly == LY_SPATIAL) return card_w(r) + SP_CARD_GAP * RK(r);
   return card_w(r) + RGAP * RK(r); }
 static int grid_cols(void) { return (int)((SB_W - 96 + RGAP) / (GC_W + RGAP)); }
@@ -245,14 +243,14 @@ static float home_ka(void) { return hkA.v > 0 ? hkA.v : home_k(); }
 static float home_cardk(float k) { return k < 1 ? 1 - (1 - k) * 0.75f : k; }
 /* Home's layout (a person's: homeStyle, see LY_*); a face without Edit Home shows Classic */
 static int hsForce = -1; /* (the Home Studio demo drawing Home in another layout for a moment: homeedit_demo_draw) */
-static int home_style(void) { static unsigned ser = ~0u; static int st; if (hsForce >= 0) return hsForce; if (!home_edit_available() || home_rows_only()) return 0; if (store_serial() != ser) { ser = store_serial(); st = atoi(store_get("homeStyle", "0")); if (st != LY_CINEMA && st != LY_UNFOLD && st != LY_SPATIAL && st != LY_NETFLIX && st != LY_PRIME) st = LY_CLASSIC; } /* (Billboard's 2, or anything unknown: Classic) */ return st; }
+static int home_style(void) { static unsigned ser = ~0u; static int st; if (hsForce >= 0) return hsForce; if (!home_edit_available() || home_rows_only()) return 0; if (store_serial() != ser) { ser = store_serial(); st = atoi(store_get("homeStyle", "0")); if (st != LY_CINEMA && st != LY_UNFOLD && st != LY_SPATIAL && st != LY_MARQUEE && st != LY_GALLERY) st = LY_CLASSIC; } /* (Billboard's 2, or anything unknown: Classic) */ return st; }
 #define LAY_FLAT RGB(0x0e, 0x0f, 0x14) /* Unfold: the flat page under its rows (no backdrop) */
 static float sstep(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 static Tween hsA; static int hsShown = -1; /* the layout changing: the page dips out (hsA), changes layout (hsShown) and comes back */
 static int style_shown(void) { return hsShown < 0 ? home_style() : hsShown; }
 static int hs_ms(const Board *b) { int st = style_shown(); return b->kind == 0 && st ? (st == LY_UNFOLD && !app_key_held() ? 140 : st == LY_SPATIAL ? 120 : 220) : 150; }
 static float hs_k(void) { return hsA.v > 0 || hsShown >= 0 ? hsA.v : 1; }
-static float rows_top(const Board *b) { if (b->kind != 0) return ROWS_TOP; int st = style_shown(); float base = st == LY_NETFLIX ? 518.0f : st == LY_PRIME ? 504.0f : ROWS_TOP; float k = home_ka(), lift = k > 1 ? (k - 1) * (RC_H + 60 + 37) : 0; return base - lift; }
+static float rows_top(const Board *b) { if (b->kind != 0) return ROWS_TOP; int st = style_shown(); float base = st == LY_MARQUEE ? 518.0f : st == LY_GALLERY ? 504.0f : ROWS_TOP; float k = home_ka(), lift = k > 1 ? (k - 1) * (RC_H + 60 + 37) : 0; return base - lift; }
 static int band_on(void) { live_refresh(0); return live_catalogs() > 0; } /* (the live catalogs known first: the live row holds them, never rows of their own) */ /* (the live row holds the live catalogs: they are not rows of their own) */
 /* every row Home can have, in the person's order: Continue Watching, Upcoming, Live TV, then each catalog; one not in
    the saved order (an addon installed since) goes just after the row it follows by default */
@@ -1118,7 +1116,7 @@ static int desc_ready(Board *b, const char *d) { int st = b->kind == 0 ? style_s
   if (st == LY_CINEMA) { int n, px; float w, lh; ci_desc_fit(d, &px, &w, &lh, &n); return text_wrapped_ready(d, w, n, px, 500, 0); }
   if (st == LY_UNFOLD) { int n; const char *f = desc_fit_w(d, 470, 4, 24, 500, &n); return text_wrapped_ready(f, 470, n, 24, 500, 0); }
   if (st == LY_SPATIAL) { int n; const char *f = desc_fit_w(d, 680, 2, 22, 500, &n); return text_wrapped_ready(f, 680, n, 22, 500, 0); }
-  if (st == LY_NETFLIX || st == LY_PRIME) { int n; const char *f = desc_fit_w(d, 760, 3, 25, 500, &n); return text_wrapped_ready(f, 760, n, 25, 500, 0); }
+  if (st == LY_MARQUEE || st == LY_GALLERY) { int n; const char *f = desc_fit_w(d, 760, 3, 25, 500, &n); return text_wrapped_ready(f, 760, n, 25, 500, 0); }
   { int px, n; float lh; const char *t; float room = cl_desc_room(b) - (b->view.castLine[0] ? text_line_height(21) + 8.0f : 0); if (room < 32) room = 32; cl_desc_fit(d, room, &px, &lh, &n, &t); return text_wrapped_ready(t, HERO_W, n, px, 500, 0); } }
 /* an episode's "S2 E4" (a series' card in Continue Watching or Upcoming) */
 static void ep_tag(const Item *it, char *out, size_t cap) { out[0] = 0; if (live_type(it->type) || (!it->cw && it->airAt <= 0)) return; const char *c = strrchr(it->videoId, ':'); if (!c) return;
@@ -1238,7 +1236,7 @@ static HeroLay *hero_lay(Board *b) {
   l->discName = text_wrap_count(v->name, 1700, 1, 58, 800, -1.6f);
   l->discDesc = v->desc[0] ? text_wrap_count(v->desc, 1500, 2, DD_PX, 500, 0) : 0; /* (wide: the spotlight spans the screen) */
   l->homeName = text_wrap_count(v->name, HERO_W, 2, 76, 800, -1.6f);
-  l->lyName = st == LY_CINEMA ? text_wrap_count(v->name, 720, 2, 80, 800, -1.6f) : (st == LY_NETFLIX || st == LY_PRIME) ? text_wrap_count(v->name, 760, 2, 70, 800, -1.4f) : st == LY_SPATIAL ? text_wrap_count(v->name, 720, 2, 54, 800, -1.2f) : 1;
+  l->lyName = st == LY_CINEMA ? text_wrap_count(v->name, 720, 2, 80, 800, -1.6f) : (st == LY_MARQUEE || st == LY_GALLERY) ? text_wrap_count(v->name, 760, 2, 70, 800, -1.4f) : st == LY_SPATIAL ? text_wrap_count(v->name, 720, 2, 54, 800, -1.2f) : 1;
   meta_prep(&l->mp, v->metaLine, NULL, v->metaName, META_PX);
   if (st) meta_prep(&l->mpL, v->metaLine, NULL, v->metaName, st == LY_UNFOLD ? 24 : st == LY_SPATIAL ? 22 : 26);
   return l;
@@ -1462,8 +1460,8 @@ static void hero_pill_row(Board *b, const Item *it, float x, float y, int px, ui
   }
   gfx_opacity_pop();
 }
-/* Netflix's hero: bold red eyebrow, crisp logo/title, compact metadata + overview, solid white Play + frosted Details pills */
-static void nf_info(Board *b, float a, float ta, float ma) {
+/* Marquee's hero: modern glass eyebrow pill with live accent dot, crisp logo/title, compact metadata + overview, white Play + frosted Details pills */
+static void mq_info(Board *b, float a, float ta, float ma) {
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); const Item *it = &b->viewIt;
   int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float x = rtl ? SB_W - 56 : 56, W = 760, bot = rows_top(b) - 24;
@@ -1482,13 +1480,16 @@ static void nf_info(Board *b, float a, float ta, float ma) {
   if (all) { top = hBot - 96; livewall_word(x, top, 96, W, al); }
   else if (chan) { int nl = text_wrap_count(v->name, W, 2, 70, 800, -1.4f); if (nl < 1) nl = 1; top = hBot - nl * 74; text_draw_wrapped(v->name, x, top, W, 2, 70, 800, WHITE_A(255), -1.4f, al, 74); }
   else top = head_draw(b, x, hBot, 540, 128, 70, 2, 1.0f);
-  /* Eyebrow above head: red N badge / Top 10 / Row title */
+  /* Modern frosted eyebrow pill with dynamic accent dot */
   if (chan || all) chan_mark(v, x, top - 44, 0.95f, 0, 0);
   else if (b->kick[0]) {
-    float ex = rtl ? x - 26 : x;
-    gfx_rrect(ex, top - 34, 26, 26, 6, NF_RED);
-    text_draw("N", ex + 13, top - 34 + 13 - text_line_height(18) * 0.5f, 18, 900, WHITE_A(255), 0, 0, ALIGN_CENTER);
-    text_draw(b->kick, rtl ? ex - 12 : ex + 36, top - 34 + 13 - text_line_height(17) * 0.5f, 17, 700, WHITE_A(225), 1.6f, W - 44, al);
+    float kw = text_width(b->kick, 16, 700, 1.4f);
+    if (kw > W - 56) kw = W - 56;
+    float bw0 = kw + 48, bx0 = rtl ? x - bw0 : x, by0 = top - 38;
+    gfx_rrect(bx0, by0, bw0, 30, 15, RGBA(255, 255, 255, 22));
+    gfx_ring(bx0, by0, bw0, 30, 15, 1.0f, col_alpha(ACC | 0xff000000u, 0.55f));
+    gfx_circle(rtl ? bx0 + bw0 - 18 : bx0 + 18, by0 + 15, 4.5f, col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u);
+    text_draw(b->kick, rtl ? bx0 + bw0 - 30 : bx0 + 30, by0 + 15 - text_line_height(16) * 0.5f, 16, 700, WHITE_A(235), 1.4f, W - 56, al);
   }
   gfx_opacity_pop();
   gfx_opacity_push(ma);
@@ -1503,8 +1504,8 @@ static void nf_info(Board *b, float a, float ta, float ma) {
   if (strcmp(v->id, LIVE_ALL_ID)) hero_pill_row(b, it, x, pTop, 26, WHITE_A(248), RGBA(14, 14, 18, 255), T("Details"), ta, al);
   gfx_opacity_pop();
 }
-/* Amazon Prime Video's hero: strong slate vignette, gold rating metadata, crisp Prime blue primary pill + frosted Details */
-static void pr_info(Board *b, float a, float ta, float ma) {
+/* Gallery's hero: calm slate vignette, dynamic theme-accent primary pill + frosted Details */
+static void gl_info(Board *b, float a, float ta, float ma) {
   HeroView *v = &b->view; HeroLay *hl = hero_lay(b); const Item *it = &b->viewIt;
   int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float x = rtl ? SB_W - 56 : 56, W = 760, bot = rows_top(b) - 22;
@@ -1525,11 +1526,11 @@ static void pr_info(Board *b, float a, float ta, float ma) {
   if (chan || all) chan_mark(v, x, top - 44, 0.95f, 0, 0);
   else {
     const char *tag = b->vEp[0] ? b->vEp : T("Featured");
-    float tw = text_width(tag, 17, 800, 1.2f) + 24;
+    float tw = text_width(tag, 16, 800, 1.2f) + 26;
     float tx = rtl ? x - tw : x;
-    gfx_rrect(tx, top - 36, tw, 26, 6, col_alpha(SP_BLUE | 0xff000000u, 0.9f));
-    text_draw(tag, tx + tw * 0.5f, top - 36 + 13 - text_line_height(17) * 0.5f, 17, 800, WHITE_A(255), 1.2f, 0, ALIGN_CENTER);
-    if (b->vLeft[0]) text_draw(b->vLeft, rtl ? tx - 14 : tx + tw + 14, top - 36 + 13 - text_line_height(18) * 0.5f, 18, 600, WHITE_A(205), 0.2f, W - tw - 16, al);
+    gfx_rrect(tx, top - 36, tw, 28, 14, col_alpha(ACC | 0xff000000u, 0.92f));
+    text_draw(tag, tx + tw * 0.5f, top - 36 + 14 - text_line_height(16) * 0.5f, 16, 800, ACC_FG, 1.2f, 0, ALIGN_CENTER);
+    if (b->vLeft[0]) text_draw(b->vLeft, rtl ? tx - 14 : tx + tw + 14, top - 36 + 14 - text_line_height(18) * 0.5f, 18, 600, WHITE_A(205), 0.2f, W - tw - 16, al);
   }
   gfx_opacity_pop();
   gfx_opacity_push(ma);
@@ -1538,7 +1539,7 @@ static void pr_info(Board *b, float a, float ta, float ma) {
     float pw = 210, px0 = rtl ? x - fw - 24 - pw : x + fw + 24, py0 = fTop + text_line_height(25) * 0.5f - 4;
     gfx_rrect(px0, py0, pw, 8, 4, WHITE_A(65));
     float fill = pw * clampf(it->progress, 0, 1);
-    if (fill >= 1) gfx_rrect(rtl ? px0 + pw - fill : px0, py0, fill, 8, 4, SP_BLUE | 0xff000000u);
+    if (fill >= 1) gfx_rrect(rtl ? px0 + pw - fill : px0, py0, fill, 8, 4, col_mix(ACC, WHITE_A(255), 0.15f) | 0xff000000u);
   }
   if (castH > 0) {
     char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
@@ -1546,7 +1547,7 @@ static void pr_info(Board *b, float a, float ta, float ma) {
   }
   if (dn) text_draw_wrapped(dd, x, dTop, W, dn, 23, 500, WHITE_A(236), 0, al, 32.0f);
   gfx_opacity_pop();
-  if (strcmp(v->id, LIVE_ALL_ID)) hero_pill_row(b, it, x, pTop, 25, SP_BLUE | 0xff000000u, WHITE_A(255), T("Details"), ta, al);
+  if (strcmp(v->id, LIVE_ALL_ID)) hero_pill_row(b, it, x, pTop, 25, ACC | 0xff000000u, ACC_FG, T("Details"), ta, al);
   gfx_opacity_pop();
 }
 static void hero_draw(Board *b) {
@@ -1564,8 +1565,8 @@ static void hero_draw(Board *b) {
   a *= hs_k(); /* (the layout changing: the hero dips out and comes back in its new face) */
   if (a <= 0.001f) return;
   if (st == LY_CINEMA) { gfx_offset_push(0, ry); ci_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
-  if (st == LY_NETFLIX) { gfx_offset_push(0, ry); nf_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
-  if (st == LY_PRIME) { gfx_offset_push(0, ry); pr_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
+  if (st == LY_MARQUEE) { gfx_offset_push(0, ry); mq_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
+  if (st == LY_GALLERY) { gfx_offset_push(0, ry); gl_info(b, a * ra, ta, ma); gfx_offset_pop(); return; }
   gfx_opacity_push(a * ra); gfx_offset_push(0, ry);
   int rtl = app_rtl(); float x = rtl ? SB_W - HERO_X : HERO_X, y = HERO_Y + 8; int align = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   /* Classic: from under the top bar's pills down */
@@ -1753,7 +1754,8 @@ static int sp_key(Board *b, int k) {
     else nudge_start(&r->nudge, k);
   } else if (k == K_UP) {
     int prev = sp_next_shelf(b, SP.shelfRow, -1);
-    if (prev >= 0 && prev != SP.featRow && prev != SP.cwRow) { SP.shelfRow = prev; sp_sync_board_row(b); slide_row(&b->rows[prev]); hero_soon(b, hs_ms(b)); sound_focus(); }
+    while (prev >= 0 && (prev == SP.featRow || prev == SP.cwRow)) prev = sp_next_shelf(b, prev, -1);
+    if (prev >= 0) { SP.shelfRow = prev; sp_sync_board_row(b); slide_row(&b->rows[prev]); hero_soon(b, hs_ms(b)); sound_focus(); }
     else { SP.zone = 0; SP.heroBtn = 0; sound_focus(); }
   } else if (k == K_DOWN) {
     int nx = sp_next_shelf(b, SP.shelfRow, 1);
@@ -2655,7 +2657,7 @@ static void lay_shapes(Board *b) {
   int ly = b->kind == 0 ? style_shown() : 0, top = 0;
   for (int i = 0; i < b->n; i++) { Row *r = &b->rows[i]; unsigned char sh = SH_NONE;
     int cat = r->hasDef && !r->shelved && !r->closing, there = cat ? !(r->answered && !r->items.n) : 0;
-    if ((ly == LY_CINEMA || ly == LY_NETFLIX) && there && !top && rank_name(r->title) && (!r->answered || r->items.n >= 5)) { sh = SH_TOP; top = 1; }
+    if ((ly == LY_CINEMA || ly == LY_MARQUEE) && there && !top && rank_name(r->title) && (!r->answered || r->items.n >= 5)) { sh = SH_TOP; top = 1; }
     if (sh != r->shape) { r->shape = sh; slide_row(r); tween_set(&r->off, r->off.to); } } }
 /* a channel as a tile (Unfold's open row): dark glass, its logo in the middle, its name under it */
 static void live_tile(const Item *it, float x, float y, float w, float h, int bold) {
@@ -2684,8 +2686,8 @@ static void card_at(const Row *r, const Item *it, const CardPrep *cp, float x, f
     while (px > 16 && text_wrap_count(it->name, nw, 3, px, wt, 0) > 2) px -= 2; int nl = text_wrap_count(it->name, nw, 2, px, wt, 0); nc = col_alpha(nc, ufNameK);
     if (ufNameK <= 0.003f) {} else if (nl > 1) text_draw_wrapped(it->name, x + cw / 2, y + ch + 10, nw, 2, px, wt, nc, 0, ALIGN_CENTER, px * 1.18f); else text_draw(it->name, x + cw / 2, y + ch + 10, px, wt, nc, 0, 0, ALIGN_CENTER); }
   else if (r->round) { card_draw_round(it, x, y, cw); text_draw(it->name, x + cw / 2, y + ch + 14, 22, bold ? 700 : 600, bold ? WHITE_A(255) : WHITE_A(200), 0, cw + 8, ALIGN_CENTER); }
-  else if (ly == LY_PRIME && WIDE(r) && !r->round && strcmp(it->id, LIVE_ALL_ID)) {
-    /* Prime wide card: clean full-bleed 16:9 artwork + thick cyan bar, with title & subtitle ONLY below (never duplicated inside) */
+  else if (ly == LY_GALLERY && WIDE(r) && !r->round && strcmp(it->id, LIVE_ALL_ID)) {
+    /* Gallery wide card: clean full-bleed 16:9 artwork + thick theme-accent bar, with title & subtitle ONLY below */
     int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
     char bu[512]; const char *art = (cp && cp->art[0]) ? cp->art : sb_bg_mid(it, bu, sizeof bu);
     GLuint t = art[0] && !img_shaped_failed(art, (int)cw, (int)ch, CARD_R, 1) ? img_get_shaped(art, (int)cw, (int)ch, CARD_R, 1) : 0;
@@ -2693,34 +2695,34 @@ static void card_at(const Row *r, const Item *it, const CardPrep *cp, float x, f
     else card_standin(it, x, y, cw, ch, CARD_R, 1, 0);
     if (cp && cp->left[0]) {
       float lw0 = text_width(cp->left, 19, 700, 0.2f) + 22, lh0 = 30, bx = rtl ? x + 12 : x + cw - 12 - lw0;
-      gfx_rrect(bx, y + 12, lw0, lh0, lh0 * 0.5f, RGBA(10, 16, 26, 214));
+      gfx_rrect(bx, y + 12, lw0, lh0, lh0 * 0.5f, RGBA(10, 14, 22, 214));
       gfx_ring(bx, y + 12, lw0, lh0, lh0 * 0.5f, 1.0f, WHITE_A(44));
       text_draw(cp->left, bx + lw0 * 0.5f, y + 12 + lh0 * 0.5f - text_line_height(19) * 0.5f, 19, 700, WHITE_A(250), 0.2f, 0, ALIGN_CENTER);
     }
     if (it->progress > 0) {
       float bw = cw - 20.0f, pw = bw * clampf(it->progress, 0, 1);
       gfx_rrect(x + 10, y + ch - 15, bw, 7, 3.5f, WHITE_A(72));
-      if (pw >= 1) gfx_rrect(rtl ? x + 10 + bw - pw : x + 10, y + ch - 15, pw, 7, 3.5f, SP_BLUE | 0xff000000u);
+      if (pw >= 1) gfx_rrect(rtl ? x + 10 + bw - pw : x + 10, y + ch - 15, pw, 7, 3.5f, col_mix(ACC, WHITE_A(255), 0.15f) | 0xff000000u);
     }
     float tx = rtl ? x + cw : x, ty = y + ch + 10.0f;
     char titleLine[300], ep[24] = ""; ep_tag(it, ep, sizeof ep);
-    if (ep[0]) snprintf(titleLine, sizeof titleLine, "%s  %s", card_loc_name(it), ep);
+    if (ep[0]) snprintf(titleLine, sizeof titleLine, "%s  \xc2\xb7  %s", card_loc_name(it), ep);
     else snprintf(titleLine, sizeof titleLine, "%s", card_loc_name(it));
     text_draw(titleLine, tx, ty, 20, bold ? 700 : 600, bold ? WHITE_A(255) : WHITE_A(225), -0.2f, cw - 4, al);
     char sub[96] = "";
     if (cp && cp->left[0]) snprintf(sub, sizeof sub, "%s", cp->left);
     else if (it->metaLine[0]) snprintf(sub, sizeof sub, "%s", it->metaLine);
     if (sub[0]) text_draw(sub, tx, ty + 25.0f, 16, 500, WHITE_A(bold ? 190 : 140), 0.1f, cw - 4, al);
-  } else { int sh = gone ? card_draw_wh(it, x, y, cw, ch, land(r), r->label, 0) : card_draw_prep(it, cp, x, y, cw, ch, land(r), ly == LY_PRIME ? 0 : r->label, load);
+  } else { int sh = gone ? card_draw_wh(it, x, y, cw, ch, land(r), r->label, 0) : card_draw_prep(it, cp, x, y, cw, ch, land(r), ly == LY_GALLERY ? 0 : r->label, load);
     if (ly == LY_CINEMA && !WIDE(r) && sh >= 0 && strcmp(it->id, LIVE_ALL_ID)) { int in = r->items.n && (uintptr_t)it >= (uintptr_t)r->items.items && (uintptr_t)it < (uintptr_t)(r->items.items + r->items.n); cine_words(r, in ? (int)(it - r->items.items) : -1, it, x, y, cw, ch); } /* (a stand-in already says its name) */
-    if (ly == LY_PRIME && !r->round && strcmp(it->id, LIVE_ALL_ID)) {
-      /* Prime poster card: clean title + year/rating subtitle below artwork */
+    if (ly == LY_GALLERY && !r->round && strcmp(it->id, LIVE_ALL_ID)) {
+      /* Gallery poster card: clean title + year/rating subtitle below artwork */
       int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
       float tx = rtl ? x + cw : x, ty = y + ch + 10.0f;
       text_draw(card_loc_name(it), tx, ty, 20, bold ? 700 : 600, bold ? WHITE_A(255) : WHITE_A(225), -0.2f, cw - 4, al);
       if (it->metaLine[0]) text_draw(it->metaLine, tx, ty + 25.0f, 16, 500, WHITE_A(bold ? 190 : 140), 0.1f, cw - 4, al);
     }
-    if (ly == LY_NETFLIX && r->shape == SH_TOP && !r->round && !WIDE(r)) {
+    if (ly == LY_MARQUEE && r->shape == SH_TOP && !r->round && !WIDE(r)) {
       int in = r->items.n && (uintptr_t)it >= (uintptr_t)r->items.items && (uintptr_t)it < (uintptr_t)(r->items.items + r->items.n);
       int idx = in ? (int)(it - r->items.items) : -1;
       if (idx >= 0 && idx < 10) {
@@ -2731,10 +2733,10 @@ static void card_at(const Row *r, const Item *it, const CardPrep *cp, float x, f
         int aln = rtl ? ALIGN_LEFT : ALIGN_RIGHT;
         int fpx = idx == 9 ? 156 : 196;
         if (idx == 9) ny += 26.0f;
-        /* Layered Netflix-style giant numeral beside leading edge of poster */
+        /* Layered modern rank numeral beside leading edge of poster */
         text_draw(nb, nx + (rtl ? 3 : -3), ny + 4, fpx, 900, RGBA(0, 0, 0, 210), -6.0f, 0, aln);
         text_draw(nb, nx, ny, fpx, 900, RGBA(24, 24, 30, 240), -6.0f, 0, aln);
-        text_draw(nb, nx + (rtl ? -2 : 2), ny - 2, fpx, 900, WHITE_A(225), -6.0f, 0, aln);
+        text_draw(nb, nx + (rtl ? -2 : 2), ny - 2, fpx, 900, col_mix(ACC, WHITE_A(255), 0.72f) | 0xe6000000u, -6.0f, 0, aln);
         text_draw(nb, nx, ny, fpx, 900, RGBA(18, 18, 24, 255), -6.0f, 0, aln);
       }
     } }
@@ -2772,20 +2774,20 @@ static void row_draw0(Board *b, Row *r, int ri, float y, int near, float rowA) {
   if (ta < 1) gfx_opacity_push(ta);
   if (ovNoTitle) ;
   else if (ly == LY_CINEMA || ly == LY_UNFOLD) text_draw(T(r->title), rtl ? SB_W - 48 : 48, y + BL(tpx_f(r)) - BL(title_px(r)), title_px(r), 700, WHITE_A(255), -0.3f, SB_W - 96 - (ly == LY_CINEMA ? 150 : 0), rtl ? ALIGN_RIGHT : ALIGN_LEFT);
-  else if (ly == LY_NETFLIX && !r->grid) {
+  else if (ly == LY_MARQUEE && !r->grid) {
     float tx = rtl ? SB_W - 56 : 56;
     if (r->shape == SH_TOP) {
       const char *t10 = "TOP 10";
-      float bw = text_width(t10, 15, 900, 1.4f) + 18, bh = 26, bx = rtl ? tx - bw : tx;
-      gfx_rrect(bx, y + 14 * GK(r) + 4, bw, bh, 5, NF_RED);
-      text_draw(t10, bx + bw * 0.5f, y + 14 * GK(r) + 4 + bh * 0.5f - text_line_height(15) * 0.5f, 15, 900, WHITE_A(255), 1.4f, 0, ALIGN_CENTER);
+      float bw = text_width(t10, 14, 800, 1.4f) + 20, bh = 26, bx = rtl ? tx - bw : tx;
+      gfx_rrect(bx, y + 14 * GK(r) + 4, bw, bh, 13, col_alpha(ACC | 0xff000000u, 0.90f));
+      text_draw(t10, bx + bw * 0.5f, y + 14 * GK(r) + 4 + bh * 0.5f - text_line_height(14) * 0.5f, 14, 800, ACC_FG, 1.4f, 0, ALIGN_CENTER);
       text_draw(T(r->title), rtl ? bx - 12 : bx + bw + 12, y + 14 * GK(r), title_px(r), 800, WHITE_A(250), -0.4f, SB_W - 220, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     } else text_draw(T(r->title), tx, y + 14 * GK(r), title_px(r), 800, WHITE_A(245), -0.4f, SB_W - 112, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
-  } else if (ly == LY_PRIME && !r->grid) {
+  } else if (ly == LY_GALLERY && !r->grid) {
     text_draw(T(r->title), rtl ? SB_W - 56 : 56, y + 18 * GK(r), title_px(r), 700, WHITE_A(245), -0.3f, SB_W - 112, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   } else if (!r->grid) text_draw(T(r->title), rtl ? SB_W - 52 : 52, y + 18 * GK(r), title_px(r), 700, RGB(0xe9, 0xe9, 0xee), -0.3f, SB_W - 104, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   if (ta < 1) gfx_opacity_pop();
-  float leadPad = (ly == LY_NETFLIX && r->shape == SH_TOP && !r->round && !WIDE(r)) ? NF_RANK_G * RK(r) : 0;
+  float leadPad = (ly == LY_MARQUEE && r->shape == SH_TOP && !r->round && !WIDE(r)) ? MQ_RANK_G * RK(r) : 0;
   float cy = (ly == LY_CINEMA || ly == LY_UNFOLD) ? y + cards_dy(r) + (ly == LY_CINEMA && r->round ? (CI_H - CI_RD) / 2 * RK(r) : 0) : r->grid ? y + 18 : y + cards_dy(r), step = step_of(r), off = r->off.v, cw = card_w(r), ch = card_h(r);
   float xBase = row_x0(r) + leadPad;
   int i0 = (int)(off / step) - 1, i1 = (int)((off + SB_W - 48) / step) + 1; if (i0 < 0) i0 = 0; if (i1 > r->items.n - 1) i1 = r->items.n - 1;
@@ -2922,13 +2924,13 @@ static void row_ahead(Board *b, Row *r, int i) { if (abs(i - b->rowIdx) <= 2) { 
 static void ci_veils(float a) { if (a <= 0.003f) return; uint32_t pg = PAGE & 0x00ffffffu; float m = 1 - 0.5f * btr_melt(); int rtl = app_rtl();
   uint32_t v0 = pg | ((uint32_t)(240 * a * m) << 24); if (!rtl) gfx_rrect_h(0, 0, 1220, SB_H, 0, v0, pg); else gfx_rrect_h(SB_W - 1220, 0, 1220, SB_H, 0, pg, v0);
   gfx_rrect_v(0, 390, SB_W, SB_H - 390, 0, pg, pg | ((uint32_t)(255 * a) << 24)); gfx_rrect_v(0, 0, SB_W, 180, 0, BLACK_A((int)(185 * a)), BLACK_A(0)); }
-static void nf_veils(float a) { if (a <= 0.003f) return; float m = 1 - 0.45f * btr_melt(); int rtl = app_rtl();
+static void mq_veils(float a) { if (a <= 0.003f) return; float m = 1 - 0.45f * btr_melt(); int rtl = app_rtl();
   uint32_t base = RGB(10, 10, 14) & 0x00ffffffu, v0 = base | ((uint32_t)(248 * a * m) << 24);
   if (!rtl) gfx_rrect_h(0, 0, 1140, SB_H, 0, v0, base); else gfx_rrect_h(SB_W - 1140, 0, 1140, SB_H, 0, base, v0);
   gfx_rrect_v(0, 410, SB_W, SB_H - 410, 0, base, base | ((uint32_t)(255 * a) << 24));
   gfx_rrect_v(0, 0, SB_W, 175, 0, BLACK_A((int)(190 * a)), BLACK_A(0)); }
-static void pr_veils(float a) { if (a <= 0.003f) return; float m = 1 - 0.45f * btr_melt(); int rtl = app_rtl();
-  uint32_t base = RGB(10, 16, 26) & 0x00ffffffu, v0 = base | ((uint32_t)(242 * a * m) << 24);
+static void gl_veils(float a) { if (a <= 0.003f) return; float m = 1 - 0.45f * btr_melt(); int rtl = app_rtl();
+  uint32_t base = RGB(10, 14, 22) & 0x00ffffffu, v0 = base | ((uint32_t)(242 * a * m) << 24);
   if (!rtl) gfx_rrect_h(0, 0, 1160, SB_H, 0, v0, base); else gfx_rrect_h(SB_W - 1160, 0, 1160, SB_H, 0, base, v0);
   gfx_rrect_v(0, 400, SB_W, SB_H - 400, 0, base, base | ((uint32_t)(255 * a) << 24));
   gfx_rrect_v(0, 0, SB_W, 175, 0, BLACK_A((int)(190 * a)), BLACK_A(0)); }
@@ -2990,13 +2992,13 @@ static void sp_veils(Board *b, float a) {
   gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(14, 16, 24), 0.58f * k));
   float cx = app_rtl() ? SB_W * 0.72f : SB_W * 0.28f;
   gfx_alpha_tex(gfx_radial_tex(), cx - 1200, -500, 2400, 1800, col_alpha(now, 0.30f * k));
-  gfx_alpha_tex(gfx_radial_tex(), (app_rtl() ? SB_W * 0.25f : SB_W * 0.75f) - 1000, 260, 2000, 1400, col_alpha(SP_BLUE, 0.14f * k));
+  gfx_alpha_tex(gfx_radial_tex(), (app_rtl() ? SB_W * 0.25f : SB_W * 0.75f) - 1000, 260, 2000, 1400, col_alpha(col_mix(now, WHITE_A(255), 0.18f), 0.14f * k));
   gfx_rrect_v(0, 0, SB_W, 150, 0, BLACK_A((int)(145 * k)), BLACK_A(0)); }
 static void lay_backdrop(Board *b) {
   int ly = style_shown(); float A = hs_k();
   if (ly == LY_CINEMA) ci_veils(A);
-  else if (ly == LY_NETFLIX) nf_veils(A);
-  else if (ly == LY_PRIME) pr_veils(A);
+  else if (ly == LY_MARQUEE) mq_veils(A);
+  else if (ly == LY_GALLERY) gl_veils(A);
   else if (ly == LY_SPATIAL) sp_veils(b, A);
   else if (ly == LY_UNFOLD) lay_tint(b, A); }
 /* the top bar's glass and the studio's: what Home's layout draws over the backdrop, baked into lg_bake */
@@ -3008,9 +3010,10 @@ unsigned board_glass_sig(void) { if (SCR != SCR_HOME) return 0; int ly = style_s
 /* ---- Spatial (visionOS Liquid Glass Bento, inspired by reference) ---- */
 static void sp_glass_panel(float x, float y, float w, float h, float r) {
   gfx_shadow(x, y + 10, w, h, r, 32, BLACK_A(110));
-  gfx_rrect(x, y, w, h, r, RGBA(24, 28, 38, 178));
-  gfx_rrect_v(x, y, w, h * 0.45f, r, WHITE_A(22), WHITE_A(0));
-  gfx_ring(x, y, w, h, r, 1.3f, WHITE_A(46));
+  gfx_rrect(x, y, w, h, r, RGBA(22, 26, 36, 178));
+  gfx_rrect_v(x, y, w, h * 0.45f, r, WHITE_A(24), WHITE_A(0));
+  gfx_rrect_h(x + r * 0.7f, y + 1, w - r * 1.4f, 1.5f, 0.75f, WHITE_A(44), WHITE_A(16));
+  gfx_ring(x, y, w, h, r, 1.3f, WHITE_A(48));
 }
 static void sp_hit_feat(int i, int _) { (void)_; Board *b = &boards[0]; if (i < 0 || i >= SP.featN || (b->kind == 0 && ED.on)) return; topNav.active = 0; SP.zone = 1; SP.lFeatIdx = i; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); }
 static void sp_hit_cw(int i, int _) { (void)_; Board *b = &boards[0]; if (i < 0 || i >= SP.cwN || (b->kind == 0 && ED.on)) return; topNav.active = 0; SP.zone = 2; SP.lCwIdx = i; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); }
@@ -3124,7 +3127,7 @@ static void sp_draw(Board *b, float A) {
     if (it->progress > 0) {
       float pw = nw * clampf(it->progress, 0, 1), px0 = rtl ? nx - nw : nx;
       gfx_rrect(px0, ry + 63, nw, 4, 2, WHITE_A(42));
-      if (pw >= 1) gfx_rrect(rtl ? px0 + nw - pw : px0, ry + 63, pw, 4, 2, col_mix(ACC, SP_BLUE, 0.45f) | 0xff000000u);
+      if (pw >= 1) gfx_rrect(rtl ? px0 + nw - pw : px0, ry + 63, pw, 4, 2, col_mix(ACC, WHITE_A(255), 0.18f) | 0xff000000u);
     }
   }
   /* ---- Right Main Stage: Floating Rounded Hero Billboard Card ---- */
@@ -3152,7 +3155,7 @@ static void sp_draw(Board *b, float A) {
     else if (b->rowIdx >= 0 && b->rowIdx < b->n) snprintf(badgeTxt, sizeof badgeTxt, "%s", T(b->rows[b->rowIdx].title));
     else snprintf(badgeTxt, sizeof badgeTxt, "%s", T("Trending now"));
     float bw0 = text_width(badgeTxt, 17, 700, 0.3f) + 34, bx0 = rtl ? tx - bw0 : tx;
-    gfx_rrect(bx0, hY + 34, bw0, 36, 18, live_type(hi->type) ? col_alpha(NF_RED, 0.90f) : RGBA(255, 255, 255, 36));
+    gfx_rrect(bx0, hY + 34, bw0, 36, 18, live_type(hi->type) ? RGBA(0xd8, 0x32, 0x3c, 232) : RGBA(255, 255, 255, 36));
     gfx_ring(bx0, hY + 34, bw0, 36, 18, 1.0f, WHITE_A(65));
     text_draw(badgeTxt, bx0 + bw0 * 0.5f, hY + 34 + 18 - text_line_height(17) * 0.5f, 17, 700, WHITE_A(252), 0.3f, 0, ALIGN_CENTER);
     /* Meta pill chips */
@@ -3553,7 +3556,7 @@ static void board_page(Board *b) {
   gfx_offset_pop();
   gfx_clip_pop();
   if (!disc && b->kind == 0 && is_shelf_ly(ly)) {
-    uint32_t pg = (ly == LY_NETFLIX ? RGB(10, 10, 14) : ly == LY_PRIME ? RGB(10, 16, 26) : PAGE) & 0x00ffffffu;
+    uint32_t pg = (ly == LY_MARQUEE ? RGB(10, 10, 14) : ly == LY_GALLERY ? RGB(10, 14, 22) : PAGE) & 0x00ffffffu;
     gfx_rrect_v(0, SB_H - 96, SB_W, 96, 0, pg, pg | ((uint32_t)(212 * hk) << 24));
   }
   if (filtI >= 0) { Row *r = &b->rows[filtI]; float rk = 1; /* (the strip never replays: a choice applied keeps it as it is) */
@@ -3761,7 +3764,7 @@ static const char *const CAT_ICON[NCATS] = { "st_layout", "st_colour", "st_trail
 static const char *const CAT_KEY[NCATS] = { "homeStyle", "accent", "trailerPlace", NULL, "spoilers", NULL, "clockFormat", "ssDelay", NULL };
 static const char *st_step_key(int act) { switch (act) { case 2: return "bgTrailerDelay"; case 3: return "bgTrailerAutoFull"; case 4: return "trailerQuality"; case 5: return "uiFont"; case 6: return "uiGlass"; case 7: return "uiMotion"; case 8: return "menuGlow"; } return ""; }
 #define NLAY 5
-static const char *const LAY_NAME[NLAY] = { "Classic", "Spatial", "Netflix", "Cinema", "Prime" };
+static const char *const LAY_NAME[NLAY] = { "Classic", "Spatial", "Marquee", "Cinema", "Gallery" };
 static const char *const LAY_VAL[NLAY] = { "0", "4", "5", "1", "6" }; /* (homeStyle's numbers: 2 was Billboard's; 3 remains valid for Unfold) */
 static int lastCat = C_LAYOUT; /* yellow opens on the category used last (Layout the first time: yellow was Edit Home) */
 #define ST_RX 1776.0f  /* the rail (left to right; right to left it is mirrored): 96 wide, its stops 92 apart round y 576 */
@@ -4422,7 +4425,7 @@ int homeedit_demo_draw(float x, float y, float w, float h, float r, float a) {
      dipping out and back in as it changes, as on Home */
   int lay = -1; if (ED.cat == C_LAYOUT && ED.inCard && ED.sel < SL.n && SL.it[ED.sel].val) { int v = atoi(SL.it[ED.sel].val); if (v != style_shown()) lay = v; }
   if (lay >= 0 && (hdAlt.fbo || gfx_target_create(&hdAlt, 960, 540)) && (hdAltSt != lay || (hdAltN < 4 && now - hdAltAt > 1.0))) { hdAltN = hdAltSt == lay ? hdAltN + 1 : 1; hdAltSt = lay; hdAltAt = now; hd_home_as(b, lay, &hdAlt); }
-  int base = lay >= 0 && hdAlt.fbo ? lay : -1; if (base != hdBase && getenv("SB_HOMEDEMO_LOG")) fprintf(stderr, "[studio] demo: Home %s\n", base >= 0 ? (base == 4 ? "in Spatial" : base == 5 ? "in Netflix" : base == 1 ? "in Cinema" : base == 6 ? "in Prime" : base == 3 ? "in Unfold" : "in Classic") : "as it is"); /* (development) */
+  int base = lay >= 0 && hdAlt.fbo ? lay : -1; if (base != hdBase && getenv("SB_HOMEDEMO_LOG")) fprintf(stderr, "[studio] demo: Home %s\n", base >= 0 ? (base == 4 ? "in Spatial" : base == 5 ? "in Marquee" : base == 1 ? "in Cinema" : base == 6 ? "in Gallery" : base == 3 ? "in Unfold" : "in Classic") : "as it is"); /* (development) */
   if (base != hdBase) { if (hdBase != -2) { tween_set(&hdDip, 0); tween_to(&hdDip, 1, 0.2f, EASE_SNAP); } else tween_set(&hdDip, 1); hdBase = base; } tween_tick(&hdDip, dt);
   int hn = hit_count(); hdGlass = hdGl[1].tex;
   gfx_target_begin(&hdT, PAGE | 0xff000000u); gfx_image(base >= 0 ? hdAlt.tex : hdHome.tex, 0, 24 * (1 - hdDip.v), SB_W, SB_H, 0, WHITE_A((int)(255 * hdDip.v)), 0, 1, 1, 0); hd_capsule(); studio_draw(b); gfx_target_end();
