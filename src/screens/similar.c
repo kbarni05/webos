@@ -92,9 +92,19 @@ static void on_cat(ItemList *l, int cached, void *ud) {
   if (simGot || !SB_TASTE_MORE || !sb_is_imdb(G.p.it.id)) { sim_merge(); return; }
   catAt = app_now(); /* (the graph's answer waited for a moment, so the grid does not change under the focus) */
 }
+static void sim_set_title(const char *fallback) {
+  const char *nm = fallback ? fallback : G.p.it.name;
+  if (tmdb_wanted(G.p.it.id)) {
+    const TmdbLoc *L = tmdb_loc(G.p.it.type, G.p.it.id, 1);
+    if (L && L->name && L->name[0]) nm = L->name;
+  }
+  if (nm && *nm) snprintf(G.title, sizeof G.title, "%s", T1(SB_TASTE_MORE ? "More like {name}" : "Similar to {name}", "name", nm));
+}
 static void on_meta(cJSON *m, void *ud) {
   if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
-  const char *nm = js_str(m, "name", G.p.it.name); if (*nm) snprintf(G.title, sizeof G.title, "%s", T1(SB_TASTE_MORE ? "More like {name}" : "Similar to {name}", "name", nm));
+  const char *nm = js_str(m, "locName", NULL);
+  if (!nm || !*nm) nm = js_str(m, "name", G.p.it.name);
+  sim_set_title(nm);
   const cJSON *gs = js_arr(m, "_genresEn"); if (!gs || !cJSON_GetArraySize(gs)) gs = js_arr(m, "genres"); /* Cinemeta's English genre, also when the page shows it translated */
   const char *g = gs && cJSON_GetArraySize(gs) && cJSON_IsString(cJSON_GetArrayItem(gs, 0)) ? cJSON_GetArrayItem(gs, 0)->valuestring : "";
   for (const char *q = g; *q; q++) if ((unsigned char)*q >= 0x80) { g = ""; break; } /* a translated name: the top titles instead */
@@ -148,6 +158,10 @@ static void logos_ahead(void) { static double at0; double now = app_now(); if (n
   for (int i = G.idx - COLS; i <= G.idx + COLS; i++) { if (i < 0 || i >= G.items.n) continue; char lu[512]; sb_logo_of(&G.items.items[i], lu, sizeof lu); if (lu[0]) img_prefetch_pri(lu, 520, 175); } }
 static void tick(float dt) {
   coll_show(); logos_ahead();
+  if (!G.person && !G.coll && tmdb_wanted(G.p.it.id)) {
+    const TmdbLoc *L = tmdb_loc(G.p.it.type, G.p.it.id, 1);
+    if (L && L->name && L->name[0] && !strstr(G.title, L->name)) sim_set_title(L->name);
+  }
   if (!G.person && !G.coll && catGot && !simGot && catAt > 0 && app_now() - catAt > 2.5) { catAt = 0; sim_merge(); } /* (the graph slow: the genre list now; its answer replaces it when it comes) */
   if (G.pendTmdb) { if (app_now() - G.pendAt > 15) G.pendTmdb = 0; else for (int i = 0; i < G.items.n; i++) { const Coll *c = coll_get(G.ckey); if (!c) break; for (int k = 0; k < c->n; k++) if (c->part[k].tmdb == G.pendTmdb && c->part[k].id[0]) { Item it = G.items.items[i]; for (int q = 0; q < G.items.n; q++) if (!strcmp(G.items.items[q].id, c->part[k].id)) it = G.items.items[q]; G.pendTmdb = 0; open_it(&it); return; } break; } } /* (a film picked before its id came) */
   timer_tick(&G.ring.pop, dt); tween_tick(&G.gridY, dt); timer_tick(&G.fade, dt); nudge_tick(&G.nudge, dt);

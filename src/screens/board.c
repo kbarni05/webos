@@ -15,6 +15,7 @@
 #include "core/i18n.h"
 #include "core/tmdb.h"
 #include "core/ai.h"
+#include "core/discgenre.h"
 #include "screens/aipick.h"
 #include "ui/glass.h"
 #include "ui/icon.h"
@@ -52,7 +53,7 @@
 #define GC_H 300.0f
 #define GCW_W 420.0f         /* Discover's landscape grid: 4 wide 16:9 cards across */
 #define GCW_H 236.0f
-#define FILT_H 104.0f        /* Discover's filter strip (it stays put above the grid) */
+#define FILT_H 148.0f        /* Discover's 2-tier Netflix filter strip (control/catalog rail + sub-catalog/genre chips) */
 #define DESC_PX 27
 #define DESC_LH (27 * 1.5f)
 #define TREND_Y 122.0f      /* Discover: the spotlight's "Trending now", fixed just under the bar's tabs */
@@ -238,22 +239,28 @@ static void slide_row(Row *r) {
   tween_to(&r->off, off, ly == LY_UNFOLD ? UF_T_COL : ly ? 0.3f : 0.18f, ly == LY_UNFOLD ? UF_EASE(r->off.on || r->fc.on) : EASE_ROW);
   if (r->popCol != r->col) { r->popCol = r->col; focus_pop(&r->pop); } /* the floating copy pops on every move */
 }
-/* ---- Discover's Catalog-First Liquid Glass Rail + Catalog/Addon Directory Overlay ---- */
+/* ---- Discover's 2-Tier Netflix Liquid Glass Rail + Catalog/Addon Directory + Curated Genres & Sub-Catalogs ---- */
 #define DCAT_MAX 128
 #define DADD_MAX 32
-#define DRAIL_MAX (DCAT_MAX + 4)
+#define DRAIL_MAX (DCAT_MAX + 5)
+#define DSUB_MAX 48
 static struct {
   char type[16];
-  int cat, decade, restored, lastCol;
-  int open, which, idx, n, top, cols, visRows; /* open: 0=Type picker, 1=Catalog Directory, 2=Mood picker */
-  int zone; /* 0 = addon filter strip (Catalog Directory), 1 = option grid */
+  char exName[2][32], exVal[2][64], customGenre[64];
+  int exReq[2], nEx;
+  int cat, curGenre, decade, restored, lastCol, lastStripRow, lastSubCol;
+  int stripRow, subCol, nSub, subTab;
+  int subKind[DSUB_MAX], subArg[DSUB_MAX]; /* kind: 0=extra dropdown, 1=primary extra opt, 2=clear genre, 3=curated genre */
+  float sx[DSUB_MAX], sw[DSUB_MAX], subTot;
+  int open, which, idx, n, top, cols, visRows; /* which: 0=Type, 1=Catalogs, 2=Genres, 3=Mood, 10/11=Extra 0/1 */
+  int zone; /* 0 = top strip (addon filter / genre tabs), 1 = option grid */
   int addIdx, nAdd, addCount[DADD_MAX]; char addName[DADD_MAX][64];
   int filtMap[200];
-  char opt[200][96], optSub[200][64];
+  char opt[200][96], optSub[200][64], optRaw[200][64];
   /* Horizontally scrollable catalog rail cache */
   int nRail, nCats, catBase;
   float rx[DRAIL_MAX], rw[DRAIL_MAX], railTot, railViewX, railViewW;
-  Tween railX, a, scrollY, ha;
+  Tween railX, subX, a, scrollY, ha, subHa;
   float y, hx, hw;
 } FL;
 static int item_year(const Item *it) { for (const char *p = it->metaLine; *p; p++) if (p[0] >= '1' && p[0] <= '2' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9' && p[3] >= '0' && p[3] <= '9') { int y = atoi(p); if (y >= 1890 && y <= 2100) return y; } return 0; }
@@ -407,14 +414,106 @@ static int disc_all(void) { return !strcmp(FL.type, "*"); }
 static int disc_cats(CatalogDef *cs, char (*an)[64], int max) {
   if (!disc_all()) return sb_disc_cats(FL.type, cs, an, max);
   int n = disc_groups(); if (n > max) n = max; for (int i = 0; i < n; i++) { cs[i] = dgrp[i].m[0]; if (an) snprintf(an[i], 64, "%s", dgrp[i].addon); } return n; }
+static void disc_sync_extras(void) {
+  FL.nEx = 0;
+  if (!disc_all()) {
+    static CatalogDef cs[DCAT_MAX]; int nc = sb_disc_cats(FL.type, cs, NULL, DCAT_MAX);
+    if (nc > 0) {
+      int ci = FL.cat >= 0 && FL.cat < nc ? FL.cat : 0;
+      FL.nEx = sb_disc_cat_extras(&cs[ci], FL.exName, FL.exReq, 2);
+    }
+  } else {
+    int ng = disc_groups();
+    if (ng > 0) {
+      DGroup *g = &dgrp[FL.cat >= 0 && FL.cat < ng ? FL.cat : 0];
+      for (int k = 0; k < g->nm && FL.nEx < 2; k++) {
+        char en[2][32]; int er[2]; int m = sb_disc_cat_extras(&g->m[k], en, er, 2);
+        for (int i = 0; i < m && FL.nEx < 2; i++) {
+          int f = -1; for (int j = 0; j < FL.nEx; j++) if (!strcmp(FL.exName[j], en[i])) f = j;
+          if (f >= 0) { if (er[i]) FL.exReq[f] = 1; }
+          else { snprintf(FL.exName[FL.nEx], sizeof FL.exName[0], "%s", en[i]); FL.exReq[FL.nEx] = er[i]; FL.nEx++; }
+        }
+      }
+    }
+  }
+}
+static int disc_extra_opts(int slot, char (*out)[64], int max, int *req) {
+  if (req) *req = 0;
+  if (slot < 0 || slot >= FL.nEx) return 0;
+  const char *ename = FL.exName[slot];
+  if (!disc_all()) {
+    static CatalogDef cs[DCAT_MAX]; int nc = sb_disc_cats(FL.type, cs, NULL, DCAT_MAX);
+    if (!nc) return 0;
+    int ci = FL.cat >= 0 && FL.cat < nc ? FL.cat : 0;
+    return sb_disc_cat_extra_opts(&cs[ci], ename, out, max, req);
+  }
+  int ng = disc_groups(); if (!ng) return 0;
+  DGroup *g = &dgrp[FL.cat >= 0 && FL.cat < ng ? FL.cat : 0];
+  int n = 0;
+  for (int k = 0; k < g->nm; k++) {
+    static char gg[199][64]; int r = 0, m = sb_disc_cat_extra_opts(&g->m[k], ename, gg, 199, &r);
+    if (r && req) *req = 1;
+    for (int i = 0; i < m && n < max; i++) {
+      int dup = 0; for (int j = 0; j < n && !dup; j++) dup = !strcasecmp(out[j], gg[i]);
+      if (!dup) snprintf(out[n++], 64, "%s", gg[i]);
+    }
+  }
+  return n;
+}
+static void disc_apply_member_extras(CatalogDef *d) {
+  const char *nms[2]; const char *vls[2]; int cnt = 0;
+  for (int e = 0; e < FL.nEx && e < 2; e++) {
+    if (!FL.exVal[e][0]) continue;
+    static char gg[199][64]; int rq = 0, m = sb_disc_cat_extra_opts(d, FL.exName[e], gg, 199, &rq);
+    for (int i = 0; i < m; i++) {
+      if (!strcasecmp(gg[i], FL.exVal[e])) { nms[cnt] = FL.exName[e]; vls[cnt] = gg[i]; cnt++; break; }
+    }
+  }
+  sb_disc_with_extras(d, nms, vls, cnt);
+}
+static const char *disc_extra_label(const char *nm) {
+  if (!nm || !*nm) return "";
+  if (!strcasecmp(nm, "genre")) return T("Genre");
+  if (!strcasecmp(nm, "year")) return T("Year");
+  if (!strcasecmp(nm, "sort")) return T("Sort");
+  if (!strcasecmp(nm, "language") || !strcasecmp(nm, "lang")) return T("Language");
+  if (!strcasecmp(nm, "country")) return T("Country");
+  if (!strcasecmp(nm, "rating")) return T("Rating");
+  if (!strcasecmp(nm, "network")) return T("Network");
+  return T(nm);
+}
+static const char *disc_active_genre_name(void) {
+  if (FL.curGenre >= 0 && FL.curGenre < DG_MAX) return T(DISC_GENRES[FL.curGenre].title);
+  if (FL.curGenre == DG_MAX && FL.customGenre[0]) return T(FL.customGenre);
+  return "";
+}
+static const char *disc_active_genre_query(void) {
+  if (FL.curGenre >= 0 && FL.curGenre < DG_MAX) return DISC_GENRES[FL.curGenre].genre;
+  if (FL.curGenre == DG_MAX && FL.customGenre[0]) return FL.customGenre;
+  return "";
+}
 static void disc_save_pref(void) {
   store_set("discType", FL.type);
   static CatalogDef cs[DCAT_MAX]; static char an[DCAT_MAX][64]; int nc = disc_cats(cs, an, DCAT_MAX);
   char ck[192] = ""; if (FL.cat >= 0 && FL.cat < nc) snprintf(ck, sizeof ck, "%s|%s", cs[FL.cat].title, an[FL.cat]);
   store_set("discCatKey", ck);
+  store_set("discEx0", FL.exVal[0]);
+  store_set("discEx1", FL.exVal[1]);
+  if (FL.curGenre >= 0 && FL.curGenre < DG_MAX) {
+    char gb[16]; snprintf(gb, sizeof gb, "%d", FL.curGenre);
+    store_set("discCurGenre", gb);
+    store_set("discCustomGenre", "");
+  } else if (FL.curGenre == DG_MAX && FL.customGenre[0]) {
+    store_set("discCurGenre", "custom");
+    store_set("discCustomGenre", FL.customGenre);
+  } else {
+    store_set("discCurGenre", "");
+    store_set("discCustomGenre", "");
+  }
 }
 static void disc_restore_pref(void) {
   if (FL.restored) return; FL.restored = 1;
+  FL.curGenre = -1;
   const char *st = store_get("discType", "");
   if (st[0]) snprintf(FL.type, sizeof FL.type, "%s", st);
   const char *ck = store_get("discCatKey", "");
@@ -425,16 +524,61 @@ static void disc_restore_pref(void) {
       if (!strcmp(buf, ck)) { FL.cat = i; break; }
     }
   }
+  const char *ex0 = store_get("discEx0", "");
+  const char *ex1 = store_get("discEx1", "");
+  if (ex0[0]) snprintf(FL.exVal[0], sizeof FL.exVal[0], "%s", ex0);
+  if (ex1[0]) snprintf(FL.exVal[1], sizeof FL.exVal[1], "%s", ex1);
+  const char *cg = store_get("discCurGenre", "");
+  if (cg[0]) {
+    if (!strcmp(cg, "custom")) {
+      const char *cgn = store_get("discCustomGenre", "");
+      if (cgn[0]) { FL.curGenre = DG_MAX; snprintf(FL.customGenre, sizeof FL.customGenre, "%s", cgn); }
+    } else {
+      int gi = atoi(cg);
+      if (gi >= 0 && gi < DG_MAX) FL.curGenre = gi;
+    }
+  }
 }
-static int disc_catalog(void) { /* catalog-first: directly loads the selected catalog (with any required manifest default extra) */
+static int disc_catalog(void) { /* loads either the active curated/custom genre collection OR the selected catalog with its sub-catalog extras */
   disc_restore_pref();
   static char ty[16][16]; int nt = sb_disc_types(ty, 16); if (!nt) return 0; int okT = nt >= 2 && disc_all(); for (int i = 0; i < nt; i++) if (!strcmp(ty[i], FL.type)) okT = 1;
-  if (!okT) { snprintf(FL.type, sizeof FL.type, "%s", nt >= 2 ? "*" : ty[0]); FL.cat = 0; }
+  if (!okT) { snprintf(FL.type, sizeof FL.type, "%s", nt >= 2 ? "*" : ty[0]); FL.cat = 0; FL.exVal[0][0] = FL.exVal[1][0] = 0; }
   DS.nm = 0;
+  /* Validate/sync active catalog extras even when a curated collection is active (so clearing returns cleanly) */
+  disc_sync_extras();
+  for (int e = 0; e < FL.nEx; e++) {
+    static char gg[199][64]; int req = 0, m = disc_extra_opts(e, gg, 199, &req);
+    if (FL.exVal[e][0]) {
+      int found = 0; for (int i = 0; i < m && !found; i++) if (!strcasecmp(gg[i], FL.exVal[e])) { snprintf(FL.exVal[e], sizeof FL.exVal[0], "%s", gg[i]); found = 1; }
+      if (!found) FL.exVal[e][0] = 0;
+    }
+    if (!FL.exVal[e][0] && req && m > 0) snprintf(FL.exVal[e], sizeof FL.exVal[0], "%s", gg[0]);
+  }
+  for (int e = FL.nEx; e < 2; e++) FL.exVal[e][0] = 0;
+
+  /* Curated Netflix genre collection or custom cross-catalog genre */
+  const char *gq = disc_active_genre_query();
+  if (gq[0]) {
+    int nm = sb_disc_defs_f(DS.m, DMEM, disc_all() ? "" : FL.type, gq);
+    if (nm > 0) { DS.nm = nm; return 1; }
+    FL.curGenre = -1; FL.customGenre[0] = 0;
+  }
+
   if (!disc_all()) { static CatalogDef cs[DCAT_MAX]; int nc = sb_disc_cats(FL.type, cs, NULL, DCAT_MAX); if (!nc) return 0; if (FL.cat >= nc) FL.cat = 0;
-    DS.m[0] = cs[FL.cat]; DS.nm = 1; return 1; }
+    DS.m[0] = cs[FL.cat]; disc_apply_member_extras(&DS.m[0]); DS.nm = 1; return 1; }
   int ng = disc_groups(); if (!ng) return 0; if (FL.cat >= ng) FL.cat = 0; DGroup *g = &dgrp[FL.cat];
-  for (int k = 0; k < g->nm; k++) DS.m[DS.nm++] = g->m[k];
+  for (int k = 0; k < g->nm; k++) { CatalogDef d = g->m[k];
+    int ok = 1;
+    for (int e = 0; e < FL.nEx && ok; e++) {
+      if (!FL.exVal[e][0]) continue;
+      static char gg[199][64]; int rq = 0, m = sb_disc_cat_extra_opts(&d, FL.exName[e], gg, 199, &rq);
+      int has = 0; for (int i = 0; i < m && !has; i++) has = !strcasecmp(gg[i], FL.exVal[e]);
+      if (!has) ok = 0;
+    }
+    if (!ok) continue;
+    disc_apply_member_extras(&d);
+    DS.m[DS.nm++] = d; }
+  if (!DS.nm && g->nm > 0) { CatalogDef d = g->m[0]; disc_apply_member_extras(&d); DS.m[DS.nm++] = d; }
   return DS.nm > 0; }
 static void load_catalog_rows(Board *b, int disc, int keep) {
   int oldRow = b->rowIdx; KeptRow *kp = NULL; int nk = 0, focK = -1;
@@ -446,8 +590,8 @@ static void load_catalog_rows(Board *b, int disc, int keep) {
   if (disc) { Row *f = row_add(b, "", 0, 0); if (f) { f->filt = 1; f->hidden = 0; } } /* Discover: the filter strip under the spotlight's dots */
   static CatalogDef defs[MAXROWS]; int nd = disc ? 0 : sb_home_defs(defs, MAXROWS - 1); /* (Discover: its listing, below) */
   if (disc) { DS.gen++; itemlist_clear(&DS.all); for (int i = 0; i < DMEM; i++) { itemlist_clear(&DS.part[i]); DS.used[i] = DS.has[i] = DS.mMore[i] = DS.mSkip[i] = DS.mWait[i] = 0; } DS.more = DS.paging = 0; DS.skipAt = 0; DS.pageAt = 0; DS.askAt = 0;
-    if (disc_catalog()) { DS.askAt = app_now(); for (int i = 0; i < DS.nm; i++) sb_catalog_url(DS.m[i].url, DS.m[i].type, 100, on_disc, DUD(i)); fprintf(stderr, "[disc] %s %s (%d catalog%s)\n", FL.type, DS.m[0].title, DS.nm, DS.nm == 1 ? "" : "s"); }
-    if (b->n && b->rows[0].filt) { int c0 = (ai_enabled() ? 3 : 2) + FL.cat; b->rows[0].col = c0; FL.lastCol = c0; } } /* (focus lands on active catalog pill) */
+    if (disc_catalog()) { DS.askAt = app_now(); for (int i = 0; i < DS.nm; i++) sb_catalog_url(DS.m[i].url, DS.m[i].type, 100, on_disc, DUD(i)); fprintf(stderr, "[disc] %s %s (%d catalog%s)%s%s\n", FL.type, DS.m[0].title, DS.nm, DS.nm == 1 ? "" : "s", disc_active_genre_query()[0] ? " · " : "", disc_active_genre_query()); }
+    if (b->n && b->rows[0].filt) { int c0 = FL.curGenre >= 0 ? 2 : (ai_enabled() ? 4 : 3) + FL.cat; b->rows[0].col = c0; FL.lastCol = c0; } } /* (focus lands on active catalog or Genres pill) */
   /* Home: its rows in the person's order (core of Edit Home), a hidden one never made */
   static HomeSlot slots[MAXROWS + 3]; int ns = disc ? 0 : board_home_slots(slots, MAXROWS + 3);
   int all = editAll; /* (every row, the hidden ones too) */
@@ -1340,10 +1484,10 @@ static int board_key(Board *b, int k) {
   if (k == K_RIGHT) move_h(b, 1);
   else if (k == K_LEFT) move_h(b, -1);
   else if (k == K_DOWN) { int n = first_visible_row(b, b->rowIdx + 1, 1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; hero_soon(b, hs_ms(b)); disc_more(b); } else nudge_start(&r->nudge, K_DOWN); }
-  else if (k == K_UP) { int n = first_visible_row(b, b->rowIdx - 1, -1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; hero_soon(b, hs_ms(b)); } else if (b->kind == 1) { b->featOn = 1; hero_soon(b, hs_ms(b)); feat_arm(b); } else topnav_focus(); }
+  else if (k == K_UP) { int n = first_visible_row(b, b->rowIdx - 1, -1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; if (b->kind == 1 && b->rows[n].filt) { FL.stripRow = FL.nSub > 0 ? 1 : 0; FL.lastStripRow = FL.stripRow; } hero_soon(b, hs_ms(b)); } else if (b->kind == 1) { b->featOn = 1; hero_soon(b, hs_ms(b)); feat_arm(b); } else topnav_focus(); }
   else if (k == K_OK) { const Item *it = focused_of(b); if (it) app_open_item(it); }
-  else if (k == K_BACK && b->kind == 1 && r->grid) { int f = 0; while (f < b->n && !b->rows[f].filt) f++; if (f >= b->n) return 0; /* Discover's grid: Back returns to the last-used filter pill */
-    b->rowIdx = f; b->rows[f].col = FL.lastCol >= 0 ? FL.lastCol : 0; hero_soon(b, hs_ms(b)); }
+  else if (k == K_BACK && b->kind == 1 && r->grid) { int f = 0; while (f < b->n && !b->rows[f].filt) f++; if (f >= b->n) return 0; /* Discover's grid: Back returns to the last-used filter pill (row 1 or sub-catalog row 2) */
+    b->rowIdx = f; FL.stripRow = FL.lastStripRow; b->rows[f].col = FL.lastCol >= 0 ? FL.lastCol : 0; FL.subCol = FL.lastSubCol >= 0 ? FL.lastSubCol : 0; hero_soon(b, hs_ms(b)); }
   else if (k == K_BACK && b->kind == 0) { int n = first_visible_row(b, 0, 1); if (n < 0 || n >= b->rowIdx) return 0; /* Home scrolled down: Back goes to its top row first (Back there: the bar), as Discover's grid does */
     grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; hero_soon(b, hs_ms(b)); }
   else if (k == K_BACK) return 0;
@@ -1363,7 +1507,7 @@ static void board_tick(float dt) {
   disc_wait_tick(); fy_tick(&boards[1], dt);
   { static int offered; if (!offered && getenv("SB_TASTE_OFFER") && app_now() > 14 && SCR == SCR_HOME) { offered = 1; ItemList r; if (taste_row(&r, 1) > 0) tasteoffer_show(&r.items[0]); itemlist_clear(&r); } } /* (development: the end-of-film marks, for a picture) */
   for (int k = 0; k < 2; k++) { Board *bb = &boards[k]; double now = app_now(); for (int i = 0; i < bb->n; i++) { Row *r = &bb->rows[i]; if (r->retryAt > 0 && now >= r->retryAt && r->hasDef) { r->retryAt = 0; sb_catalog(&r->def, on_catalog, tok(bb, i)); } } } /* (rows that had no answer: asked again) */
-  Board *b = cur(); if (!b) return; tween_tick(&FL.a, dt); tween_tick(&FL.scrollY, dt); tween_tick(&FL.railX, dt); if (FL.open && !filtOn(b)) filt_close();
+  Board *b = cur(); if (!b) return; tween_tick(&FL.a, dt); tween_tick(&FL.scrollY, dt); tween_tick(&FL.railX, dt); tween_tick(&FL.subX, dt); if (FL.open && !filtOn(b)) filt_close();
   timer_tick(&b->fade, dt); nudge_tick(&b->nudge, dt);
   if (b->kind == 1) { int sp = spotOn(b), hs = b->heroSet && b->heroSpot;
     /* the rows lower and dim with the spotlight's face (it changes while the hero is invisible); its dots come with it */
@@ -1456,8 +1600,9 @@ void board_playing_mark(float x, float y, float h, float a) {
     gfx_rrect(bx, py + chh / 2 + 11 - bh, 5, bh, 2.5f, i == 1 ? WHITE_A(250) : col_mix(ac, 0xffffffffu, 0.45f)); } /* (the bars: the accent made light, the middle one white) */
   gfx_opacity_pop();
 }
-/* ---- Redesigned Discover: Catalog-First Liquid Glass Rail + Catalog/Addon Directory Overlay ---- */
+/* ---- Redesigned Discover: 2-Tier Netflix Liquid Glass Rail + Catalog Directory + Curated Genres & Sub-Catalogs ---- */
 static int curOpt; static char optType[16][16];
+static char subOptsCache[199][64]; static int subOptsCount, subOptsReq;
 static const char *type_txt(const char *t) {
   if (!strcmp(t, "*")) return T("All");
   if (!strcmp(t, "movie")) return T("Films");
@@ -1465,8 +1610,9 @@ static const char *type_txt(const char *t) {
   if (!strcmp(t, "anime")) return T("Anime");
   return t;
 }
-static int filt_ai(void) { return ai_enabled() ? 2 : -1; }
-static int filt_cat_base(void) { return ai_enabled() ? 3 : 2; }
+static int filt_genres_idx(void) { return 2; }
+static int filt_ai(void) { return ai_enabled() ? 3 : -1; }
+static int filt_cat_base(void) { return ai_enabled() ? 4 : 3; }
 static int filt_chips(void) {
   static CatalogDef cs[DCAT_MAX]; int nc = disc_cats(cs, NULL, DCAT_MAX);
   FL.nCats = nc; FL.catBase = filt_cat_base();
@@ -1475,18 +1621,51 @@ static int filt_chips(void) {
 }
 static void filt_open(int which);
 static void filt_apply(Board *b);
-static void filt_chip_focus(int r, int c) { Board *b = cur(); if (!b || r >= b->n || FL.open) return; topNav.active = 0; if (spotOn(b)) { b->featOn = 0; b->featAt = 0; } b->rowIdx = r; b->rows[r].col = c; FL.lastCol = c; hero_soon(b, hs_ms(b)); }
+static void filt_apply_sub(Board *b);
+static void filt_chip_focus(int r, int c) { Board *b = cur(); if (!b || r >= b->n || FL.open) return; topNav.active = 0; if (spotOn(b)) { b->featOn = 0; b->featAt = 0; } b->rowIdx = r; FL.stripRow = 0; FL.lastStripRow = 0; b->rows[r].col = c; FL.lastCol = c; hero_soon(b, hs_ms(b)); }
 static void filt_chip_act(int r, int c) {
   Board *b = cur(); if (!b) return;
   filt_chip_focus(r, c);
   int cb = filt_cat_base();
   if (c >= cb) {
     int ci = c - cb;
-    if (ci != FL.cat) { FL.cat = ci; FL.lastCol = c; sound_play(SND_TOGGLE); filt_apply(b); }
+    int ch = (ci != FL.cat || FL.curGenre >= 0);
+    FL.cat = ci; FL.curGenre = -1; FL.customGenre[0] = 0; FL.lastCol = c;
+    if (ch) { sound_play(SND_TOGGLE); filt_apply(b); }
     else sound_focus();
     return;
   }
   filt_open(c);
+}
+static void filt_sub_focus(int r, int c) {
+  Board *b = cur(); if (!b || r >= b->n || FL.open) return;
+  topNav.active = 0; if (spotOn(b)) { b->featOn = 0; b->featAt = 0; }
+  b->rowIdx = r; FL.stripRow = 1; FL.lastStripRow = 1; FL.subCol = c; FL.lastSubCol = c;
+  hero_soon(b, hs_ms(b));
+}
+static void filt_sub_act(int r, int c) {
+  Board *b = cur(); if (!b || c < 0 || c >= FL.nSub) return;
+  filt_sub_focus(r, c);
+  int kind = FL.subKind[c], arg = FL.subArg[c];
+  if (kind == 0) {
+    filt_open(10 + arg);
+  } else if (kind == 1) {
+    const char *want = arg < 0 ? "" : (arg < subOptsCount ? subOptsCache[arg] : "");
+    if (strcasecmp(FL.exVal[0], want)) {
+      snprintf(FL.exVal[0], sizeof FL.exVal[0], "%s", want);
+      FL.curGenre = -1; FL.customGenre[0] = 0;
+      sound_play(SND_TOGGLE); filt_apply_sub(b);
+    } else sound_focus();
+  } else if (kind == 2) {
+    FL.curGenre = -1; FL.customGenre[0] = 0;
+    FL.subCol = 0; FL.lastSubCol = 0; tween_set(&FL.subX, 0);
+    sound_play(SND_TOGGLE); filt_apply(b);
+  } else if (kind == 3 && arg >= 0 && arg < DG_MAX) {
+    if (FL.curGenre != arg) {
+      FL.curGenre = arg; FL.customGenre[0] = 0;
+      sound_play(SND_TOGGLE); filt_apply_sub(b);
+    } else sound_focus();
+  }
 }
 static void chev_draw(float cx, float cy, float k, int rtl, uint32_t col) {
   float an = (rtl ? 1.5708f : -1.5708f) + (rtl ? -1.5708f : 1.5708f) * (1 - k);
@@ -1505,44 +1684,48 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
   int cb = filt_cat_base(), n = cb + nc;
   if (n > DRAIL_MAX) n = DRAIL_MAX;
   FL.nCats = nc; FL.catBase = cb; FL.nRail = n;
-  if (r->col < 0) r->col = cb + (FL.cat < nc ? FL.cat : 0);
+  if (r->col < 0) r->col = FL.curGenre >= 0 ? filt_genres_idx() : cb + (FL.cat < nc ? FL.cat : 0);
   if (r->col >= n) r->col = n > 0 ? n - 1 : 0;
-  float h = 56.0f, cy = y + 24.0f, margin = 48.0f, gap = 12.0f;
+  float h = 54.0f, cy = y + 18.0f, margin = 48.0f, gap = 12.0f;
   FL.y = cy; FL.railViewX = margin; FL.railViewW = SB_W - 2 * margin;
-  /* Measure every pill along the horizontal catalog rail */
+  /* ---- Row 1: Control pills (Type, Catalogs, Genres, [Mood]) + Direct Catalog Rail ---- */
   static char labels[DRAIL_MAX][112];
   float xcur = 0.0f;
   for (int i = 0; i < n; i++) {
-    int hasChev = (i == 0 || i == 1);
+    int hasChev = (i == 0 || i == 1 || i == filt_genres_idx());
     if (i == 0) {
       snprintf(labels[i], sizeof labels[0], "%s", type_txt(FL.type[0] ? FL.type : "movie"));
     } else if (i == 1) {
       snprintf(labels[i], sizeof labels[0], "%s (%d)", T("Catalogs"), nc);
+    } else if (i == filt_genres_idx()) {
+      const char *gn = disc_active_genre_name();
+      if (gn[0]) snprintf(labels[i], sizeof labels[0], "%s", gn);
+      else snprintf(labels[i], sizeof labels[0], "%s", T("Genres"));
     } else if (i == filt_ai()) {
       snprintf(labels[i], sizeof labels[0], "%s", T("Mood"));
     } else {
       int ci = i - cb;
       int dup = 0; for (int j = 0; j < nc && !dup; j++) if (j != ci && !strcmp(cs[j].title, cs[ci].title)) dup = 1;
-      if (dup && an[ci][0]) snprintf(labels[i], sizeof labels[0], "%s · %s", cs[ci].title, an[ci]);
-      else snprintf(labels[i], sizeof labels[0], "%s", cs[ci].title);
+      if (dup && an[ci][0]) snprintf(labels[i], sizeof labels[0], "%s · %s", T(cs[ci].title), an[ci]);
+      else snprintf(labels[i], sizeof labels[0], "%s", T(cs[ci].title));
     }
-    float rawW = text_width(labels[i], 23, 700, 0);
-    if (rawW > 340.0f) rawW = 340.0f;
-    float padExtra = hasChev ? 24.0f : (i >= cb && (i - cb) == FL.cat ? 16.0f : 0.0f);
+    float rawW = text_width(labels[i], 22, 700, 0);
+    if (rawW > 320.0f) rawW = 320.0f;
+    float padExtra = hasChev ? 26.0f : 0.0f;
+    if ((i >= cb && FL.curGenre < 0 && (i - cb) == FL.cat) || (i == filt_genres_idx() && FL.curGenre >= 0)) padExtra += 16.0f;
     FL.rx[i] = xcur;
-    FL.rw[i] = 24.0f + rawW + padExtra + 24.0f;
+    FL.rw[i] = 22.0f + rawW + padExtra + 22.0f;
     xcur += FL.rw[i] + gap;
-    if (i == cb - 1 && nc > 0) xcur += 16.0f; /* subtle breathing divider before direct catalog pills */
+    if (i == cb - 1 && nc > 0) xcur += 16.0f;
   }
   FL.railTot = xcur > gap ? xcur - gap : 0.0f;
-  /* Smooth horizontal scroll keeping focused pill (or active catalog pill) comfortably in view */
-  int focusIdx = (active && !FL.open) ? r->col : (cb + (FL.cat < nc ? FL.cat : 0));
+  int row1Active = active && FL.stripRow == 0 && !FL.open;
+  int focusIdx = row1Active ? r->col : (FL.curGenre >= 0 ? filt_genres_idx() : cb + (FL.cat < nc ? FL.cat : 0));
   if (focusIdx >= n) focusIdx = n > 0 ? n - 1 : 0;
   float maxSc = FL.railTot > FL.railViewW ? FL.railTot - FL.railViewW : 0.0f;
   float wantSc = FL.railX.to;
-  if (FL.railTot <= FL.railViewW) {
-    wantSc = 0.0f;
-  } else if (focusIdx >= 0 && focusIdx < n) {
+  if (FL.railTot <= FL.railViewW) wantSc = 0.0f;
+  else if (focusIdx >= 0 && focusIdx < n) {
     float pL = FL.rx[focusIdx], pR = pL + FL.rw[focusIdx];
     if (pL - 90.0f < wantSc) wantSc = pL - 90.0f;
     if (pR + 90.0f > wantSc + FL.railViewW) wantSc = pR + 90.0f - FL.railViewW;
@@ -1552,23 +1735,28 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
   if (fabsf(wantSc - FL.railX.to) > 0.5f) tween_to(&FL.railX, wantSc, 0.24f, EASE_ROW);
   float sc = FL.railX.v;
   float baseOffset = FL.railTot < FL.railViewW ? (FL.railViewW - FL.railTot) * 0.5f : -sc;
-  int fi = (!active || FL.open) ? -1 : r->col;
+  int fi = row1Active ? r->col : -1;
   tween_to(&FL.ha, fi >= 0 ? 1.0f : 0.0f, 0.16f, EASE_IN_OUT); tween_tick(&FL.ha, app_dt());
   gfx_opacity_push(rowA);
   gfx_clip_push(margin - 8, cy - 10, FL.railViewW + 16, h + 20);
-  /* Subtle divider between control pills (Type/Catalogs/Mood) and direct catalog pills */
   if (nc > 0 && cb > 0) {
     float divX = margin + baseOffset + FL.rx[cb - 1] + FL.rw[cb - 1] + gap + 6.0f;
-    if (divX > margin && divX < SB_W - margin) gfx_rrect(divX, cy + 13, 1.5f, 30, 0.75f, WHITE_A(44));
+    if (divX > margin && divX < SB_W - margin) gfx_rrect(divX, cy + 12, 1.5f, 30, 0.75f, WHITE_A(44));
   }
-  float nx = nudge_x(&r->nudge);
+  float nx = (FL.stripRow == 0) ? nudge_x(&r->nudge) : 0.0f;
   for (int i = 0; i < n; i++) {
     float px = margin + baseOffset + FL.rx[i], pw = FL.rw[i];
     if (px + pw < margin - 12 || px > SB_W - margin + 12) continue;
-    int isCatPill = i >= cb, isActiveCat = isCatPill && (i - cb) == FL.cat;
+    int isCatPill = i >= cb, isActiveCat = isCatPill && FL.curGenre < 0 && (i - cb) == FL.cat;
+    int isGenrePill = (i == filt_genres_idx()), isActiveGenre = isGenrePill && FL.curGenre >= 0;
     int isFoc = (fi == i);
+    uint32_t gDot = (FL.curGenre >= 0 && FL.curGenre < DG_MAX) ? (DISC_GENRES[FL.curGenre].c1 | 0xff000000u) : (ACC2 | 0xff000000u);
     if (isFoc) {
       lglass_accent(px + nx, cy, pw, h, h * 0.5f, FL.ha.v);
+    } else if (isActiveGenre) {
+      uint32_t gc = (FL.curGenre < DG_MAX) ? (DISC_GENRES[FL.curGenre].c1 | 0xff000000u) : (ACC | 0xff000000u);
+      gfx_rrect(px, cy, pw, h, h * 0.5f, col_alpha(gc, 0.36f));
+      gfx_ring(px, cy, pw, h, h * 0.5f, 1.8f, col_mix(gc, WHITE_A(255), 0.35f));
     } else {
       uint32_t bg = isActiveCat ? col_alpha(ACC | 0xff000000u, 0.28f)
                   : (i < cb ? WHITE_A(active ? 26 : 20) : WHITE_A(active ? 18 : 14));
@@ -1577,27 +1765,167 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
       gfx_rrect(px, cy, pw, h, h * 0.5f, bg);
       gfx_ring(px, cy, pw, h, h * 0.5f, isActiveCat ? 1.8f : 1.0f, bd);
     }
-    uint32_t tc = isFoc ? ACC_FG : WHITE_A(isActiveCat || i < cb ? 250 : 210);
-    float tx = px + 24.0f;
-    if (isActiveCat) {
-      gfx_circle(px + 20.0f, cy + h * 0.5f, 4.5f, isFoc ? ACC_FG : (ACC2 | 0xff000000u));
+    uint32_t tc = isFoc ? ACC_FG : WHITE_A(isActiveCat || isActiveGenre || i < cb ? 250 : 210);
+    float tx = px + 22.0f;
+    if (isActiveCat || isActiveGenre) {
+      gfx_circle(px + 20.0f, cy + h * 0.5f, 4.5f, isFoc ? ACC_FG : (isActiveGenre ? col_mix(gDot, WHITE_A(255), 0.45f) : (ACC2 | 0xff000000u)));
       tx += 14.0f;
     }
-    int hasChev = (i == 0 || i == 1);
-    float maxTW = pw - (tx - px) - (hasChev ? 44.0f : 22.0f);
-    text_draw(labels[i], tx, cy + h * 0.5f - text_line_height(23) * 0.5f, 23, isActiveCat || isFoc || i < cb ? 700 : 600, tc, 0, maxTW > 20 ? maxTW : 20, ALIGN_LEFT);
+    int hasChev = (i == 0 || i == 1 || isGenrePill);
+    float maxTW = pw - (tx - px) - (hasChev ? 42.0f : 20.0f);
+    text_draw(labels[i], tx, cy + h * 0.5f - text_line_height(22) * 0.5f, 22, isActiveCat || isActiveGenre || isFoc || i < cb ? 700 : 600, tc, 0, maxTW > 20 ? maxTW : 20, ALIGN_LEFT);
     if (hasChev) {
       float rk = (FL.open && FL.which == i) ? FL.a.v : 0.0f;
-      chev_draw(px + pw - 24.0f, cy + h * 0.5f, ease_apply(EASE_CSS_EASEOUT, rk), app_rtl(), tc);
+      chev_draw(px + pw - 22.0f, cy + h * 0.5f, ease_apply(EASE_CSS_EASEOUT, rk), app_rtl(), tc);
     }
     if (!FL.open) hit_add(px, cy, pw, h, filt_chip_focus, filt_chip_act, ri, i);
   }
   gfx_clip_pop();
-  /* Subtle edge fades when more catalog pills extend off-screen */
   if (FL.railTot > FL.railViewW) {
     uint32_t pg = PAGE & 0x00ffffffu;
     if (sc > 2.0f) gfx_rrect_h(margin - 8, cy - 4, 48, h + 8, 0, pg | (235u << 24), pg);
     if (sc < maxSc - 2.0f) gfx_rrect_h(SB_W - margin - 40, cy - 4, 48, h + 8, 0, pg, pg | (235u << 24));
+  }
+
+  /* ---- Row 2: Netflix-style Sub-Catalog Extras & Quick Genre Chips ---- */
+  static char sLbl[DSUB_MAX][96];
+  int ns = 0;
+  if (FL.curGenre >= 0) {
+    /* Curated / custom genre mode: Clear pill + quick-switch curated genre pills */
+    FL.subKind[ns] = 2; FL.subArg[ns] = 0;
+    snprintf(sLbl[ns], sizeof sLbl[0], "\xc3\x97  %s", T("Catalog view"));
+    ns++;
+    for (int i = 0; i < DG_MAX && ns < DSUB_MAX; i++) {
+      FL.subKind[ns] = 3; FL.subArg[ns] = i;
+      snprintf(sLbl[ns], sizeof sLbl[0], "%s", T(DISC_GENRES[i].title));
+      ns++;
+    }
+  } else if (FL.nEx > 0) {
+    /* Active catalog has sub-catalog extras (genre, year, sort, language, ...) */
+    subOptsCount = disc_extra_opts(0, subOptsCache, 199, &subOptsReq);
+    /* Show dropdown openers when there are 2+ extras (or primary extra has > 28 options) */
+    if (FL.nEx >= 2) {
+      for (int e = 0; e < FL.nEx && ns < DSUB_MAX; e++) {
+        FL.subKind[ns] = 0; FL.subArg[ns] = e;
+        if (FL.exVal[e][0]) snprintf(sLbl[ns], sizeof sLbl[0], "%s: %s", disc_extra_label(FL.exName[e]), T(FL.exVal[e]));
+        else snprintf(sLbl[ns], sizeof sLbl[0], "%s: %s", disc_extra_label(FL.exName[e]), T("All"));
+        ns++;
+      }
+    } else if (subOptsCount > 28) {
+      FL.subKind[ns] = 0; FL.subArg[ns] = 0;
+      if (FL.exVal[0][0]) snprintf(sLbl[ns], sizeof sLbl[0], "%s: %s", disc_extra_label(FL.exName[0]), T(FL.exVal[0]));
+      else snprintf(sLbl[ns], sizeof sLbl[0], "%s: %s", disc_extra_label(FL.exName[0]), T("All"));
+      ns++;
+    }
+    /* Direct 1-tap chips for primary sub-catalog extra (usually Genre) */
+    if (subOptsCount > 0 && ns < DSUB_MAX) {
+      if (!subOptsReq) {
+        FL.subKind[ns] = 1; FL.subArg[ns] = -1;
+        snprintf(sLbl[ns], sizeof sLbl[0], "%s", T("All"));
+        ns++;
+      }
+      int lim = subOptsCount < 28 ? subOptsCount : 28;
+      for (int i = 0; i < lim && ns < DSUB_MAX; i++) {
+        FL.subKind[ns] = 1; FL.subArg[ns] = i;
+        snprintf(sLbl[ns], sizeof sLbl[0], "%s", T(subOptsCache[i]));
+        ns++;
+      }
+    }
+  } else {
+    /* Catalog has no addon extras: offer our Netflix curated genre pills right here! */
+    for (int i = 0; i < DG_MAX && ns < DSUB_MAX; i++) {
+      FL.subKind[ns] = 3; FL.subArg[ns] = i;
+      snprintf(sLbl[ns], sizeof sLbl[0], "%s", T(DISC_GENRES[i].title));
+      ns++;
+    }
+  }
+  FL.nSub = ns;
+  if (FL.subCol >= ns) FL.subCol = ns > 0 ? ns - 1 : 0;
+  if (FL.subCol < 0) FL.subCol = 0;
+  if (ns > 0) {
+    float sh = 42.0f, sy = cy + h + 12.0f, sgap = 9.0f, sxcur = 0.0f;
+    for (int i = 0; i < ns; i++) {
+      int k = FL.subKind[i];
+      int isCur = (k == 1 && (FL.subArg[i] < 0 ? !FL.exVal[0][0] : (FL.subArg[i] < subOptsCount && !strcasecmp(FL.exVal[0], subOptsCache[FL.subArg[i]]))))
+               || (k == 3 && FL.curGenre == FL.subArg[i]);
+      float rawW = text_width(sLbl[i], 19, isCur || k == 0 || k == 2 ? 700 : 600, 0);
+      if (rawW > 260.0f) rawW = 260.0f;
+      float exPad = (k == 0) ? 22.0f : (k == 3 ? 16.0f : 0.0f);
+      FL.sx[i] = sxcur;
+      FL.sw[i] = 18.0f + rawW + exPad + 18.0f;
+      sxcur += FL.sw[i] + sgap;
+      if (k == 0 && i + 1 < ns && FL.subKind[i + 1] == 1) sxcur += 10.0f;
+      if (k == 2 && i + 1 < ns) sxcur += 10.0f;
+    }
+    FL.subTot = sxcur > sgap ? sxcur - sgap : 0.0f;
+    int row2Active = active && FL.stripRow == 1 && !FL.open;
+    int sFoc = row2Active ? FL.subCol : -1;
+    int sScrollIdx = sFoc >= 0 ? sFoc : 0;
+    if (sFoc < 0) {
+      for (int i = 0; i < ns; i++) {
+        if ((FL.subKind[i] == 1 && FL.exVal[0][0] && FL.subArg[i] >= 0 && FL.subArg[i] < subOptsCount && !strcasecmp(FL.exVal[0], subOptsCache[FL.subArg[i]]))
+         || (FL.subKind[i] == 3 && FL.curGenre == FL.subArg[i])) { sScrollIdx = i; break; }
+      }
+    }
+    float smax = FL.subTot > FL.railViewW ? FL.subTot - FL.railViewW : 0.0f;
+    float swant = FL.subX.to;
+    if (FL.subTot <= FL.railViewW) swant = 0.0f;
+    else {
+      float pL = FL.sx[sScrollIdx], pR = pL + FL.sw[sScrollIdx];
+      if (pL - 70.0f < swant) swant = pL - 70.0f;
+      if (pR + 70.0f > swant + FL.railViewW) swant = pR + 70.0f - FL.railViewW;
+      if (swant < 0.0f) swant = 0.0f;
+      if (swant > smax) swant = smax;
+    }
+    if (fabsf(swant - FL.subX.to) > 0.5f) tween_to(&FL.subX, swant, 0.22f, EASE_ROW);
+    float ssc = FL.subX.v;
+    float sBase = FL.subTot < FL.railViewW ? (FL.railViewW - FL.subTot) * 0.5f : -ssc;
+    float snx = (FL.stripRow == 1) ? nudge_x(&r->nudge) : 0.0f;
+    tween_to(&FL.subHa, sFoc >= 0 ? 1.0f : 0.0f, 0.14f, EASE_IN_OUT); tween_tick(&FL.subHa, app_dt());
+    gfx_clip_push(margin - 8, sy - 6, FL.railViewW + 16, sh + 12);
+    for (int i = 0; i < ns; i++) {
+      float px = margin + sBase + FL.sx[i], pw = FL.sw[i];
+      if (px + pw < margin - 12 || px > SB_W - margin + 12) continue;
+      int k = FL.subKind[i], arg = FL.subArg[i];
+      int isCur = (k == 1 && (arg < 0 ? !FL.exVal[0][0] : (arg < subOptsCount && !strcasecmp(FL.exVal[0], subOptsCache[arg]))))
+               || (k == 3 && FL.curGenre == arg)
+               || (k == 0 && FL.exVal[arg][0]);
+      int isFoc = (sFoc == i);
+      uint32_t dotCol = (k == 3 && arg >= 0 && arg < DG_MAX) ? (DISC_GENRES[arg].c1 | 0xff000000u) : (ACC2 | 0xff000000u);
+      if (isFoc) {
+        lglass_accent(px + snx, sy, pw, sh, sh * 0.5f, FL.subHa.v);
+      } else if (k == 3 && isCur) {
+        gfx_rrect(px, sy, pw, sh, sh * 0.5f, col_alpha(dotCol, 0.36f));
+        gfx_ring(px, sy, pw, sh, sh * 0.5f, 1.6f, col_mix(dotCol, WHITE_A(255), 0.38f));
+      } else if (k == 2) {
+        gfx_rrect(px, sy, pw, sh, sh * 0.5f, WHITE_A(24));
+        gfx_ring(px, sy, pw, sh, sh * 0.5f, 1.0f, WHITE_A(56));
+      } else {
+        uint32_t bg = isCur ? col_alpha(ACC | 0xff000000u, 0.28f) : WHITE_A(k == 0 ? 20 : 12);
+        uint32_t bd = isCur ? col_alpha(ACC2 | 0xff000000u, 0.85f) : WHITE_A(k == 0 ? 40 : 24);
+        gfx_rrect(px, sy, pw, sh, sh * 0.5f, bg);
+        gfx_ring(px, sy, pw, sh, sh * 0.5f, isCur ? 1.5f : 1.0f, bd);
+      }
+      uint32_t tc = isFoc ? ACC_FG : WHITE_A(isCur || k == 0 || k == 2 ? 245 : 192);
+      float tx = px + 18.0f;
+      if (k == 3) {
+        gfx_circle(px + 16.0f, sy + sh * 0.5f, 4.5f, isFoc ? ACC_FG : col_mix(dotCol, WHITE_A(255), isCur ? 0.45f : 0.25f));
+        tx += 14.0f;
+      }
+      float maxTW = pw - (tx - px) - (k == 0 ? 36.0f : 16.0f);
+      text_draw(sLbl[i], tx, sy + sh * 0.5f - text_line_height(19) * 0.5f, 19, isCur || isFoc || k == 0 || k == 2 ? 700 : 600, tc, 0, maxTW > 16 ? maxTW : 16, ALIGN_LEFT);
+      if (k == 0) {
+        float rk = (FL.open && FL.which == 10 + arg) ? FL.a.v : 0.0f;
+        chev_draw(px + pw - 19.0f, sy + sh * 0.5f, ease_apply(EASE_CSS_EASEOUT, rk), app_rtl(), tc);
+      }
+      if (!FL.open) hit_add(px, sy, pw, sh, filt_sub_focus, filt_sub_act, ri, i);
+    }
+    gfx_clip_pop();
+    if (FL.subTot > FL.railViewW) {
+      uint32_t pg = PAGE & 0x00ffffffu;
+      if (ssc > 2.0f) gfx_rrect_h(margin - 8, sy - 2, 42, sh + 4, 0, pg | (235u << 24), pg);
+      if (ssc < smax - 2.0f) gfx_rrect_h(SB_W - margin - 34, sy - 2, 42, sh + 4, 0, pg, pg | (235u << 24));
+    }
   }
   gfx_opacity_pop();
 }
@@ -1618,14 +1946,49 @@ static void filt_scroll_sync(int snap) {
   if (row < FL.top) FL.top = row;
   if (row >= FL.top + visR) FL.top = row - visR + 1;
   if (FL.top < 0) FL.top = 0;
-  float cellPitch = FL.which == 1 ? 92.0f : 68.0f;
+  float cellPitch = (FL.which == 1) ? 92.0f : (FL.which == 2 && FL.subTab == 0) ? 106.0f : 68.0f;
   float target = (float)FL.top * cellPitch;
   if (snap) tween_set(&FL.scrollY, target); else tween_to(&FL.scrollY, target, 0.2f, EASE_ROW);
 }
+static void filt_populate_genres(void) {
+  FL.n = 0; curOpt = -1;
+  if (FL.subTab == 0) {
+    /* Tab 0: Curated Netflix-style gradient collections */
+    for (int i = 0; i < DG_MAX; i++) {
+      snprintf(FL.opt[i], sizeof FL.opt[0], "%s", T(DISC_GENRES[i].title));
+      snprintf(FL.optSub[i], sizeof FL.optSub[0], "%s", T(DISC_GENRES[i].sub));
+      snprintf(FL.optRaw[i], sizeof FL.optRaw[0], "%s", DISC_GENRES[i].genre);
+      if (FL.curGenre == i) curOpt = i;
+    }
+    FL.n = DG_MAX; FL.cols = 3; FL.visRows = 4;
+  } else {
+    /* Tab 1: All genres from active catalog or all installed catalogs */
+    static char gg[199][64]; int m = 0;
+    const char *tFilter = disc_all() ? "" : FL.type;
+    static char ag[64][48]; int na = sb_disc_genres(ag, 64, tFilter);
+    for (int i = 0; i < na && m < 199; i++) snprintf(gg[m++], 64, "%s", ag[i]);
+    if (!m) {
+      for (int i = 0; i < DG_MAX && m < 199; i++) snprintf(gg[m++], 64, "%s", DISC_GENRES[i].genre);
+    }
+    for (int i = 0; i < m && i < 200; i++) {
+      snprintf(FL.opt[i], sizeof FL.opt[0], "%s", T(gg[i]));
+      FL.optSub[i][0] = 0;
+      snprintf(FL.optRaw[i], sizeof FL.optRaw[0], "%s", gg[i]);
+      if ((FL.curGenre == DG_MAX && !strcasecmp(FL.customGenre, gg[i]))
+       || (FL.curGenre >= 0 && FL.curGenre < DG_MAX && !strcasecmp(DISC_GENRES[FL.curGenre].genre, gg[i]))
+       || (FL.curGenre < 0 && FL.nEx > 0 && !strcasecmp(FL.exName[0], "genre") && !strcasecmp(FL.exVal[0], gg[i]))) curOpt = i;
+    }
+    FL.n = m; FL.cols = 3; FL.visRows = 6;
+  }
+  FL.idx = curOpt >= 0 ? curOpt : 0;
+  FL.top = 0;
+  filt_scroll_sync(1);
+}
 static void filt_open(int which) {
-  FL.which = which; FL.lastCol = which; FL.n = 0; FL.idx = 0; FL.top = 0; FL.zone = 1; FL.addIdx = 0; FL.nAdd = 0; curOpt = 0;
+  FL.which = which; FL.n = 0; FL.idx = 0; FL.top = 0; FL.zone = 1; FL.addIdx = 0; FL.nAdd = 0; curOpt = -1;
+  if (which < 10) FL.lastCol = which;
   if (which == filt_ai()) {
-    for (int i = 0; i < AI_MOOD_N; i++) { snprintf(FL.opt[i], sizeof FL.opt[0], "%s", ai_mood_label(i)); FL.optSub[i][0] = 0; }
+    for (int i = 0; i < AI_MOOD_N; i++) { snprintf(FL.opt[i], sizeof FL.opt[0], "%s", ai_mood_label(i)); FL.optSub[i][0] = 0; FL.optRaw[i][0] = 0; }
     FL.n = AI_MOOD_N; curOpt = -1; FL.cols = 3; FL.visRows = 5;
   } else if (which == 0) {
     static char tt[15][16]; int nt = sb_disc_types(tt, 15), k = 0;
@@ -1637,11 +2000,34 @@ static void filt_open(int which) {
       if (!strcmp(optType[i], FL.type)) curOpt = i;
     }
     FL.n = k; FL.cols = k <= 4 ? (k > 0 ? k : 1) : 3; FL.visRows = 4;
+  } else if (which == filt_genres_idx()) {
+    FL.subTab = (FL.curGenre == DG_MAX) ? 1 : 0;
+    filt_populate_genres();
+    FL.open = 1; tween_set(&FL.a, 0); tween_to(&FL.a, 1, 0.24f, EASE_CSS_EASEOUT); sound_focus();
+    return;
+  } else if (which == 10 || which == 11) {
+    int e = which - 10;
+    static char gg[199][64]; int req = 0, m = disc_extra_opts(e, gg, 199, &req);
+    int k = 0;
+    if (!req) {
+      snprintf(FL.opt[k], sizeof FL.opt[0], "%s", T("All"));
+      FL.optSub[k][0] = 0; FL.optRaw[k][0] = 0;
+      if (!FL.exVal[e][0]) curOpt = k;
+      k++;
+    }
+    for (int i = 0; i < m && k < 200; i++) {
+      snprintf(FL.opt[k], sizeof FL.opt[0], "%s", T(gg[i]));
+      FL.optSub[k][0] = 0;
+      snprintf(FL.optRaw[k], sizeof FL.optRaw[0], "%s", gg[i]);
+      if (FL.exVal[e][0] && !strcasecmp(FL.exVal[e], gg[i])) curOpt = k;
+      k++;
+    }
+    FL.n = k; FL.cols = k <= 8 ? 2 : 3; FL.visRows = 6;
   } else {
     static CatalogDef cs[DCAT_MAX]; static char an[DCAT_MAX][64]; int nc = disc_cats(cs, an, DCAT_MAX);
     snprintf(FL.addName[0], sizeof FL.addName[0], "%s", T("All addons")); FL.addCount[0] = nc; FL.nAdd = 1;
     for (int i = 0; i < nc && i < 200; i++) {
-      snprintf(FL.opt[i], sizeof FL.opt[0], "%s", cs[i].title);
+      snprintf(FL.opt[i], sizeof FL.opt[0], "%s", T(cs[i].title));
       snprintf(FL.optSub[i], sizeof FL.optSub[0], "%s", an[i]);
       if (an[i][0]) {
         int f = -1; for (int j = 1; j < FL.nAdd; j++) if (!strcmp(FL.addName[j], an[i])) { f = j; break; }
@@ -1656,11 +2042,22 @@ static void filt_open(int which) {
   FL.open = 1; tween_set(&FL.a, 0); tween_to(&FL.a, 1, 0.24f, EASE_CSS_EASEOUT); sound_focus();
 }
 static void filt_close(void) { if (!FL.open) return; FL.open = 0; tween_to(&FL.a, 0, 0.18f, EASE_IN_OUT); }
+static void filt_apply_sub(Board *b) {
+  disc_save_pref();
+  int sr = FL.stripRow, sc = FL.subCol;
+  load_catalog_rows(b, 1, 0);
+  b->rowIdx = 0;
+  FL.stripRow = sr; FL.lastStripRow = sr; FL.subCol = sc; FL.lastSubCol = sc;
+  if (b->n && b->rows[0].filt) b->rows[0].col = FL.curGenre >= 0 ? filt_genres_idx() : filt_cat_base() + FL.cat;
+  FL.lastCol = b->n && b->rows[0].filt ? b->rows[0].col : 0;
+  b->featOn = 0; timer_start(&b->fade, 0.36f);
+  for (int i = 0; i < b->n; i++) { slide_row(&b->rows[i]); tween_set(&b->rows[i].off, b->rows[i].off.to); }
+}
 static void filt_apply(Board *b) {
   disc_save_pref();
-  int col = filt_cat_base() + FL.cat;
+  int col = FL.curGenre >= 0 ? filt_genres_idx() : filt_cat_base() + FL.cat;
   if (col < 0) col = 0;
-  FL.lastCol = col;
+  FL.lastCol = col; FL.stripRow = 0; FL.lastStripRow = 0; FL.subCol = 0; FL.lastSubCol = 0; tween_set(&FL.subX, 0);
   load_catalog_rows(b, 1, 0); b->rowIdx = 0; if (b->n && b->rows[0].filt) b->rows[0].col = col;
   b->featOn = 0; timer_start(&b->fade, 0.42f);
   for (int i = 0; i < b->n; i++) { slide_row(&b->rows[i]); tween_set(&b->rows[i].off, b->rows[i].off.to); }
@@ -1670,10 +2067,38 @@ static int filt_set(int rawIdx) {
   if (FL.which == filt_ai()) { AiPickParams p; p.mood = rawIdx; filt_close(); app_go(SCR_AI, &p, 0); return 0; }
   if (FL.which == 0) {
     if (rawIdx < 16 && strcmp(optType[rawIdx], FL.type)) {
-      snprintf(FL.type, sizeof FL.type, "%s", optType[rawIdx]); FL.cat = 0; ch = 1;
+      snprintf(FL.type, sizeof FL.type, "%s", optType[rawIdx]); FL.cat = 0; FL.exVal[0][0] = FL.exVal[1][0] = 0; ch = 1;
+    }
+  } else if (FL.which == filt_genres_idx()) {
+    if (FL.subTab == 0) {
+      if (FL.curGenre != rawIdx) { FL.curGenre = rawIdx; FL.customGenre[0] = 0; ch = 1; }
+    } else {
+      const char *gv = FL.optRaw[rawIdx];
+      /* If active catalog has a genre extra and supports this value, filter it directly; else cross-catalog search */
+      int appliedDirect = 0;
+      if (FL.nEx > 0 && !strcasecmp(FL.exName[0], "genre")) {
+        static char gg[199][64]; int rq = 0, m = disc_extra_opts(0, gg, 199, &rq);
+        for (int i = 0; i < m; i++) if (!strcasecmp(gg[i], gv)) {
+          snprintf(FL.exVal[0], sizeof FL.exVal[0], "%s", gg[i]);
+          FL.curGenre = -1; FL.customGenre[0] = 0; appliedDirect = 1; ch = 1; break;
+        }
+      }
+      if (!appliedDirect) {
+        int matched = -1;
+        for (int i = 0; i < DG_MAX; i++) if (!strcasecmp(DISC_GENRES[i].genre, gv)) { matched = i; break; }
+        if (matched >= 0) { FL.curGenre = matched; FL.customGenre[0] = 0; ch = 1; }
+        else { FL.curGenre = DG_MAX; snprintf(FL.customGenre, sizeof FL.customGenre, "%s", gv); ch = 1; }
+      }
+    }
+  } else if (FL.which == 10 || FL.which == 11) {
+    int e = FL.which - 10;
+    const char *nv = FL.optRaw[rawIdx];
+    if (strcasecmp(FL.exVal[e], nv)) {
+      snprintf(FL.exVal[e], sizeof FL.exVal[0], "%s", nv);
+      FL.curGenre = -1; FL.customGenre[0] = 0; ch = 1;
     }
   } else {
-    if (rawIdx != FL.cat) { FL.cat = rawIdx; ch = 1; }
+    if (rawIdx != FL.cat || FL.curGenre >= 0) { FL.cat = rawIdx; FL.curGenre = -1; FL.customGenre[0] = 0; FL.exVal[0][0] = FL.exVal[1][0] = 0; ch = 1; }
   }
   if (ch) curOpt = rawIdx;
   return ch;
@@ -1682,45 +2107,71 @@ static void filt_choose(Board *b) {
   int visN = filt_vis_count();
   if (FL.idx < 0 || FL.idx >= visN) { filt_close(); return; }
   int raw = filt_map_idx(FL.idx);
-  int ch = filt_set(raw); filt_close(); sound_play(SND_TOGGLE);
-  if (ch) filt_apply(b);
+  int ch = filt_set(raw); int wasSub = (FL.which >= 10); filt_close(); sound_play(SND_TOGGLE);
+  if (ch) { if (wasSub) filt_apply_sub(b); else filt_apply(b); }
 }
 static void filt_pick_focus(int i, int bb) { (void)bb; if (!FL.open) return; FL.zone = 1; FL.idx = i; filt_scroll_sync(0); }
 static void filt_pick_act(int i, int bb) { (void)bb; Board *b = cur(); if (!b || !FL.open) return; FL.zone = 1; FL.idx = i; filt_choose(b); }
 static void filt_addon_act(int i, int bb) { (void)bb; if (!FL.open || FL.which != 1) return; if (i >= 0 && i < FL.nAdd) { FL.addIdx = i; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
+static void filt_gtab_act(int i, int bb) { (void)bb; if (!FL.open || FL.which != filt_genres_idx()) return; if (i == 0 || i == 1) { FL.subTab = i; FL.zone = 1; filt_populate_genres(); sound_focus(); } }
 static void filt_scrim_close(int a, int bb) { (void)a; (void)bb; filt_close(); }
 static void filt_overlay_draw(Board *b) {
   float a = FL.a.v; if (b->kind != 1 || a <= 0.003f) return;
   float k = ease_apply(EASE_CSS_EASEOUT, a);
-  int isCat = FL.which == 1, hasAddBar = isCat && FL.nAdd > 2;
+  int isCat = FL.which == 1, isGenre = FL.which == filt_genres_idx(), isExtra = (FL.which == 10 || FL.which == 11);
+  int isGenreCards = isGenre && FL.subTab == 0;
+  int hasAddBar = isCat && FL.nAdd > 2;
+  int hasTopTabs = hasAddBar || isGenre;
   int visN = filt_vis_count();
   int cols = FL.cols > 0 ? FL.cols : 1;
   int totalRows = (visN + cols - 1) / cols; if (totalRows < 1) totalRows = 1;
   int visR = totalRows < FL.visRows ? totalRows : FL.visRows;
-  float cellH = isCat ? 80.0f : 56.0f, gapY = 12.0f, gapX = 14.0f, cellPitch = cellH + gapY;
+  float cellH = isCat ? 80.0f : isGenreCards ? 92.0f : 56.0f, gapY = isGenreCards ? 14.0f : 12.0f, gapX = 14.0f, cellPitch = cellH + gapY;
   float gridH = visR * cellPitch - gapY;
-  float pw = isCat ? 1320.0f : 980.0f;
-  float addH = hasAddBar ? 62.0f : 0.0f;
-  float ph = 86.0f + addH + gridH + 56.0f;
-  if (ph > 840.0f) ph = 840.0f;
-  float px = (SB_W - pw) * 0.5f, py = (SB_H - ph) * 0.5f + 24.0f + (1.0f - k) * 24.0f;
+  float pw = (isCat || isGenre) ? 1340.0f : 980.0f;
+  float addH = hasTopTabs ? 62.0f : 0.0f;
+  float ph = 86.0f + addH + gridH + 58.0f;
+  if (ph > 860.0f) ph = 860.0f;
+  float px = (SB_W - pw) * 0.5f, py = (SB_H - ph) * 0.5f + 22.0f + (1.0f - k) * 24.0f;
   int live = FL.open && a > 0.5f;
-  gfx_rect(0, 0, SB_W, SB_H, BLACK_A((int)(168 * k)));
+  gfx_rect(0, 0, SB_W, SB_H, BLACK_A((int)(172 * k)));
   if (live) hit_add(0, 0, SB_W, SB_H, NULL, filt_scrim_close, 0, 0);
   gfx_opacity_push(k);
-  gfx_rrect(px, py, pw, ph, 32, RGBA(18, 19, 28, 242));
+  gfx_rrect(px, py, pw, ph, 32, RGBA(16, 17, 26, 244));
   gfx_rrect_v(px, py, pw, 160, 32, WHITE_A(20), WHITE_A(0));
-  gfx_rrect_v(px, py + ph - 120, pw, 120, 32, col_alpha(ACC | 0xff000000u, 0.0f), col_alpha(ACC | 0xff000000u, 0.10f));
+  uint32_t glowAcc = (isGenreCards && FL.curGenre >= 0 && FL.curGenre < DG_MAX) ? (DISC_GENRES[FL.curGenre].c1 | 0xff000000u) : (ACC | 0xff000000u);
+  gfx_rrect_v(px, py + ph - 120, pw, 120, 32, col_alpha(glowAcc, 0.0f), col_alpha(glowAcc, 0.12f));
   gfx_ring(px, py, pw, ph, 32, 1.5f, WHITE_A(44));
   gfx_ring(px + 1.5f, py + 1.5f, pw - 3, ph - 3, 30.5f, 1.0f, WHITE_A(16));
   if (live) hit_add(px, py, pw, ph, NULL, NULL, 0, 0);
-  const char *hTitle = FL.which == 0 ? T("Type") : FL.which == filt_ai() ? T("Mood") : T("Catalogs");
+  const char *hTitle = FL.which == 0 ? T("Type")
+                     : isGenre ? T("Genres")
+                     : FL.which == filt_ai() ? T("Mood")
+                     : isExtra ? disc_extra_label(FL.exName[FL.which - 10])
+                     : T("Catalogs");
   text_draw(hTitle, px + 36, py + 26, 30, 700, WHITE_A(248), -0.3f, pw - 260, ALIGN_LEFT);
-  char cnt[48]; snprintf(cnt, sizeof cnt, "%d %s", visN, isCat ? T("catalogs") : T("options"));
+  char cnt[48];
+  snprintf(cnt, sizeof cnt, "%d %s", visN, isCat ? T("catalogs") : isGenreCards ? T("collections") : T("options"));
   text_draw(cnt, px + pw - 36, py + 31, 22, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
   gfx_rect(px + 32, py + 74, pw - 64, 1, WHITE_A(22));
   float curY = py + 86.0f;
-  if (hasAddBar) {
+  if (isGenre) {
+    float tx = px + 36, ty = curY + 4;
+    const char *gtabs[2] = { T("Collections"), T("Catalog genres") };
+    for (int i = 0; i < 2; i++) {
+      float tw = text_width(gtabs[i], 21, 700, 0) + 42;
+      int sel = FL.subTab == i, foc = FL.zone == 0 && FL.subTab == i;
+      if (foc) lglass_accent(tx, ty, tw, 44, 22, 1.0f);
+      else {
+        gfx_rrect(tx, ty, tw, 44, 22, sel ? col_alpha(ACC | 0xff000000u, 0.34f) : WHITE_A(16));
+        gfx_ring(tx, ty, tw, 44, 22, sel ? 1.5f : 1.0f, sel ? col_alpha(ACC2 | 0xff000000u, 0.88f) : WHITE_A(30));
+      }
+      text_draw(gtabs[i], tx + tw * 0.5f, ty + 22 - text_line_height(21) * 0.5f, 21, 700, foc ? ACC_FG : WHITE_A(sel ? 252 : 185), 0, 0, ALIGN_CENTER);
+      if (live) hit_add(tx, ty, tw, 44, filt_gtab_act, filt_gtab_act, i, 0);
+      tx += tw + 12;
+    }
+    curY += addH;
+  } else if (hasAddBar) {
     float ax = px + 36, ay = curY + 4;
     gfx_clip_push(px + 32, curY, pw - 64, addH);
     for (int i = 0; i < FL.nAdd; i++) {
@@ -1752,20 +2203,32 @@ static void filt_overlay_draw(Board *b) {
     float ix = gx + c0 * (cw + gapX);
     int raw = filt_map_idx(i);
     int isCur = raw == curOpt, isFoc = (FL.zone == 1 && i == FL.idx);
-    if (isFoc) {
-      lglass_accent(ix, iy, cw, cellH, isCat ? 18 : 16, 1.0f);
+    if (isGenreCards && raw >= 0 && raw < DG_MAX) {
+      /* Netflix-style bold gradient collection card */
+      uint32_t c1 = DISC_GENRES[raw].c1 | 0xff000000u, c2 = DISC_GENRES[raw].c2 | 0xff000000u;
+      gfx_rrect_v(ix, iy, cw, cellH, 20, col_alpha(c1, isFoc ? 0.96f : 0.78f), col_alpha(c2, isFoc ? 0.98f : 0.92f));
+      gfx_rrect_v(ix, iy, cw, cellH * 0.48f, 20, WHITE_A(isFoc ? 52 : 24), WHITE_A(0));
+      gfx_ring(ix, iy, cw, cellH, 20, isFoc ? 2.6f : (isCur ? 2.0f : 1.0f),
+               isFoc ? WHITE_A(245) : (isCur ? col_mix(c1, WHITE_A(255), 0.55f) : WHITE_A(36)));
+      text_draw(FL.opt[raw], ix + 22, iy + 20, 23, 800, WHITE_A(255), -0.3f, cw - 68, ALIGN_LEFT);
+      text_draw(FL.optSub[raw], ix + 22, iy + 52, 18, 500, WHITE_A(isFoc ? 235 : 195), 0, cw - 68, ALIGN_LEFT);
+      if (isCur) icon_draw("check", ix + cw - 40, iy + cellH * 0.5f - 12, 24, WHITE_A(255));
     } else {
-      gfx_rrect(ix, iy, cw, cellH, isCat ? 18 : 16, isCur ? col_alpha(ACC | 0xff000000u, 0.24f) : WHITE_A(14));
-      gfx_ring(ix, iy, cw, cellH, isCat ? 18 : 16, isCur ? 1.6f : 1.0f, isCur ? col_alpha(ACC2 | 0xff000000u, 0.85f) : WHITE_A(26));
+      if (isFoc) {
+        lglass_accent(ix, iy, cw, cellH, isCat ? 18 : 16, 1.0f);
+      } else {
+        gfx_rrect(ix, iy, cw, cellH, isCat ? 18 : 16, isCur ? col_alpha(ACC | 0xff000000u, 0.24f) : WHITE_A(14));
+        gfx_ring(ix, iy, cw, cellH, isCat ? 18 : 16, isCur ? 1.6f : 1.0f, isCur ? col_alpha(ACC2 | 0xff000000u, 0.85f) : WHITE_A(26));
+      }
+      uint32_t tc = isFoc ? ACC_FG : WHITE_A(isCur ? 255 : 225);
+      if (isCat) {
+        text_draw(FL.opt[raw], ix + 20, iy + 14, 24, 700, tc, 0, cw - 64, ALIGN_LEFT);
+        if (FL.optSub[raw][0]) text_draw(FL.optSub[raw], ix + 20, iy + 46, 19, 500, isFoc ? col_alpha(ACC_FG, 0.82f) : WHITE_A(145), 0, cw - 64, ALIGN_LEFT);
+      } else {
+        text_draw(FL.opt[raw], ix + 18, iy + cellH * 0.5f - text_line_height(22) * 0.5f, 22, isCur || isFoc ? 700 : 600, tc, 0, cw - (isCur ? 52 : 34), ALIGN_LEFT);
+      }
+      if (isCur) icon_draw("check", ix + cw - 38, iy + cellH * 0.5f - 11, 22, isFoc ? ACC_FG : col_alpha(ACC2 | 0xff000000u, 0.95f));
     }
-    uint32_t tc = isFoc ? ACC_FG : WHITE_A(isCur ? 255 : 225);
-    if (isCat) {
-      text_draw(FL.opt[raw], ix + 20, iy + 14, 24, 700, tc, 0, cw - 64, ALIGN_LEFT);
-      if (FL.optSub[raw][0]) text_draw(FL.optSub[raw], ix + 20, iy + 46, 19, 500, isFoc ? col_alpha(ACC_FG, 0.82f) : WHITE_A(145), 0, cw - 64, ALIGN_LEFT);
-    } else {
-      text_draw(FL.opt[raw], ix + 18, iy + cellH * 0.5f - text_line_height(22) * 0.5f, 22, isCur || isFoc ? 700 : 600, tc, 0, cw - (isCur ? 52 : 34), ALIGN_LEFT);
-    }
-    if (isCur) icon_draw("check", ix + cw - 38, iy + cellH * 0.5f - 11, 22, isFoc ? ACC_FG : col_alpha(ACC2 | 0xff000000u, 0.95f));
     if (live) hit_add(ix, iy, cw, cellH, filt_pick_focus, filt_pick_act, i, 0);
   }
   gfx_clip_pop();
@@ -1784,21 +2247,29 @@ static void filt_overlay_draw(Board *b) {
 static int filt_key(Board *b, int k) {
   Row *r = &b->rows[b->rowIdx];
   if (FL.open) {
-    int isCat = FL.which == 1, hasAddBar = isCat && FL.nAdd > 2;
+    int isCat = FL.which == 1, isGenre = FL.which == filt_genres_idx();
+    int hasAddBar = isCat && FL.nAdd > 2, hasTopTabs = hasAddBar || isGenre;
     int visN = filt_vis_count(), cols = FL.cols > 0 ? FL.cols : 1;
     if (k == K_BACK) { filt_close(); sound_play(SND_TAB); return 1; }
-    if (FL.zone == 0 && hasAddBar) {
-      if (k == K_LEFT) { if (FL.addIdx > 0) { FL.addIdx--; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
-      else if (k == K_RIGHT) { if (FL.addIdx + 1 < FL.nAdd) { FL.addIdx++; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
-      else if (k == K_DOWN || k == K_OK) { if (visN > 0) { FL.zone = 1; FL.idx = 0; filt_scroll_sync(0); sound_focus(); } }
-      else if (k == K_UP) filt_close();
+    if (FL.zone == 0 && hasTopTabs) {
+      if (isGenre) {
+        if (k == K_LEFT && FL.subTab > 0) { FL.subTab = 0; filt_populate_genres(); sound_focus(); }
+        else if (k == K_RIGHT && FL.subTab < 1) { FL.subTab = 1; filt_populate_genres(); sound_focus(); }
+        else if (k == K_DOWN || k == K_OK) { if (visN > 0) { FL.zone = 1; FL.idx = 0; filt_scroll_sync(0); sound_focus(); } }
+        else if (k == K_UP) filt_close();
+      } else {
+        if (k == K_LEFT) { if (FL.addIdx > 0) { FL.addIdx--; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
+        else if (k == K_RIGHT) { if (FL.addIdx + 1 < FL.nAdd) { FL.addIdx++; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
+        else if (k == K_DOWN || k == K_OK) { if (visN > 0) { FL.zone = 1; FL.idx = 0; filt_scroll_sync(0); sound_focus(); } }
+        else if (k == K_UP) filt_close();
+      }
       return 1;
     }
     if (k == K_LEFT) { if (FL.idx > 0) { FL.idx--; filt_scroll_sync(0); sound_focus(); } }
     else if (k == K_RIGHT) { if (FL.idx + 1 < visN) { FL.idx++; filt_scroll_sync(0); sound_focus(); } }
     else if (k == K_UP) {
       if (FL.idx >= cols) { FL.idx -= cols; filt_scroll_sync(0); sound_focus(); }
-      else if (hasAddBar) { FL.zone = 0; sound_focus(); }
+      else if (hasTopTabs) { FL.zone = 0; sound_focus(); }
       else filt_close();
     } else if (k == K_DOWN) {
       if (FL.idx + cols < visN) { FL.idx += cols; filt_scroll_sync(0); sound_focus(); }
@@ -1806,6 +2277,29 @@ static int filt_key(Board *b, int k) {
     } else if (k == K_OK) { filt_choose(b); }
     return 1;
   }
+  /* Row 2: Sub-catalog extras & quick curated genre chips */
+  if (FL.stripRow == 1 && FL.nSub > 0) {
+    if (k == K_RIGHT || k == K_LEFT) {
+      int d = app_mirror_key(k) == K_RIGHT ? 1 : -1;
+      if (FL.subCol + d < 0 || FL.subCol + d >= FL.nSub) nudge_start(&r->nudge, k);
+      else { FL.subCol += d; FL.lastSubCol = FL.subCol; sound_focus(); }
+      return 1;
+    }
+    if (k == K_OK) { filt_sub_act(b->rowIdx, FL.subCol); return 1; }
+    if (k == K_UP) { FL.stripRow = 0; FL.lastStripRow = 0; sound_focus(); return 1; }
+    if (k == K_DOWN) {
+      if (DS.all.n == 0) {
+        int loading = 0; for (int i = 0; i < DS.nm; i++) if (!DS.has[i]) loading = 1;
+        if (!loading) { load_catalog_rows(b, 1, 0); sound_play(SND_TOGGLE); }
+        return 1;
+      }
+      return 0; /* fall through to board_key() to enter poster grid */
+    }
+    if (k == K_BACK) { FL.stripRow = 0; FL.lastStripRow = 0; sound_focus(); return 1; }
+    return 0;
+  }
+  /* Row 1: Main control & catalog rail */
+  FL.stripRow = 0;
   int n = filt_chips();
   if (k == K_RIGHT || k == K_LEFT) {
     int d = app_mirror_key(k) == K_RIGHT ? 1 : -1;
@@ -1817,17 +2311,22 @@ static int filt_key(Board *b, int k) {
     int cb = filt_cat_base();
     if (r->col >= cb) {
       int ci = r->col - cb;
-      if (ci != FL.cat) { FL.cat = ci; FL.lastCol = r->col; sound_play(SND_TOGGLE); filt_apply(b); }
+      int ch = (ci != FL.cat || FL.curGenre >= 0);
+      FL.cat = ci; FL.curGenre = -1; FL.customGenre[0] = 0; FL.lastCol = r->col;
+      if (ch) { sound_play(SND_TOGGLE); filt_apply(b); }
       else sound_focus();
     } else {
       filt_open(r->col);
     }
     return 1;
   }
-  if (k == K_DOWN && b->kind == 1 && DS.all.n == 0) {
-    int loading = 0; for (int i = 0; i < DS.nm; i++) if (!DS.has[i]) loading = 1;
-    if (!loading) { load_catalog_rows(b, 1, 0); sound_play(SND_TOGGLE); }
-    return 1;
+  if (k == K_DOWN && b->kind == 1) {
+    if (FL.nSub > 0) { FL.stripRow = 1; FL.lastStripRow = 1; sound_focus(); return 1; }
+    if (DS.all.n == 0) {
+      int loading = 0; for (int i = 0; i < DS.nm; i++) if (!DS.has[i]) loading = 1;
+      if (!loading) { load_catalog_rows(b, 1, 0); sound_play(SND_TOGGLE); }
+      return 1;
+    }
   }
   return 0;
 }
@@ -2383,6 +2882,10 @@ static void board_page(Board *b) {
   gfx_clip_pop();
   if (filtI >= 0) { Row *r = &b->rows[filtI]; float rk = 1; /* (the strip never replays: a choice applied keeps it as it is) */
     float sm = 1 - 0.81f * btr_melt(); /* a background trailer: the strip melts with the rows */
+    if (disc && FL.curGenre >= 0 && FL.curGenre < DG_MAX) {
+      uint32_t gc = DISC_GENRES[FL.curGenre].c1 | 0xff000000u;
+      gfx_rrect_v(0, 0, SB_W, ROWS_TOP + sy + FILT_H + 60, 0, col_alpha(gc, 0.22f * sm), col_alpha(gc, 0.0f));
+    }
     gfx_offset_push(0, sy); row_draw(b, r, filtI, filtY, 1, rk * r->a.v * sm);
     /* Loading / empty state card below the strip when Discover has 0 titles */
     if (disc && DS.all.n == 0 && !FL.open) {
