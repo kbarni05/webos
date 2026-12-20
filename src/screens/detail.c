@@ -786,9 +786,9 @@ static void draw_ep(int i, float x, float y, int parts) { /* parts: 1 the still 
   int sp2 = hid && spoil_mode() == 2; /* Blur pictures and text: a hidden one's title and story out of focus (ui/spoil: the studio's sample draws the same) */
   if (sp2) spoil_text(title, tx, ty, TW, 1, 31, 700, WHITE_A(255), al, 0); else text_draw(title, tx, ty, 31, 700, w ? ACC2 : WHITE_A(255), 0, TW, al); ty += text_line_height(31) + 5;
   const char *info = r->info;
-  if (info[0]) { text_draw(info, tx, ty, 24, 600, WHITE_A(184), 0, TW, al); ty += text_line_height(24); }
+  if (info[0]) { text_draw(info, tx, ty, 24, 600, WHITE_A(208), 0, TW, al); ty += text_line_height(24); }
   const char *ov = r->ov;
-  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(234), al, 38); else text_draw_wrapped(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(234), 0, al, 38); }
+  if (*ov) { if (sp2) spoil_text(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(242), al, 38); else text_draw_wrapped(ov, tx, ty + 8 + (38 - text_line_height(28)) / 2, TW, 3, 28, 500, WHITE_A(242), 0, al, 38); }
 }
 /* best stream on, the focus resting 3 s on an episode: a small glass chip on its still says Down lists all its streams;
    it fades and rises in softly, then breathes very gently and a faint sheen crosses it now and then, for as long as it shows */
@@ -829,9 +829,9 @@ static void draw(void) {
       float u0 = q / 6.0f, u1 = (q + 1) / 6.0f;
       float e0 = 1.0f - u0 * u0 * (3.0f - 2.0f * u0), e1 = 1.0f - u1 * u1 * (3.0f - 2.0f * u1);
       float x0 = rtl ? SB_W - sw * u1 : sw * u0;
-      gfx_rrect_h(x0, 0, sw * (u1 - u0) + 1.0f, SB_H, 0, RGBA(8, 9, 15, (int)(192 * (rtl ? e1 : e0))), RGBA(8, 9, 15, (int)(192 * (rtl ? e0 : e1))));
+      gfx_rrect_h(x0, 0, sw * (u1 - u0) + 1.0f, SB_H, 0, RGBA(8, 9, 15, (int)(216 * (rtl ? e1 : e0))), RGBA(8, 9, 15, (int)(216 * (rtl ? e0 : e1))));
     }
-    gfx_rrect_v(0, SB_H * 0.56f, SB_W, SB_H * 0.44f, 0, RGBA(8, 9, 15, 0), RGBA(8, 9, 15, 168));
+    gfx_rrect_v(0, SB_H * 0.52f, SB_W, SB_H * 0.48f, 0, RGBA(8, 9, 15, 0), RGBA(8, 9, 15, 196));
   }
   /* the cover: nothing in its place while it loads, then it fades in (one already in memory is simply there) */
   dc_check();
@@ -928,15 +928,15 @@ static void draw(void) {
     for (int lv = PG_SEVERE; lv >= PG_MILD; lv--)
       for (int i = 0; i < D.pg.n && no < 4; i++)
         if (i != profIdx && D.pg.c[i].lvl == lv) ord[no++] = i;
-    y += 9; float ax = lx, ah = 32, maxX = W * 0.68f;
+    y += 9; float ax = lx, ah = 34, maxX = W * 0.68f;
     if (!anyAdv) {
       char txt[96]; snprintf(txt, sizeof txt, "%s", T("No content advisories"));
-      float cw = text_width(txt, 18, 600, 0) + 32, cx0 = rtl ? ax - cw : ax;
+      float cw = text_width(txt, 19, 600, 0) + 32, cx0 = rtl ? ax - cw : ax;
       uint32_t dot = RGB(74, 212, 152);
-      gfx_rrect(cx0, y, cw, ah, ah / 2, RGBA(14, 26, 22, 148));
-      gfx_ring(cx0, y, cw, ah, ah / 2, 1.0f, col_alpha(dot, 0.45f));
+      gfx_rrect(cx0, y, cw, ah, ah / 2, RGBA(14, 26, 22, 176));
+      gfx_ring(cx0, y, cw, ah, ah / 2, 1.0f, col_alpha(dot, 0.50f));
       gfx_circle(cx0 + 13, y + ah / 2, 3.8f, dot);
-      text_draw(txt, cx0 + 23, y + (ah - text_line_height(18)) / 2.0f, 18, 600, WHITE_A(225), 0, 0, ALIGN_LEFT);
+      text_draw(txt, cx0 + 23, y + (ah - text_line_height(19)) / 2.0f, 19, 600, WHITE_A(238), 0, 0, ALIGN_LEFT);
     } else {
       float used = 0;
       for (int k = 0; k < no; k++) {
@@ -944,15 +944,15 @@ static void draw(void) {
         const char *cn = T(parental_cat_name(pc->cat));
         const char *ln = T(parental_level_name(pc->lvl));
         char txt[96]; snprintf(txt, sizeof txt, "%s \xc2\xb7 %s", cn, ln);
-        float cw = text_width(txt, 18, 600, 0) + 32;
+        float cw = text_width(txt, 19, 600, 0) + 32;
         if (used + cw > maxX && k > 0) break;
         uint32_t dot = pc->lvl == PG_SEVERE ? RGB(240, 86, 98) : pc->lvl == PG_MODERATE ? RGB(246, 184, 58) : pc->lvl == PG_MILD ? RGB(104, 206, 166) : RGB(84, 202, 146);
-        uint32_t fill = pc->lvl == PG_SEVERE ? RGBA(38, 14, 18, 162) : pc->lvl == PG_MODERATE ? RGBA(34, 25, 12, 160) : RGBA(14, 22, 24, 152);
+        uint32_t fill = pc->lvl == PG_SEVERE ? RGBA(38, 14, 18, 186) : pc->lvl == PG_MODERATE ? RGBA(34, 25, 12, 184) : RGBA(14, 22, 24, 174);
         float cx0 = rtl ? ax - cw : ax;
         gfx_rrect(cx0, y, cw, ah, ah / 2, fill);
-        gfx_ring(cx0, y, cw, ah, ah / 2, 1.0f, col_alpha(dot, 0.50f));
+        gfx_ring(cx0, y, cw, ah, ah / 2, 1.0f, col_alpha(dot, 0.55f));
         gfx_circle(cx0 + 13, y + ah / 2, 3.8f, dot);
-        text_draw(txt, cx0 + 23, y + (ah - text_line_height(18)) / 2.0f, 18, 600, WHITE_A(235), 0, 0, ALIGN_LEFT);
+        text_draw(txt, cx0 + 23, y + (ah - text_line_height(19)) / 2.0f, 19, 600, WHITE_A(245), 0, 0, ALIGN_LEFT);
         ax += (rtl ? -1 : 1) * (cw + 8); used += cw + 8;
       }
     }

@@ -4595,12 +4595,15 @@ static void draw_tray(void) {
   PG.tray = P.tray.kind > 0 && P.tray.openA.v > 0.5f; PG.x = x; PG.y = y; PG.w = W; PG.h = H;
   float sc = P.tray.open.v; gfx_opacity_push(P.tray.openA.v); gfx_scale_push(sc, sc, P.tray.ox, P.tray.oy);
   if (ak == 3 || ak == 4) {
-    gfx_shadow(x, y + 12, W, H, 28, 38, BLACK_A(135));
-    lglass_shell(x, y, W, H, 28, RGBA(15, 13, 24, 218), 1);
-    gfx_rrect_v(x, y, W, H, 28, WHITE_A(16), WHITE_A(3));
-    gfx_ring(x, y, W, H, 28, 1.5f, WHITE_A(42));
+    gfx_shadow(x, y + 12, W, H, 28, 38, BLACK_A(155));
+    lglass_shell(x, y, W, H, 28, RGBA(12, 11, 20, 232), 1);
+    gfx_rrect_v(x, y, W, H, 28, WHITE_A(18), WHITE_A(3));
+    gfx_ring(x, y, W, H, 28, 1.5f, WHITE_A(48));
   } else {
-    gfx_rrect(x, y, W, H, 28, RGBA(18, 16, 28, 204)); gfx_rrect_v(x, y, W, H, 28, WHITE_A(20), WHITE_A(5)); gfx_ring(x, y, W, H, 28, 1, WHITE_A(31));
+    gfx_shadow(x, y + 12, W, H, 28, 36, BLACK_A(148));
+    gfx_rrect(x, y, W, H, 28, RGBA(13, 12, 22, 228));
+    gfx_rrect_v(x, y, W, H, 28, WHITE_A(20), WHITE_A(4));
+    gfx_ring(x, y, W, H, 28, 1.3f, WHITE_A(42));
   }
   gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 2), nudge_y(&P.nudge) * (P.mode == 2));
   float ix = x + 1, cy = y + 1 + 22;
@@ -4675,7 +4678,7 @@ static void draw_tray(void) {
         text_draw(v2, vx + vw / 2, vy + vh / 2 - text_line_height(18) / 2.0f, 18, 800, col_alpha(ACC3, va), 0.5f, 0, ALIGN_CENTER);
         vlRoom = vw + 12;
       }
-      text_draw(h2, colX + 18, colTop + 12, 20, 800, col_mix(WHITE_A(170), ACC2, near), 1.8f, CP - 46 - vlRoom, ALIGN_LEFT);
+      text_draw(h2, colX + 18, colTop + 11, 21, 800, col_mix(WHITE_A(196), ACC2, near), 1.6f, CP - 46 - vlRoom, ALIGN_LEFT);
       float clTop = colTop + 6 + 6 + L18 + 14, cinX = colX + 10 + 4, cinY = clTop + 2;
       gfx_rect(colX + 16, clTop - 6, CP - 42, 1, col_mix(WHITE_A(16), col_alpha(ACC2, 0.35f), near));
       int cn = col->n < 300 ? col->n : 300; float iy = 0, ys[300], hh[300];
@@ -4697,7 +4700,7 @@ static void draw_tray(void) {
         gfx_opacity_pop();
       }
       for (int i = 0; i < cn; i++) { if (ys[i] + P.tray.colY[c].v > colLH || ys[i] + hh[i] + P.tray.colY[c].v < 0) continue; /* only what shows */ TItem *it = &col->items[i]; int f = cur && i == fi && !P.tray.onBtn; float h = hh[i], yy = ys[i];
-        if (it->k == 0) { text_draw_wrapped(it->lb, 14, yy + 12, CPW - 8, 4, 23, 400, WHITE_A(184), 0, ALIGN_LEFT, 28); continue; } /* (a note: on up to four lines) */
+        if (it->k == 0) { text_draw_wrapped(it->lb, 14, yy + 12, CPW - 8, 4, 23, 400, WHITE_A(208), 0, ALIGN_LEFT, 28); continue; } /* (a note: on up to four lines) */
         if (it->k == 1) { ph_box(6, yy, CPW, 58, 18); continue; } /* still being found: the waiting look */
         if (it->grey) gfx_opacity_push(0.38f); /* (what these subtitles can't take) */
         int on = !it->tool && item_on(it);
