@@ -16,7 +16,7 @@
 void home_gallery_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_GALLERY);
-  float m = 1.0f - 0.30f * btr_melt();
+  float m = 1.0f - 0.78f * btr_melt();
   uint32_t pg = tok->pageBg & 0x00ffffffu;
   /* Calm museum/gallery midnight wash with a huge dynamic-accent halo + OLED floor reflection glow */
   gfx_rect(0, 0, SB_W, SB_H, pg | ((uint32_t)(214.0f * a * m) << 24));
@@ -25,7 +25,7 @@ void home_gallery_veils(uint32_t themeCol, float a) {
   gfx_alpha_tex(gfx_radial_tex(), SB_W * 0.5f - 480.0f, 640.0f, 960.0f, 240.0f,
                 col_alpha(col_mix(themeCol, WHITE_A(255), 0.25f), 0.22f * a * m));
   gfx_rrect_v(0, 0, SB_W, tok->scrimTopH, 0, BLACK_A((int)(255.0f * tok->scrimTopAlpha * a)), BLACK_A(0));
-  gfx_rrect_v(0, tok->scrimBotY, SB_W, SB_H - tok->scrimBotY, 0, pg, pg | ((uint32_t)(250.0f * a) << 24));
+  gfx_rrect_v(0, tok->scrimBotY, SB_W, SB_H - tok->scrimBotY, 0, pg, pg | ((uint32_t)(250.0f * a * m) << 24));
 }
 
 void home_gallery_hero(const HomeHostOps *ops, const HomeHeroData *h) {

@@ -30,7 +30,8 @@ static struct { int own, under, live, backing, held, resumes, byKey, quiet, endF
 /* Settings › Trailers on Home › Where: behind the page (the backdrop gives way to it) or in the poster the focus
    rests on (it grows into a 16:9 card once the trailer plays; the page stays as it is) */
 __attribute__((weak)) void video_plane_again(void) {}
-static int card_mode(void) { return (!home_rows_only() && !strcmp(store_get("trailerPlace", "bg"), "card")) || board_bg_hidden() || board_shelf_card(); } /* (a rows-only face: "In the poster" synced from the LG TV is kept, not applied) */ /* (Unfold has no backdrop to play behind: its trailer is always in its unit's picture, whatever Where says) */
+__attribute__((weak)) int board_trailer_boxed(void) { return 0; }
+static int card_mode(void) { return (!home_rows_only() && !strcmp(store_get("trailerPlace", "bg"), "card")) || board_bg_hidden() || board_shelf_card() || board_trailer_boxed(); } /* (a rows-only face: "In the poster" synced from the LG TV is kept, not applied) */ /* (Unfold / Spatial / Split play inside their dedicated framed art viewport) */
 /* the page frames the video 2.5% larger around (960, 400) inside 1920x799, cover-cropped: the picture zooms
    to exactly that framing as it fades off */
 static void place(void) {

@@ -1,5 +1,15 @@
 # Changelog (recent releases)
 
+## v1.2.67
+- **Home Studio Layouts — Deep Audit & Stability Hotfix (9 Bugs Resolved):**
+  - **Trailers in Split & Spatial (`gfx_hole` + `board_trailer_boxed()`):** Background and card trailers now play directly inside Split's rounded right artwork viewport (`sg.art`) and Spatial's inset hero card (`sg.hero`) with proper video-plane hole punching, softened scrims during playback, and no duplicate black hole on Split's bottom 16:9 strip. `Spotlight` and `Showcase` veils also melt cleanly (`78%`) behind fullscreen background trailers.
+  - **Classic Eyebrow / Greeting Pill Fixed:** Repositioned the optical resume / time-of-day greeting pill (`y=84`, logo shifted cleanly to `y=114`) so it actually renders cleanly below the top bar instead of being culled by the `ey >= 84` guard.
+  - **Spatial Hero `Details` & `...` Remote OK Fixed:** `focused_cur()` now yields `NULL` when `Spatial` focuses `Details` or `...`, allowing remote `OK` to trigger `sp_key(K_OK)` instead of always starting playback. The `...` button now opens the real item context menu (`app_card_menu_hook`).
+  - **Poster Aspect Ratios Fixed:** Corrected `Spotlight` dock posters from stretched `272×310` to exact `2:3` (`206×309`, 7-up symmetrical centered dock) and `Spatial` Continue Watching thumbnails to exact `2:3` (`42×62`, cover-cropped), plus added automated `2:3` aspect-ratio verification to `tools/home_preview.c`.
+  - **Split Magic Remote Clicks:** Added `hit_add()` targets to `hero_pill_row()` so Split's left-pane `Play` and `Details` buttons respond to Magic Remote clicks.
+  - **Blue-Key Switcher Hygiene:** Pressing **Blue** on Home now stops/repositions active trailers cleanly (`idle_touch_by` + `btr_key(1)`) and resets `LS.snap` / `SP.zone` state.
+  - **Live TV & RTL Polish:** Fixed `Showcase` Live TV tile shadows/focus rings (`CARD_R` instead of circle), added `live_tile()` support to `Spotlight` Live TV rows, centered Spotlight's `LIVE` badge, clamped long `TOP 10` row titles in `home_marquee_row_title()`, and fixed `Spatial` hero `<` / `>` circle button order in RTL.
+
 ## v1.2.66
 - **5 Distinct Redesigned Home Studio Architectures (Zero Lookalikes):**
   - Rebuilt every curated Home Studio preset into its own unmistakable 1920×1080 silhouette while preserving existing `homeStyle` values (`"0"`, `"4"`, `"5"`, `"1"`, `"6"`, legacy `"3"` *Unfold*):

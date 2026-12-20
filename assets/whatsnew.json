@@ -1,20 +1,20 @@
 {
-  "version": "1.2.66",
+  "version": "1.2.67",
   "items": [
     {
+      "icon": "ps_seek",
+      "title": "Framed Trailers in Split & Spatial",
+      "text": "Trailers now punch cleanly into Split's rounded artwork viewport and Spatial's hero card with zero hidden audio or stray bottom-strip holes, while Spotlight and Showcase veils melt smoothly behind background trailers."
+    },
+    {
       "icon": "st_layout",
-      "title": "5 Truly Distinct Home Studio Layouts",
-      "text": "Every preset now has its own unmistakable silhouette: Classic, Spatial (reference-aligned 2-pane Liquid Glass shell), Spotlight (centered stage + 5-up dock), Split (41/59 editorial + unobstructed artwork/trailer), and Showcase (kinetic Coverflow)."
+      "title": "Crisp 2:3 Posters, Working Hero Buttons & Live TV",
+      "text": "Fixed Spotlight's stretched posters to exact 2:3 (centered 7-up dock), wired Spatial's Details and ... (context menu) buttons for remote OK, made Split's Play/Details buttons clickable, and polished Live TV rows across Showcase and Spotlight."
     },
     {
       "icon": "g_spark",
-      "title": "Instant Blue-Key Layout Switcher & Greeting",
-      "text": "Press the Blue remote key on Home to cycle smoothly through all 5 layouts with a frosted HUD toast, time-of-day greeting, and 5 indicator dots (TV↔Phone Handoff still takes priority when active)."
-    },
-    {
-      "icon": "set_look",
-      "title": "Smoother TV GPU Scaling & Magic Remote Polish",
-      "text": "Added zero-thrash Coverflow scaling, clickable hero/artwork arrows in Spotlight, Split, and Showcase, optical glass bevels, pulsing LIVE badges, and dynamic 115% Home Size collision protection."
+      "title": "Classic Greeting Pill & Clean Blue-Key Switching",
+      "text": "Fixed the Classic time-of-day greeting / resume pill visibility below the top bar, cleaned up trailer teardown when cycling layouts with Blue, and fixed RTL chevron order in Spatial."
     },
     "And much more."
   ],

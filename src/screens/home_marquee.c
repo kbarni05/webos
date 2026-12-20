@@ -15,7 +15,7 @@
 void home_marquee_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_MARQUEE);
-  float m = 1.0f - 0.35f * btr_melt();
+  float m = 1.0f - 0.78f * btr_melt();
   uint32_t pg = tok->pageBg & 0x00ffffffu;
   /* Soft full-canvas theatrical dimming + edge vignette (no hard left black slab) */
   gfx_rect(0, 0, SB_W, SB_H, pg | ((uint32_t)(124.0f * a * m) << 24));
@@ -92,9 +92,16 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     }
   }
 
-  /* Centered eyebrow pill floating above title */
+  /* Centered eyebrow pill floating above title (centered red LIVE pill on channels) */
   if (chan || all) {
-    ops->chan_mark(h, cx, titleTop - 48.0f, 0.95f, 0, 0);
+    const char *lb = T("LIVE");
+    float kw = text_width(lb, 15, 800, 1.8f);
+    float bw = kw + 48.0f, bh = 32.0f, bx = cx - bw * 0.5f, by = titleTop - bh - 18.0f;
+    if (by < 104.0f) by = 104.0f;
+    gfx_rrect(bx, by, bw, bh, 16.0f, RGBA(0xd8, 0x32, 0x3c, 232));
+    gfx_ring(bx, by, bw, bh, 16.0f, 1.1f, RGBA(255, 130, 130, 150));
+    gfx_circle(bx + 18.0f, by + bh * 0.5f, 4.5f, WHITE_A(255));
+    text_draw(lb, bx + 32.0f, by + bh * 0.5f - text_line_height(15) * 0.5f, 15, 800, WHITE_A(255), 1.8f, 0, ALIGN_LEFT);
   } else {
     const char *eyebrow = (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : T("Featured");
     float kw = text_width(eyebrow, 15, 800, 1.8f);
@@ -159,14 +166,16 @@ void home_marquee_row_title(const char *title, int shape, float y, float gScale,
   float cx = SB_W * 0.5f;
   if (shape) {
     const char *t10 = "TOP 10";
+    float maxTw = SB_W - 560.0f;
     float bw = text_width(t10, 14, 800, 1.4f) + 22.0f;
     float tw = text_width(title, titlePx, 800, -0.3f);
+    if (tw > maxTw) tw = maxTw;
     float tot = bw + 14.0f + tw;
     float sx = cx - tot * 0.5f;
     float bx = rtl ? sx + tw + 14.0f : sx;
     gfx_rrect(bx, y + 4.0f, bw, 26.0f, 13.0f, col_alpha(ACC | 0xff000000u, 0.92f));
     text_draw(t10, bx + bw * 0.5f, y + 17.0f - text_line_height(14) * 0.5f, 14, 800, ACC_FG, 1.4f, 0, ALIGN_CENTER);
-    text_draw(title, rtl ? sx : sx + bw + 14.0f, y, titlePx, 800, WHITE_A(250), -0.3f, SB_W - 420.0f, ALIGN_LEFT);
+    text_draw(title, rtl ? sx + tw : sx + bw + 14.0f, y, titlePx, 800, WHITE_A(250), -0.3f, maxTw, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   } else {
     text_draw(title, cx, y, titlePx, 800, WHITE_A(248), -0.3f, SB_W - 420.0f, ALIGN_CENTER);
   }

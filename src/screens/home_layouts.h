@@ -149,7 +149,7 @@ static inline SpotlightGeom home_spotlight_geom(float canvasW, float canvasH) {
   g.cardW = t->posterW;
   g.cardH = t->posterH;
   g.cardGap = t->cardGap;
-  g.visCount = 5;
+  g.visCount = 7;
   return g;
 }
 

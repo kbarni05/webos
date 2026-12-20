@@ -1144,6 +1144,8 @@ static void key_core(int k, int down, int repeat) {
       return;
     }
     if (home_edit_available() && !home_rows_only()) {
+      idle_touch_by("blue_layout");
+      btr_key(1);
       board_cycle_home_style();
       return;
     }

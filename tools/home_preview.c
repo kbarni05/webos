@@ -69,9 +69,11 @@ static void audit_all(void) {
     }
     if (t->id == LY_MARQUEE) {
       SpotlightGeom sg = home_spotlight_geom(CW, CH);
+      float ratio = t->posterW / t->posterH;
+      check(ratio >= 0.64f && ratio <= 0.69f, t->name, "Spotlight poster ratio must be 2:3 (fit=0 stretches otherwise)");
       check(inside_canvas(sg.stage) && inside_canvas(sg.dock), t->name, "Spotlight stage/dock outside canvas");
       check(!rects_overlap(sg.stage, sg.dock), t->name, "Spotlight stage overlaps dock");
-      check(5.0f * sg.cardW + 4.0f * sg.cardGap <= sg.cards.w + 0.5f, t->name, "Spotlight 5 cards exceed dock width");
+      check((float)sg.visCount * sg.cardW + (float)(sg.visCount - 1) * sg.cardGap <= sg.cards.w + 0.5f, t->name, "Spotlight dock cards exceed dock width");
     }
     if (t->id == LY_CINEMA) {
       SplitGeom gl = home_split_geom(CW, CH, 0);
@@ -194,8 +196,8 @@ static void write_html(const char *path) {
     "    h+=`<div style='display:inline-flex;gap:14px'><div class='cta' style='background:#fff;color:#0e1018'>&#9654; Play</div><div class='cta cta-sec'>Details</div></div></div>`;\n"
     "    h+=`<div class='glass' style='position:absolute;left:${SL.dock.x}px;top:${SL.dock.y}px;width:${SL.dock.w}px;height:${SL.dock.h}px;border-radius:30px'>`;\n"
     "    h+=`<div style='text-align:center;font-size:26px;font-weight:800;margin-top:18px'><span style='background:${acc};padding:4px 12px;border-radius:999px;font-size:14px;margin-right:10px'>TOP 10</span>Popular Movies</div>`;\n"
-    "    const vis=5, cw=SL.cw, ch=306, sw=vis*cw+(vis-1)*SL.gap, sx=(SL.dock.w-sw)/2;\n"
-    "    for(let i=0;i<vis;i++){const x=sx+i*(cw+SL.gap);h+=`<div class='card' style='left:${x}px;top:76px;width:${cw}px;height:${ch}px;border-radius:18px;border:${i===2?'4px solid #fff':'1px solid #fff2'}'><div class='scrim'></div><div style='position:absolute;left:12px;top:12px;background:${acc};padding:4px 12px;border-radius:999px;font-size:15px;font-weight:900'>#${i+1}</div><div style='position:absolute;left:16px;bottom:18px;font-size:20px;font-weight:700'>${T[i]}</div></div>`;}\n"
+    "    const vis=7, cw=SL.cw, ch=306, sw=vis*cw+(vis-1)*SL.gap, sx=(SL.dock.w-sw)/2;\n"
+    "    for(let i=0;i<vis;i++){const x=sx+i*(cw+SL.gap);h+=`<div class='card' style='left:${x}px;top:76px;width:${cw}px;height:${ch}px;border-radius:14px;border:${i===3?'4px solid #fff':'1px solid #fff2'}'><div class='scrim'></div><div style='position:absolute;left:12px;top:12px;background:${acc};padding:4px 12px;border-radius:999px;font-size:15px;font-weight:900'>#${i+1}</div><div style='position:absolute;left:16px;bottom:18px;font-size:18px;font-weight:700'>${T[i%%6]}</div></div>`;}\n"
     "    h+=`</div>`;\n"
     "  } else if(t.id===1){\n"
     "    h+=`<div style='position:absolute;inset:0;background:#0b0c12d8'></div>`;\n"

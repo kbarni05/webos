@@ -73,11 +73,11 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .glassFillAlpha = 0.58f, .glassEdgeAlpha = 0.22f, .glassSpecAlpha = 0.10f,
     .scaleMax = 100, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 1,
   },
-  /* 5: Spotlight — Symmetrical centered theatrical stage + floating 5-up bottom dock */
+  /* 5: Spotlight — Symmetrical centered theatrical stage + floating 7-up 2:3 bottom dock */
   [LY_MARQUEE] = {
     .id = LY_MARQUEE, .name = "Spotlight", .storeVal = "5", .curated = 1,
-    .rowsTop = 636.0f, .sideMargin = 96.0f, .cardGap = 26.0f,
-    .posterW = 272.0f, .posterH = 310.0f, .wideW = 316.0f, .wideH = 190.0f, .roundD = 150.0f,
+    .rowsTop = 636.0f, .sideMargin = 96.0f, .cardGap = 24.0f,
+    .posterW = 206.0f, .posterH = 309.0f, .wideW = 316.0f, .wideH = 190.0f, .roundD = 150.0f,
     .cardRadius = 18.0f, .heroRadius = 0.0f, .panelRadius = 30.0f,
     .titlePx = 26.0f, .titleGapTop = 10.0f, .titleGapBot = 14.0f, .rowGapAfter = 24.0f,
     .subBandH = 0.0f, .rankGutter = 0.0f,
