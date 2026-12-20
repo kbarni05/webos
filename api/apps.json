@@ -16,16 +16,16 @@
       "fullDescriptionUrl": "apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "1.2.66",
+        "version": "1.2.67",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.66 with 5 truly distinct Home Studio layouts (Classic, Spatial 2-pane Liquid Glass, Spotlight centered dock, Split 41/59 editorial, Showcase Coverflow), instant Blue-key layout switcher with time-of-day greeting, Magic Remote polish, and zero-thrash TV GPU scaling.",
+        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.67 with 5 distinct Home Studio layouts (Classic, Spatial 2-pane Liquid Glass, Spotlight centered 7-up 2:3 dock, Split 41/59 editorial, Showcase Coverflow), framed Split/Spatial trailers, instant Blue-key switcher with greeting, working Spatial Details/... menu & Split clicks, and Live TV / RTL polish.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.66/tv.stremioorigin.app_1.2.66_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.67/tv.stremioorigin.app_1.2.67_arm.ipk",
         "ipkHash": {
-          "sha256": "cbe4ec8249a7b922c7c26d2c068d0fcdd2cbd3fbeaf08fbed3ba1b8a1337c83b"
+          "sha256": "1fa5aca0257017d8d1e766b786965d3c0d47a5661a50d3ad8715a0977be7756c"
         }
       }
     }
