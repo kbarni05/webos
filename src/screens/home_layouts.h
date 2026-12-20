@@ -1,6 +1,13 @@
 /* Centralized Home layout tokens and modular layout interface shared across
  * home_tokens.c, home_classic.c, home_spatial.c, home_marquee.c, home_cinema.c,
- * home_gallery.c, board.c, and the desktop layout preview tool. */
+ * home_gallery.c, board.c, and the desktop layout preview tool.
+ *
+ * The 5 curated presets have deliberately distinct 1920x1080 silhouettes:
+ *   LY_CLASSIC ("0"): Full-bleed left hero + horizontal poster shelves
+ *   LY_SPATIAL ("4"): 2-pane Liquid Glass shell (main left + companion right)
+ *   LY_MARQUEE ("5"): Spotlight — symmetrical centered stage + floating bottom dock
+ *   LY_CINEMA  ("1"): Split — 41/59 dual-pane editorial + unobstructed art viewport
+ *   LY_GALLERY ("6"): Showcase — kinetic Coverflow poster carousel + row pill tabs */
 #ifndef SB_HOME_LAYOUTS_H
 #define SB_HOME_LAYOUTS_H
 
@@ -42,8 +49,8 @@ typedef struct {
   float titleGapTop;
   float titleGapBot;
   float rowGapAfter;
-  float subBandH;        /* Extra band below cards (e.g. Gallery title + meta) */
-  float rankGutter;      /* Leading gutter for ranked numerals (Marquee Top 10) */
+  float subBandH;        /* Extra band below cards (optional metadata band) */
+  float rankGutter;      /* Leading gutter for ranked numerals */
 
   float heroPadX;
   float heroMaxW;
@@ -76,9 +83,10 @@ const LayoutTokens *home_curated_list(int *outCount);
 int home_layout_valid(int ly);
 int home_is_shelf_layout(int ly);
 
-/* Spatial Bento fixed geometry derived from LayoutTokens (shared by renderer & preview). */
+/* ---- Spatial (LY_SPATIAL): 2-pane Liquid Glass shell (Main LEFT + Companion RIGHT, RTL-mirrored) ---- */
 typedef struct {
   FxRect root;
+  FxRect mainPane;
   FxRect side;
   FxRect featPanel;
   FxRect cwPanel;
@@ -96,22 +104,111 @@ static inline SpatialGeom home_spatial_geom(float canvasW, float canvasH, int rt
   SpatialGeom g;
   g.root = fx_pad(fx_rect(0.0f, 0.0f, canvasW, canvasH), t->sideMargin, t->rowsTop, t->sideMargin, 44.0f);
   FxRect work = g.root;
-  g.side = fx_take_start(&work, 392.0f, 28.0f, rtl);
-  g.main = work;
+  /* Reference-aligned balance: primary glass pane on leading side, companion pane on trailing side. */
+  g.mainPane = fx_take_start(&work, 1318.0f, 28.0f, rtl);
+  g.side = work;
+
+  FxRect mainWork = fx_pad(g.mainPane, 24.0f, 24.0f, 24.0f, 22.0f);
+  g.main = mainWork;
+  g.hero = fx_take_top(&mainWork, 466.0f, 22.0f);
+  g.shelfHeader = fx_take_top(&mainWork, 36.0f, 8.0f);
+  g.shelfCards = mainWork;
 
   FxRect sideWork = g.side;
-  g.featPanel = fx_take_top(&sideWork, 388.0f, 22.0f);
+  g.featPanel = fx_take_top(&sideWork, 434.0f, 22.0f);
   g.cwPanel = sideWork;
-  g.featCardH = 144.0f;
-  g.cwRowH = 78.0f;
+  g.featCardH = 158.0f;
+  g.cwRowH = 74.0f;
 
-  FxRect mainWork = g.main;
-  g.hero = fx_take_top(&mainWork, 506.0f, 28.0f);
-  g.shelfHeader = fx_take_top(&mainWork, 40.0f, 6.0f);
-  g.shelfCards = mainWork;
   g.cardW = t->posterW;
   g.cardH = t->posterH;
   g.cardGap = t->cardGap;
+  return g;
+}
+
+/* ---- Spotlight (LY_MARQUEE): Symmetrical centered stage + floating bottom dock ---- */
+typedef struct {
+  FxRect stage;
+  FxRect dock;
+  FxRect header;
+  FxRect cards;
+  float cardW, cardH, cardGap;
+  int visCount;
+} SpotlightGeom;
+
+static inline SpotlightGeom home_spotlight_geom(float canvasW, float canvasH) {
+  const LayoutTokens *t = home_tokens(LY_MARQUEE);
+  SpotlightGeom g;
+  g.stage = fx_rect(260.0f, 114.0f, canvasW - 520.0f, t->rowsTop - 134.0f);
+  float dockW = canvasW - t->sideMargin * 2.0f;
+  float dockY = t->rowsTop;
+  g.dock = fx_rect(t->sideMargin, dockY, dockW, canvasH - dockY - 34.0f);
+  FxRect work = fx_pad(g.dock, 28.0f, 18.0f, 28.0f, 20.0f);
+  g.header = fx_take_top(&work, 38.0f, 16.0f);
+  g.cards = work;
+  g.cardW = t->posterW;
+  g.cardH = t->posterH;
+  g.cardGap = t->cardGap;
+  g.visCount = 5;
+  return g;
+}
+
+/* ---- Split (LY_CINEMA): 41/59 dual-pane editorial left + unobstructed art viewport right ---- */
+typedef struct {
+  FxRect top;
+  FxRect info;
+  FxRect art;
+  FxRect stripHeader;
+  FxRect strip;
+  float wideW, wideH, gap;
+} SplitGeom;
+
+static inline SplitGeom home_split_geom_at(float canvasW, float canvasH, float stripTopY, int rtl) {
+  const LayoutTokens *t = home_tokens(LY_CINEMA);
+  float topY = 108.0f;
+  float minTopH = 440.0f;
+  float maxStrip = stripTopY;
+  if (maxStrip < topY + minTopH + 22.0f) maxStrip = topY + minTopH + 22.0f;
+  SplitGeom g;
+  g.top = fx_pad(fx_rect(0.0f, topY, canvasW, maxStrip - topY - 22.0f), t->sideMargin, 0.0f, t->sideMargin, 0.0f);
+  FxRect work = g.top;
+  g.info = fx_take_start(&work, 742.0f, 28.0f, rtl);
+  g.art = work;
+
+  FxRect bot = fx_pad(fx_rect(0.0f, maxStrip, canvasW, canvasH - maxStrip - 28.0f), t->sideMargin, 0.0f, t->sideMargin, 0.0f);
+  g.stripHeader = fx_take_top(&bot, 38.0f, 12.0f);
+  g.strip = bot;
+  g.wideW = t->wideW;
+  g.wideH = t->wideH;
+  g.gap = t->cardGap;
+  return g;
+}
+
+static inline SplitGeom home_split_geom(float canvasW, float canvasH, int rtl) {
+  return home_split_geom_at(canvasW, canvasH, home_tokens(LY_CINEMA)->rowsTop, rtl);
+}
+
+/* ---- Showcase (LY_GALLERY): Kinetic Coverflow poster stage + row tabs + bottom caption ---- */
+typedef struct {
+  FxRect tabs;
+  FxRect stage;
+  FxRect caption;
+  float centerW, centerH;
+  float centerWideW, centerWideH;
+  float centerY;
+} ShowcaseGeom;
+
+static inline ShowcaseGeom home_showcase_geom(float canvasW, float canvasH) {
+  const LayoutTokens *t = home_tokens(LY_GALLERY);
+  ShowcaseGeom g;
+  g.tabs = fx_rect(t->sideMargin, 108.0f, canvasW - t->sideMargin * 2.0f, 48.0f);
+  g.centerW = t->posterW;
+  g.centerH = t->posterH;
+  g.centerWideW = t->wideW;
+  g.centerWideH = t->wideH;
+  g.stage = fx_rect(0.0f, 182.0f, canvasW, g.centerH + 24.0f);
+  g.centerY = g.stage.y + 8.0f;
+  g.caption = fx_rect(340.0f, g.centerY + g.centerH + 28.0f, canvasW - 680.0f, canvasH - (g.centerY + g.centerH + 54.0f));
   return g;
 }
 
@@ -132,6 +229,7 @@ typedef struct {
   float (*facts_draw)(void *board, const MetaParts *mp, float x, float y, int px, uint32_t c, float maxW, int ep);
   void (*progress_draw)(float x, float y, float w, float p, float a);
   void (*hero_pill_row)(void *board, const Item *it, float x, float y, int px, uint32_t bg, uint32_t fg, const char *secLabel, float a, int al);
+  void (*hit_cta)(float x, float y, float w, float h, int btn);
   float (*rows_top)(void *board);
   float (*ci_base)(void);
   int (*logo_fit)(const char *u, float maxW, float maxH, float *w, float *h, GLuint *t);
@@ -156,8 +254,8 @@ typedef struct {
 
 /* Modular veil renderers. */
 void home_cinema_veils(float a);
-void home_marquee_veils(float a);
-void home_gallery_veils(float a);
+void home_marquee_veils(uint32_t themeCol, float a);
+void home_gallery_veils(uint32_t themeCol, float a);
 void home_spatial_veils(uint32_t themeCol, float a, float *outK);
 
 /* Modular hero renderers. */

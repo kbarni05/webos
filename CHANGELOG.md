@@ -1,5 +1,20 @@
 # Changelog (recent releases)
 
+## v1.2.66
+- **5 Distinct Redesigned Home Studio Architectures (Zero Lookalikes):**
+  - Rebuilt every curated Home Studio preset into its own unmistakable 1920×1080 silhouette while preserving existing `homeStyle` values (`"0"`, `"4"`, `"5"`, `"1"`, `"6"`, legacy `"3"` *Unfold*):
+    - **Classic (`"0"`):** Full-bleed left hero + horizontal poster shelves, now with a quiet optical resume eyebrow pill or warm time-of-day greeting.
+    - **Spatial (`"4"`):** Reference-aligned 2-pane **Liquid Glass** shell — leading main glass pane with inset hero (`Watch` / `Details` / `...`, optical bevel sheen, pulsing `LIVE` dot) & 4 rich play-orb portrait cards (micro-metadata + accent progress bars), plus trailing companion glass pane (*Trending Now* 16:9 cards + *Continue Watching* / *More picks* horizontal list with count badge & focus accent bar).
+    - **Spotlight (`"5"`):** Symmetrical centered theatrical stage with dynamic-accent radial spotlight, clickable `Play` / `Details` Magic Remote pills, and a frosted **5-up floating bottom dock** with smooth vertical row crossfade, gliding pagination dots, and Top 10 `#1..#10` badges.
+    - **Split (`"1"`):** Architectural 41/59 dual-pane magazine split — frosted editorial text column left (accent stripe, divider, synopsis) + unobstructed rounded artwork & trailer viewport right (optical sheen, floating `01 / 20` & `<` / `>` Magic Remote pill) + dynamic `home_split_geom_at()` bottom 16:9 strip that never overlaps even at 115% Home Size.
+    - **Showcase (`"6"`):** Kinetic **Coverflow** poster stage with frosted segmented-control row tabs, 3D depth-darkened flanking posters, OLED floor reflection glow, floating `<` / `>` chevrons, clearlogo/title + 1-line teaser + progress bar + action pills, and RTL-safe item counter.
+- **Instant Remote Layout Switcher (`Blue` Key) & Time-of-Day Greeting:**
+  - Press **Blue** on Home (when no TV↔Phone handoff is pending) to cycle instantly across all 5 curated layouts with smooth dip-and-rise animation and a frosted Liquid Glass HUD toast showing the time-of-day greeting (*Good morning* / *Good afternoon* / *Good evening* / *Good night*), active layout name, and 5 indicator dots.
+- **Performance, Correctness & Polish:**
+  - `Showcase` Coverflow renders cards at fixed native dimensions under `gfx_scale_push` (zero texture-cache thrashing on TV GPU) and renders `r->round` live channel rows with `live_tile`.
+  - Fixed `Spotlight` & `Showcase` focus rings/shadows to match actual `CARD_R` (14 px), fixed `Spatial` bottom-shelf focus ring clipping, added `hit_cta` Magic Remote targets on `Spotlight`, and fixed `Showcase` RTL counter mirroring.
+  - Upgraded `tools/home_preview.c` (`--audit` checks all 5 layouts including `Split 115%` dynamic clearance & RTL mirroring).
+
 ## v1.2.65
 - **5 Original Modern Home Studio Layouts (Dynamic Theme Accents):**
   - Expanded Home Studio with 5 original, non-platform-branded layouts — **Classic**, **Spatial** (two-column frosted Liquid Glass Bento grid with **real whole-page FBO refraction** via `app_liquid_glass()`), **Marquee** (high-impact billboard hero, glass eyebrow pill & stylized accent-rimmed Top 10 numerals), **Cinema** (full-bleed widescreen gallery), and **Gallery** (calm slate cards with zero-overlay title & metadata footers and thick accent progress bars).

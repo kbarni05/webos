@@ -1,107 +1,186 @@
-/* Marquee Home layout module — bold billboard hero, glass eyebrow pill, tight shelves & Top 10 ranking. */
+/* Spotlight Home layout module (stored ID "5") — Symmetrical centered theatrical stage
+ * with dynamic-accent radial spotlight and floating bottom showcase dock. */
 #include "screens/home_layouts.h"
 #include "core/i18n.h"
 #include "core/live.h"
 #include "screens/btrailer.h"
 #include "ui/gfx.h"
+#include "ui/icon.h"
 #include "ui/livewall.h"
 #include "ui/shared.h"
 #include "ui/text.h"
 #include <stdio.h>
 #include <string.h>
 
-void home_marquee_veils(float a) {
+void home_marquee_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_MARQUEE);
-  float m = 1.0f - 0.45f * btr_melt();
-  int rtl = app_rtl();
-  uint32_t base = tok->pageBg & 0x00ffffffu;
-  uint32_t v0 = base | ((uint32_t)(255.0f * tok->scrimLeftAlpha * a * m) << 24);
-  if (!rtl) gfx_rrect_h(0, 0, tok->scrimLeftW, SB_H, 0, v0, base);
-  else gfx_rrect_h(SB_W - tok->scrimLeftW, 0, tok->scrimLeftW, SB_H, 0, base, v0);
-  gfx_rrect_v(0, tok->scrimBotY, SB_W, SB_H - tok->scrimBotY, 0, base, base | ((uint32_t)(255.0f * tok->scrimBotAlpha * a) << 24));
+  float m = 1.0f - 0.35f * btr_melt();
+  uint32_t pg = tok->pageBg & 0x00ffffffu;
+  /* Soft full-canvas theatrical dimming + edge vignette (no hard left black slab) */
+  gfx_rect(0, 0, SB_W, SB_H, pg | ((uint32_t)(124.0f * a * m) << 24));
+  gfx_rrect_h(0, 0, 520.0f, SB_H, 0, pg | ((uint32_t)(210.0f * a * m) << 24), pg);
+  gfx_rrect_h(SB_W - 520.0f, 0, 520.0f, SB_H, 0, pg, pg | ((uint32_t)(210.0f * a * m) << 24));
+  /* Centered radial stage glow tinted with dynamic accent + subtle inner highlight core */
+  gfx_alpha_tex(gfx_radial_tex(), SB_W * 0.5f - 880.0f, -150.0f, 1760.0f, 1020.0f,
+                col_alpha(themeCol, 0.28f * a * m));
+  gfx_alpha_tex(gfx_radial_tex(), SB_W * 0.5f - 440.0f, 100.0f, 880.0f, 440.0f,
+                col_alpha(col_mix(themeCol, WHITE_A(255), 0.30f), 0.12f * a * m));
+  /* Strong top and bottom theatrical anchors */
   gfx_rrect_v(0, 0, SB_W, tok->scrimTopH, 0, BLACK_A((int)(255.0f * tok->scrimTopAlpha * a)), BLACK_A(0));
+  gfx_rrect_v(0, tok->scrimBotY, SB_W, SB_H - tok->scrimBotY, 0, pg, pg | ((uint32_t)(255.0f * tok->scrimBotAlpha * a) << 24));
 }
 
 void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   const LayoutTokens *tok = home_tokens(LY_MARQUEE);
-  int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
-  float bot = ops->rows_top(ops->board) - 24.0f;
-  FxRect box = fx_pad(fx_rect(0, 0, SB_W, bot), tok->heroPadX, 0, tok->heroPadX, 0);
-  float x = fx_anchor_x(box, rtl), W = tok->heroMaxW;
-  int chan = live_type(h->type), all = !strcmp(h->id, LIVE_ALL_ID), resume = h->it->cw && h->it->progress > 0;
-  float pH = ops->play_h(26);
-  FxRect cta = fx_take_bot(&box, pH, 20.0f);
+  SpotlightGeom sg = home_spotlight_geom(SB_W, SB_H);
+  float cx = SB_W * 0.5f;
+  float maxW = tok->heroMaxW;
+  int chan = live_type(h->type), all = !strcmp(h->id, LIVE_ALL_ID);
+  int resume = h->it->cw && h->it->progress > 0 && !chan && !all;
+  float pH = ops->play_h(24);
+  /* Bottom-up vertical stack inside the centered stage */
+  float curBot = sg.stage.y + sg.stage.h - 6.0f;
+  float ctaY = curBot - pH;
+  curBot = ctaY - 18.0f;
+
+  int dn = 0;
+  const char *dd = (!chan && !all) ? ops->desc_fit_w(h->desc, 860.0f, 2, (int)tok->heroDescPx, 500, &dn) : "";
+  float descH = dn ? dn * tok->heroDescLh : 0.0f;
+  float descY = curBot - descH;
+  if (descH > 0) curBot = descY - 12.0f;
+
+  float castH = (!chan && !all && h->castLine && h->castLine[0]) ? text_line_height(20) + 4.0f : 0.0f;
+  float castY = curBot - castH;
+  if (castH > 0) curBot = castY - 10.0f;
+
+  float progH = resume ? 16.0f : 0.0f;
+  float progY = curBot - progH + 4.0f;
+  if (resume) curBot = progY - 12.0f;
+
+  float metaH = text_line_height(24);
+  float metaY = curBot - metaH;
+  curBot = metaY - 16.0f;
+
+  float titleBot = curBot;
 
   gfx_opacity_push(h->alpha);
-  int dn = 0;
-  const char *dd = !chan && !all ? ops->desc_fit_w(h->desc, W, 2, (int)tok->heroDescPx, 500, &dn) : "";
-  FxRect descR = fx_take_bot(&box, dn ? dn * tok->heroDescLh : 0.0f, 0.0f);
-  float castH = (!chan && !all && h->castLine && h->castLine[0]) ? text_line_height(21) + 8.0f : 0.0f;
-  FxRect castR = fx_take_bot(&box, castH, 0.0f);
-  FxRect factR = fx_take_bot(&box, 42.0f, 16.0f);
-  float hBot = box.y + box.h;
 
+  /* Centered title / clearlogo */
   gfx_opacity_push(h->titleA);
-  float top;
-  if (all) { top = hBot - 96; livewall_word(x, top, 96, W, al); }
-  else if (chan) {
-    int nl = text_wrap_count(h->name, W, 2, 70, 800, -1.4f); if (nl < 1) nl = 1;
-    top = hBot - nl * 74;
-    text_draw_wrapped(h->name, x, top, W, 2, 70, 800, WHITE_A(255), -1.4f, al, 74);
-  } else top = ops->head_draw(ops->board, x, hBot, tok->heroMaxLogoW, tok->heroMaxLogoH, 70, 2, 1.0f);
+  float titleTop = titleBot;
+  if (all) {
+    titleTop = titleBot - 102.0f;
+    livewall_word(cx, titleTop, 102, maxW, ALIGN_CENTER);
+  } else if (chan) {
+    int nl = text_wrap_count(h->name, maxW, 2, 74, 800, -1.4f);
+    if (nl < 1) nl = 1;
+    titleTop = titleBot - nl * 78.0f;
+    text_draw_wrapped(h->name, cx, titleTop, maxW, 2, 74, 800, WHITE_A(255), -1.4f, ALIGN_CENTER, 78.0f);
+  } else {
+    float lw = 0, lh = 0; GLuint lt = 0;
+    if (h->logo && h->logo[0] && ops->logo_fit(h->logo, tok->heroMaxLogoW, tok->heroMaxLogoH, &lw, &lh, &lt)) {
+      titleTop = titleBot - lh;
+      gfx_image(lt, cx - lw * 0.5f, titleTop, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
+    } else {
+      int fpx = h->homeName > 1 ? 62 : 76;
+      int nl = text_wrap_count(h->name, maxW, 2, fpx, 800, -1.6f);
+      if (nl < 1) nl = 1;
+      float lhh = fpx * 1.05f;
+      titleTop = titleBot - nl * lhh;
+      text_draw_wrapped(h->name, cx, titleTop, maxW, 2, fpx, 800, WHITE_A(255), -1.6f, ALIGN_CENTER, lhh);
+    }
+  }
 
-  if (chan || all) ops->chan_mark(h, x, top - 44, 0.95f, 0, 0);
-  else if (h->kick && h->kick[0]) {
-    float kw = text_width(h->kick, 16, 700, 1.4f);
-    if (kw > W - 56) kw = W - 56;
-    float bw0 = kw + 48, bx0 = rtl ? x - bw0 : x, by0 = top - 38;
-    gfx_rrect(bx0, by0, bw0, 30, 15, RGBA(255, 255, 255, 22));
-    gfx_ring(bx0, by0, bw0, 30, 15, 1.0f, col_alpha(ACC | 0xff000000u, 0.55f));
-    gfx_circle(rtl ? bx0 + bw0 - 18 : bx0 + 18, by0 + 15, 4.5f, col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u);
-    text_draw(h->kick, rtl ? bx0 + bw0 - 30 : bx0 + 30, by0 + 15 - text_line_height(16) * 0.5f, 16, 700, WHITE_A(235), 1.4f, W - 56, al);
+  /* Centered eyebrow pill floating above title */
+  if (chan || all) {
+    ops->chan_mark(h, cx, titleTop - 48.0f, 0.95f, 0, 0);
+  } else {
+    const char *eyebrow = (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : T("Featured");
+    float kw = text_width(eyebrow, 15, 800, 1.8f);
+    if (kw > 520.0f) kw = 520.0f;
+    float bw = kw + 52.0f, bh = 32.0f, bx = cx - bw * 0.5f, by = titleTop - bh - 18.0f;
+    if (by < 104.0f) by = 104.0f;
+    gfx_rrect(bx, by, bw, bh, 16.0f, RGBA(14, 15, 22, 180));
+    gfx_ring(bx, by, bw, bh, 16.0f, 1.1f, col_alpha(ACC | 0xff000000u, 0.65f));
+    gfx_circle(bx + 18.0f, by + bh * 0.5f, 4.5f, col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u);
+    text_draw(eyebrow, bx + 32.0f, by + bh * 0.5f - text_line_height(15) * 0.5f, 15, 800, WHITE_A(245), 1.8f, 520.0f, ALIGN_LEFT);
   }
   gfx_opacity_pop();
 
+  /* Centered metadata, progress, cast & synopsis */
   gfx_opacity_push(h->metaA);
-  float fw = ops->facts_draw(ops->board, h->mpL, x, factR.y, 26, WHITE_A(238), resume ? W - 260 : W, 1);
-  if (resume) ops->progress_draw(rtl ? x - fw - 24 : x + fw + 24, factR.y + text_line_height(26) * 0.5f - 3, 210, h->it->progress, 1);
-  if (castH > 0) {
-    char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), h->castLine);
-    text_draw(cl, x, castR.y, 21, 500, WHITE_A(196), 0, W, al);
+  if (h->metaLine && h->metaLine[0]) {
+    text_draw(h->metaLine, cx, metaY, 24, 600, WHITE_A(232), 0.2f, maxW, ALIGN_CENTER);
   }
-  if (dn) text_draw_wrapped(dd, x, descR.y, W, dn, (int)tok->heroDescPx, 500, WHITE_A(240), 0, al, tok->heroDescLh);
+  if (resume) {
+    float pw = 280.0f, px0 = cx - pw * 0.5f;
+    float fill = pw * clampf(h->it->progress, 0.0f, 1.0f);
+    gfx_rrect(px0, progY, pw, 6.0f, 3.0f, WHITE_A(65));
+    if (fill >= 1.0f) gfx_rrect(px0, progY, fill, 6.0f, 3.0f, col_mix(ACC, WHITE_A(255), 0.18f) | 0xff000000u);
+  }
+  if (castH > 0) {
+    char cl[240];
+    snprintf(cl, sizeof cl, "%s: %s", T("Starring"), h->castLine);
+    text_draw(cl, cx, castY, 20, 500, WHITE_A(198), 0, 920.0f, ALIGN_CENTER);
+  }
+  if (dn > 0) {
+    text_draw_wrapped(dd, cx, descY, 860.0f, dn, (int)tok->heroDescPx, 500, WHITE_A(240), 0, ALIGN_CENTER, tok->heroDescLh);
+  }
   gfx_opacity_pop();
 
-  if (!all) ops->hero_pill_row(ops->board, h->it, x, cta.y, 26, WHITE_A(248), RGBA(14, 14, 18, 255), T("Details"), h->titleA, al);
+  /* Centered primary + secondary action pill row */
+  if (!all) {
+    const char *pLb = T(resume ? "Resume" : "Play");
+    const char *sLb = T("Details");
+    float pW = 30.0f + 18.0f + 10.0f + text_width(pLb, 22, 700, 0) + 32.0f;
+    float sW = 30.0f + text_width(sLb, 21, 600, 0) + 30.0f;
+    float totW = pW + 16.0f + sW;
+    float sx = cx - totW * 0.5f;
+    gfx_opacity_push(h->titleA);
+    if (ops->hit_cta) ops->hit_cta(sx, ctaY, pW, pH, 0);
+    gfx_shadow(sx, ctaY + 6.0f, pW, pH, pH * 0.5f, 22.0f, BLACK_A(135));
+    gfx_rrect(sx, ctaY, pW, pH, pH * 0.5f, WHITE_A(252));
+    icon_draw("play", sx + 28.0f, ctaY + (pH - 20.0f) * 0.5f, 20.0f, RGBA(14, 15, 22, 255));
+    text_draw(pLb, sx + 56.0f, ctaY + pH * 0.5f - text_line_height(22) * 0.5f, 22, 700, RGBA(14, 15, 22, 255), 0, 0, ALIGN_LEFT);
+    float dx = sx + pW + 16.0f;
+    if (ops->hit_cta) ops->hit_cta(dx, ctaY, sW, pH, 1);
+    gfx_rrect(dx, ctaY, sW, pH, pH * 0.5f, RGBA(20, 22, 32, 196));
+    gfx_ring(dx, ctaY, sW, pH, pH * 0.5f, 1.35f, WHITE_A(98));
+    text_draw(sLb, dx + sW * 0.5f, ctaY + pH * 0.5f - text_line_height(21) * 0.5f, 21, 600, WHITE_A(250), 0, 0, ALIGN_CENTER);
+    gfx_opacity_pop();
+  }
+
   gfx_opacity_pop();
 }
 
 void home_marquee_row_title(const char *title, int shape, float y, float gScale, int titlePx, int rtl) {
-  const LayoutTokens *tok = home_tokens(LY_MARQUEE);
-  float tx = rtl ? SB_W - tok->sideMargin : tok->sideMargin;
-  float ty = y + tok->titleGapTop * gScale;
+  (void)gScale;
+  float cx = SB_W * 0.5f;
   if (shape) {
     const char *t10 = "TOP 10";
-    float bw = text_width(t10, 14, 800, 1.4f) + 20, bh = 26, bx = rtl ? tx - bw : tx;
-    gfx_rrect(bx, ty + 4, bw, bh, 13, col_alpha(ACC | 0xff000000u, 0.90f));
-    text_draw(t10, bx + bw * 0.5f, ty + 4 + bh * 0.5f - text_line_height(14) * 0.5f, 14, 800, ACC_FG, 1.4f, 0, ALIGN_CENTER);
-    text_draw(title, rtl ? bx - 12 : bx + bw + 12, ty, titlePx, 800, WHITE_A(250), -0.4f, SB_W - 220, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+    float bw = text_width(t10, 14, 800, 1.4f) + 22.0f;
+    float tw = text_width(title, titlePx, 800, -0.3f);
+    float tot = bw + 14.0f + tw;
+    float sx = cx - tot * 0.5f;
+    float bx = rtl ? sx + tw + 14.0f : sx;
+    gfx_rrect(bx, y + 4.0f, bw, 26.0f, 13.0f, col_alpha(ACC | 0xff000000u, 0.92f));
+    text_draw(t10, bx + bw * 0.5f, y + 17.0f - text_line_height(14) * 0.5f, 14, 800, ACC_FG, 1.4f, 0, ALIGN_CENTER);
+    text_draw(title, rtl ? sx : sx + bw + 14.0f, y, titlePx, 800, WHITE_A(250), -0.3f, SB_W - 420.0f, ALIGN_LEFT);
   } else {
-    text_draw(title, tx, ty, titlePx, 800, WHITE_A(245), -0.4f, SB_W - 112, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+    text_draw(title, cx, y, titlePx, 800, WHITE_A(248), -0.3f, SB_W - 420.0f, ALIGN_CENTER);
   }
 }
 
 void home_marquee_top10_num(int idx, float x, float y, float cw, float ch, uint32_t accent, int rtl) {
+  (void)ch;
   if (idx < 0 || idx >= 10) return;
-  char nb[4]; snprintf(nb, sizeof nb, "%d", idx + 1);
-  float nx = rtl ? x + cw + 4.0f : x - 8.0f;
-  float ny = y + ch - 196.0f;
-  int aln = rtl ? ALIGN_LEFT : ALIGN_RIGHT;
-  int fpx = idx == 9 ? 156 : 196;
-  if (idx == 9) ny += 26.0f;
-  text_draw(nb, nx + (rtl ? 3 : -3), ny + 4, fpx, 900, RGBA(0, 0, 0, 210), -6.0f, 0, aln);
-  text_draw(nb, nx, ny, fpx, 900, RGBA(24, 24, 30, 240), -6.0f, 0, aln);
-  text_draw(nb, nx + (rtl ? -2 : 2), ny - 2, fpx, 900, col_mix(accent, WHITE_A(255), 0.72f) | 0xe6000000u, -6.0f, 0, aln);
-  text_draw(nb, nx, ny, fpx, 900, RGBA(18, 18, 24, 255), -6.0f, 0, aln);
+  char nb[8];
+  snprintf(nb, sizeof nb, "#%d", idx + 1);
+  float bw = text_width(nb, 17, 900, 0.4f) + 22.0f, bh = 30.0f;
+  float bx = rtl ? x + cw - 12.0f - bw : x + 12.0f;
+  float by = y + 12.0f;
+  gfx_shadow(bx, by + 3.0f, bw, bh, 15.0f, 10.0f, BLACK_A(150));
+  gfx_rrect(bx, by, bw, bh, 15.0f, col_alpha(accent | 0xff000000u, 0.94f));
+  text_draw(nb, bx + bw * 0.5f, by + bh * 0.5f - text_line_height(17) * 0.5f, 17, 900, ACC_FG, 0.4f, 0, ALIGN_CENTER);
 }

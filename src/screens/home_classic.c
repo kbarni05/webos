@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define CL_HERO_Y 100.0f
 #define CL_META_PX 25
@@ -56,6 +57,28 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   float metaH = text_line_height(CL_META_PX) > 34 ? text_line_height(CL_META_PX) : 34;
   float artH = tok->heroMaxLogoH, artTop = y;
   if (!chan && h->homeName > 1) namePx = 56;
+  /* Quiet optical resume eyebrow pill when continuing, or warm time-of-day greeting */
+  if (!chan) {
+    char eb[128] = "";
+    int isRes = (h->vEp && h->vEp[0]);
+    if (isRes) {
+      if (h->vLeft && h->vLeft[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", h->vEp, h->vLeft);
+      else snprintf(eb, sizeof eb, "%s", h->vEp);
+    } else {
+      time_t now = time(NULL);
+      struct tm *tmv = localtime(&now);
+      int hr = tmv ? tmv->tm_hour : 19;
+      const char *gk = (hr >= 5 && hr < 12) ? "Good morning" : (hr >= 12 && hr < 18) ? "Good afternoon" : (hr >= 18 && hr < 23) ? "Good evening" : "Good night";
+      snprintf(eb, sizeof eb, "%s", T(gk));
+    }
+    float ew = text_width(eb, 14, 800, 1.2f) + 36.0f, ex = rtl ? x - ew : x, ey = y - 34.0f;
+    if (ey >= 84.0f && eb[0]) {
+      gfx_rrect(ex, ey, ew, 26.0f, 13.0f, RGBA(14, 15, 22, isRes ? 182 : 148));
+      gfx_ring(ex, ey, ew, 26.0f, 13.0f, 1.0f, col_alpha(ACC | 0xff000000u, isRes ? 0.58f : 0.36f));
+      gfx_circle(rtl ? ex + ew - 14.0f : ex + 14.0f, ey + 13.0f, 3.8f, col_mix(ACC, WHITE_A(255), 0.28f) | 0xff000000u);
+      text_draw(eb, rtl ? ex + ew - 24.0f : ex + 24.0f, ey + 13.0f - text_line_height(14) * 0.5f, 14, 800, WHITE_A(isRes ? 242 : 215), 1.2f, 0, align);
+    }
+  }
 
   gfx_opacity_push(h->titleA);
   {

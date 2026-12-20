@@ -1133,13 +1133,18 @@ static void key_core(int k, int down, int repeat) {
   if (!repeat && (k == K_PLAY || k == K_PLAYPAUSE || k == K_GREEN) && btr_playing() && !app_overlay && !topNav.active && !homeedit_on()) {
     if (btr_expand_fullscreen()) { sound_play(SND_PLAY); return; }
   }
-  /* #6 TV <-> Phone 1-Click Handoff on Home: Blue key resumes immediately from the other device */
+  /* #6 TV <-> Phone 1-Click Handoff on Home: Blue key resumes immediately from the other device;
+   * otherwise Blue cycles cleanly through the 5 curated Home Studio layouts with a frosted HUD toast. */
   if (!repeat && k == K_BLUE && SCR == SCR_HOME && !app_overlay && !topNav.active && !homeedit_on()) {
     SyncHandoff hf;
     if (setsync_handoff_get(&hf)) {
       setsync_handoff_dismiss();
       sound_play(SND_PLAY);
       player_cast_best(hf.type, hf.id, hf.vid, hf.pos);
+      return;
+    }
+    if (home_edit_available() && !home_rows_only()) {
+      board_cycle_home_style();
       return;
     }
   }

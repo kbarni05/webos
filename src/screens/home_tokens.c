@@ -3,7 +3,7 @@
 #include "screens/home_layouts.h"
 
 static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
-  /* 0: Classic — Refined editorial original */
+  /* 0: Classic — Full-bleed editorial original */
   [LY_CLASSIC] = {
     .id = LY_CLASSIC, .name = "Classic", .storeVal = "0", .curated = 1,
     .rowsTop = 478.0f, .sideMargin = 48.0f, .cardGap = 28.0f,
@@ -20,22 +20,22 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
     .scaleMax = 100, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
-  /* 1: Cinema — Full-bleed widescreen editorial gallery */
+  /* 1: Split — 41/59 dual-pane editorial left + unobstructed rounded art viewport right + bottom 16:9 strip */
   [LY_CINEMA] = {
-    .id = LY_CINEMA, .name = "Cinema", .storeVal = "1", .curated = 1,
-    .rowsTop = 786.0f, .sideMargin = 48.0f, .cardGap = 20.0f,
+    .id = LY_CINEMA, .name = "Split", .storeVal = "1", .curated = 1,
+    .rowsTop = 768.0f, .sideMargin = 48.0f, .cardGap = 20.0f,
     .posterW = 336.0f, .posterH = 189.0f, .wideW = 336.0f, .wideH = 189.0f, .roundD = 150.0f,
-    .cardRadius = 14.0f, .heroRadius = 0.0f, .panelRadius = 0.0f,
-    .titlePx = 30.0f, .titleGapTop = 0.0f, .titleGapBot = 22.0f, .rowGapAfter = 60.0f,
+    .cardRadius = 16.0f, .heroRadius = 28.0f, .panelRadius = 28.0f,
+    .titlePx = 28.0f, .titleGapTop = 0.0f, .titleGapBot = 18.0f, .rowGapAfter = 48.0f,
     .subBandH = 0.0f, .rankGutter = 0.0f,
-    .heroPadX = 48.0f, .heroMaxW = 720.0f, .heroMaxLogoW = 620.0f, .heroMaxLogoH = 150.0f,
-    .heroDescPx = 28.0f, .heroDescLh = 40.0f,
-    .scrimLeftW = 1220.0f, .scrimLeftAlpha = 0.94f,
-    .scrimTopH = 180.0f, .scrimTopAlpha = 0.72f,
-    .scrimBotY = 390.0f, .scrimBotAlpha = 1.0f,
-    .pageBg = 0x0c0b11u,
-    .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
-    .scaleMax = 130, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
+    .heroPadX = 44.0f, .heroMaxW = 654.0f, .heroMaxLogoW = 540.0f, .heroMaxLogoH = 116.0f,
+    .heroDescPx = 22.0f, .heroDescLh = 32.0f,
+    .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.88f,
+    .scrimTopH = 160.0f, .scrimTopAlpha = 0.66f,
+    .scrimBotY = 660.0f, .scrimBotAlpha = 0.96f,
+    .pageBg = 0x0b0c12u,
+    .glassFillAlpha = 0.84f, .glassEdgeAlpha = 0.16f, .glassSpecAlpha = 0.07f,
+    .scaleMax = 115, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
   },
   /* 2: Unused slot (legacy Billboard removed; resolves to Classic) */
   [2] = { 0 },
@@ -56,56 +56,56 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
     .scaleMax = 130, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
-  /* 4: Spatial — Modern frosted Liquid Glass Bento grid */
+  /* 4: Spatial — 2-pane Liquid Glass shell (Main pane left w/ inset hero + 4 play-orb cards, Companion right) */
   [LY_SPATIAL] = {
     .id = LY_SPATIAL, .name = "Spatial", .storeVal = "4", .curated = 1,
-    .rowsTop = 112.0f, .sideMargin = 48.0f, .cardGap = 24.0f,
-    .posterW = 332.0f, .posterH = 326.0f, .wideW = 356.0f, .wideH = 200.0f, .roundD = 148.0f,
-    .cardRadius = 26.0f, .heroRadius = 30.0f, .panelRadius = 30.0f,
-    .titlePx = 26.0f, .titleGapTop = 0.0f, .titleGapBot = 20.0f, .rowGapAfter = 60.0f,
+    .rowsTop = 104.0f, .sideMargin = 48.0f, .cardGap = 20.0f,
+    .posterW = 302.0f, .posterH = 356.0f, .wideW = 302.0f, .wideH = 226.0f, .roundD = 148.0f,
+    .cardRadius = 24.0f, .heroRadius = 28.0f, .panelRadius = 32.0f,
+    .titlePx = 25.0f, .titleGapTop = 0.0f, .titleGapBot = 16.0f, .rowGapAfter = 48.0f,
     .subBandH = 0.0f, .rankGutter = 0.0f,
-    .heroPadX = 44.0f, .heroMaxW = 700.0f, .heroMaxLogoW = 430.0f, .heroMaxLogoH = 110.0f,
-    .heroDescPx = 21.0f, .heroDescLh = 29.0f,
-    .scrimLeftW = 1120.0f, .scrimLeftAlpha = 0.92f,
-    .scrimTopH = 150.0f, .scrimTopAlpha = 0.57f,
-    .scrimBotY = 430.0f, .scrimBotAlpha = 0.92f,
-    .pageBg = 0x0e1018u,
-    .glassFillAlpha = 0.54f, .glassEdgeAlpha = 0.22f, .glassSpecAlpha = 0.10f,
+    .heroPadX = 40.0f, .heroMaxW = 680.0f, .heroMaxLogoW = 460.0f, .heroMaxLogoH = 98.0f,
+    .heroDescPx = 20.0f, .heroDescLh = 28.0f,
+    .scrimLeftW = 1060.0f, .scrimLeftAlpha = 0.92f,
+    .scrimTopH = 150.0f, .scrimTopAlpha = 0.62f,
+    .scrimBotY = 390.0f, .scrimBotAlpha = 0.94f,
+    .pageBg = 0x0b0d14u,
+    .glassFillAlpha = 0.58f, .glassEdgeAlpha = 0.22f, .glassSpecAlpha = 0.10f,
     .scaleMax = 100, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 1,
   },
-  /* 5: Marquee — High-impact hero billboard with sleek shelves & Top 10 ranking */
+  /* 5: Spotlight — Symmetrical centered theatrical stage + floating 5-up bottom dock */
   [LY_MARQUEE] = {
-    .id = LY_MARQUEE, .name = "Marquee", .storeVal = "5", .curated = 1,
-    .rowsTop = 518.0f, .sideMargin = 56.0f, .cardGap = 16.0f,
-    .posterW = 232.0f, .posterH = 348.0f, .wideW = 416.0f, .wideH = 234.0f, .roundD = 156.0f,
-    .cardRadius = 14.0f, .heroRadius = 0.0f, .panelRadius = 0.0f,
-    .titlePx = 28.0f, .titleGapTop = 14.0f, .titleGapBot = 18.0f, .rowGapAfter = 24.0f,
-    .subBandH = 0.0f, .rankGutter = 92.0f,
-    .heroPadX = 56.0f, .heroMaxW = 760.0f, .heroMaxLogoW = 540.0f, .heroMaxLogoH = 128.0f,
-    .heroDescPx = 24.0f, .heroDescLh = 33.0f,
-    .scrimLeftW = 1140.0f, .scrimLeftAlpha = 0.97f,
-    .scrimTopH = 175.0f, .scrimTopAlpha = 0.74f,
-    .scrimBotY = 410.0f, .scrimBotAlpha = 1.0f,
-    .pageBg = 0x0a0a0eu,
-    .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
-    .scaleMax = 130, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
-  },
-  /* 6: Gallery — Calm slate showcase with zero-overlay metadata underneath cards */
-  [LY_GALLERY] = {
-    .id = LY_GALLERY, .name = "Gallery", .storeVal = "6", .curated = 1,
-    .rowsTop = 504.0f, .sideMargin = 56.0f, .cardGap = 22.0f,
-    .posterW = 244.0f, .posterH = 366.0f, .wideW = 392.0f, .wideH = 220.0f, .roundD = 160.0f,
-    .cardRadius = 14.0f, .heroRadius = 0.0f, .panelRadius = 0.0f,
-    .titlePx = 29.0f, .titleGapTop = 18.0f, .titleGapBot = 22.0f, .rowGapAfter = 32.0f,
-    .subBandH = 58.0f, .rankGutter = 0.0f,
-    .heroPadX = 56.0f, .heroMaxW = 760.0f, .heroMaxLogoW = 500.0f, .heroMaxLogoH = 122.0f,
+    .id = LY_MARQUEE, .name = "Spotlight", .storeVal = "5", .curated = 1,
+    .rowsTop = 636.0f, .sideMargin = 96.0f, .cardGap = 26.0f,
+    .posterW = 272.0f, .posterH = 310.0f, .wideW = 316.0f, .wideH = 190.0f, .roundD = 150.0f,
+    .cardRadius = 18.0f, .heroRadius = 0.0f, .panelRadius = 30.0f,
+    .titlePx = 26.0f, .titleGapTop = 10.0f, .titleGapBot = 14.0f, .rowGapAfter = 24.0f,
+    .subBandH = 0.0f, .rankGutter = 0.0f,
+    .heroPadX = 260.0f, .heroMaxW = 980.0f, .heroMaxLogoW = 660.0f, .heroMaxLogoH = 132.0f,
     .heroDescPx = 23.0f, .heroDescLh = 32.0f,
-    .scrimLeftW = 1160.0f, .scrimLeftAlpha = 0.95f,
-    .scrimTopH = 175.0f, .scrimTopAlpha = 0.74f,
-    .scrimBotY = 400.0f, .scrimBotAlpha = 1.0f,
-    .pageBg = 0x0a0e16u,
-    .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
-    .scaleMax = 130, .hasSubBelow = 1, .hasTop10 = 0, .usesLiquidGlass = 0,
+    .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.92f,
+    .scrimTopH = 190.0f, .scrimTopAlpha = 0.72f,
+    .scrimBotY = 470.0f, .scrimBotAlpha = 0.96f,
+    .pageBg = 0x09090fu,
+    .glassFillAlpha = 0.60f, .glassEdgeAlpha = 0.22f, .glassSpecAlpha = 0.09f,
+    .scaleMax = 115, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
+  },
+  /* 6: Showcase — Kinetic Coverflow poster carousel + top row pill tabs + bottom caption */
+  [LY_GALLERY] = {
+    .id = LY_GALLERY, .name = "Showcase", .storeVal = "6", .curated = 1,
+    .rowsTop = 182.0f, .sideMargin = 56.0f, .cardGap = 28.0f,
+    .posterW = 356.0f, .posterH = 534.0f, .wideW = 544.0f, .wideH = 306.0f, .roundD = 220.0f,
+    .cardRadius = 26.0f, .heroRadius = 28.0f, .panelRadius = 28.0f,
+    .titlePx = 28.0f, .titleGapTop = 0.0f, .titleGapBot = 16.0f, .rowGapAfter = 24.0f,
+    .subBandH = 190.0f, .rankGutter = 0.0f,
+    .heroPadX = 340.0f, .heroMaxW = 1240.0f, .heroMaxLogoW = 520.0f, .heroMaxLogoH = 92.0f,
+    .heroDescPx = 22.0f, .heroDescLh = 30.0f,
+    .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.92f,
+    .scrimTopH = 190.0f, .scrimTopAlpha = 0.72f,
+    .scrimBotY = 580.0f, .scrimBotAlpha = 0.98f,
+    .pageBg = 0x090b13u,
+    .glassFillAlpha = 0.54f, .glassEdgeAlpha = 0.22f, .glassSpecAlpha = 0.10f,
+    .scaleMax = 115, .hasSubBelow = 1, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
 };
 
@@ -114,8 +114,9 @@ int home_layout_valid(int ly) {
          ly == LY_SPATIAL || ly == LY_MARQUEE || ly == LY_GALLERY;
 }
 
+/* Only Classic remains a traditional scrolling horizontal-shelf layout. */
 int home_is_shelf_layout(int ly) {
-  return ly == LY_CLASSIC || ly == LY_MARQUEE || ly == LY_GALLERY;
+  return ly == LY_CLASSIC;
 }
 
 const LayoutTokens *home_tokens(int ly) {
