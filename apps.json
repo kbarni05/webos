@@ -16,16 +16,16 @@
       "fullDescriptionUrl": "api/apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "1.2.64",
+        "version": "1.2.65",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.64 with Netflix-style genres, sub-catalog filters, localized titles, auto-failover, MKV track peek, Cloud Sync, AI companion, and stability hardening.",
+        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.65 with 5 modern Home Studio layouts (Classic, Spatial Liquid Glass Bento, Marquee, Cinema, Gallery), refreshed Origin branding, calmer Discover with Surprise me, stronger bright-backdrop readability, and couch-ready Detail & Player submenus.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.64/tv.stremioorigin.app_1.2.64_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.65/tv.stremioorigin.app_1.2.65_arm.ipk",
         "ipkHash": {
-          "sha256": "b46a73ab41ca61a4cb04095c9521e9c6c848356df4bb8a4761558837f44871ae"
+          "sha256": "e5811c001a976072f39c3021b0960aac5ace2c38beada9a79c5d8cdecc45c8b3"
         }
       }
     }

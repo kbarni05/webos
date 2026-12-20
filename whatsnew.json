@@ -1,20 +1,20 @@
 {
-  "version": "1.2.64",
+  "version": "1.2.65",
   "items": [
     {
+      "icon": "st_layout",
+      "title": "5 Modern Home Studio Layouts",
+      "text": "Choose between Classic, Spatial (Liquid Glass Bento with real blurred FBO refraction), Marquee (Top 10 ranking), Cinema, and Gallery (clean metadata below cards) — all harmonized with your dynamic Accent Colour."
+    },
+    {
+      "icon": "g_spark",
+      "title": "Refreshed Origin Brand & Bright-Backdrop Clarity",
+      "text": "New optically centered Origin medallion across launcher tiles, splash, sign-in, and About, paired with stronger scrims, two-step card fades, and smooth bottom-edge dissolves for crisp readability on bright artwork."
+    },
+    {
       "icon": "set_look",
-      "title": "Netflix-Style Genres & Sub-Catalog Filters",
-      "text": "Discover now features a 2-tier Liquid Glass filter bar with per-catalog genre and extra sub-catalog filters (genre, year, sort, language, country, rating, network) plus 14 curated color-gradient genre collections."
-    },
-    {
-      "icon": "similar",
-      "title": "Localized Titles Everywhere",
-      "text": "Cards across Discover, Home, Library, Collections, and More like this now automatically display localized titles and posters via TMDB when using Hungarian or other non-English UI languages."
-    },
-    {
-      "icon": "ps_seek",
-      "title": "Deep Stability, Memory & Safety Hardening",
-      "text": "Fixed PGS/VobSub leaks, relay OOM/race/UI-freeze edge cases, MKV header overflow guards, Cloud Sync 512 B values & immediate local scans, Trakt reload cleanup, stream info UAF, 64-bit Nerds mutex safety, and added core_safety unit tests (5/5 suites green)."
+      "title": "Calmer Discover & Couch-Ready Detail / Player Menus",
+      "text": "Discover now keeps chip rails calm with a 1-tap Surprise me button, a bottom focus caption pill, and smart addon disambiguation; Detail and Player submenus received stronger frosted contrast and crisper typography."
     },
     "And much more."
   ],
