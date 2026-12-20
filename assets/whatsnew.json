@@ -1,20 +1,20 @@
 {
-  "version": "1.2.67",
+  "version": "1.2.68",
   "items": [
     {
-      "icon": "ps_seek",
-      "title": "Framed Trailers in Split & Spatial",
-      "text": "Trailers now punch cleanly into Split's rounded artwork viewport and Spatial's hero card with zero hidden audio or stray bottom-strip holes, while Spotlight and Showcase veils melt smoothly behind background trailers."
-    },
-    {
       "icon": "st_layout",
-      "title": "Crisp 2:3 Posters, Working Hero Buttons & Live TV",
-      "text": "Fixed Spotlight's stretched posters to exact 2:3 (centered 7-up dock), wired Spatial's Details and ... (context menu) buttons for remote OK, made Split's Play/Details buttons clickable, and polished Live TV rows across Showcase and Spotlight."
+      "title": "Native C + GLES + Clay v0.14 Design System",
+      "text": "Replaced purple haze, stacked glass borders, and pill clutter with a calm neutral obsidian foundation inspired by Apple TV, Infuse, and MUBI — strict 8px spacing, crisp focus rings, and zero per-frame layout allocations."
     },
     {
       "icon": "g_spark",
-      "title": "Classic Greeting Pill & Clean Blue-Key Switching",
-      "text": "Fixed the Classic time-of-day greeting / resume pill visibility below the top bar, cleaned up trailer teardown when cycling layouts with Blue, and fixed RTL chevron order in Spatial."
+      "title": "5 Calm Matte Home Layouts",
+      "text": "Rebuilt Classic, Spatial (real Clay v0.14 flexbox without full-screen blur FBO RAM overhead), Compact (7-up 2:3 strip), Split (borderless editorial column + trailer viewport), and Editorial (matte Coverflow carousel)."
+    },
+    {
+      "icon": "ps_seek",
+      "title": "Full-Canvas Detail Screen & Cleaner Advisories",
+      "text": "Movie and series pages now use full-canvas neutral scrims, borderless inline IMDb/RT/Meta/Trakt/TMDB scores, and quiet inline content advisories with Profanity prioritized first."
     },
     "And much more."
   ],

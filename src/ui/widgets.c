@@ -97,7 +97,7 @@ float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int alig
 #define PH_SPEED 640.0f /* units a second: a calm gleam crosses a poster in about half a second, one every 2.2 s */
 #define PH_PEAK 0.105f  /* the light's strength at its middle: a soft gleam on frosted glass, never a white band */
 #define PH_HALF 370.0f  /* half the main swell's width */
-#define PH_TINT RGB(0xdc, 0xd8, 0xf2) /* a cool lavender white: the light takes the surface's hue */
+#define PH_TINT RGB(0xe4, 0xe4, 0xe7) /* neutral calm zinc highlight */
 void gfx_xform_point(float *x, float *y); /* layout -> screen with the current transform (gfx.c) */
 static float ph_swell(float d, float half) { float x = 1 - fabsf(d) / half; if (x <= 0) return 0; return x * x * x * (x * (x * 6 - 15) + 10); } /* wide soft swell: an S-curve, no core, no edge */
 static float ph_profile(float d) { return ph_swell(d, PH_HALF) + 0.30f * ph_swell(d + PH_HALF * 0.64f, PH_HALF * 0.42f); } /* a comet: the main swell with a quieter echo trailing behind it */
@@ -173,7 +173,7 @@ static float ph_at(float ph, int rtl, float x, float y) {
   gfx_xform_point(&x, &y); float X = ph_lx(x, rtl) - ph; X = fmodf(X, PH_P); if (X < 0) X += PH_P;
   return ph_tile(X, clampf(y - PH_Y0, 0, PH_VH));
 }
-#define PH_SURF RGB(0x1e, 0x1c, 0x27)
+#define PH_SURF RGB(0x16, 0x16, 0x1a)
 void ph_surface(float x, float y, float w, float h, float r) { gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, 0.062f), col_mix(PH_SURF, 0xffffffffu, 0.014f)); if (w > 8 && h > 8) gfx_ring(x, y, w, h, r, 1, WHITE_A(12)); }
 void ph_wait(float x, float y, float w, float h, float r) { ph_box(x, y, w, h, r); }
 void ph_box(float x, float y, float w, float h, float r) {
@@ -643,7 +643,7 @@ float live_mark(float x, float y, float sc, int rtl, float *k3, int st, int row,
     int cp = (int)(18 * sc + 0.5f); text_draw(T("Checking…"), rtl ? x - 28 * sc : x + 28 * sc, ccy - text_line_height(cp) / 2, cp, 600, WHITE_A(150), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); }
   if (ka[1] > 0.01f) { gfx_opacity_push(ka[1]); uint32_t g = WHITE_A(120); float ix = rtl ? x - is : x;
     icon_draw("wn_live", ix, y, is, g);
-    for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 3.4f * sc, under ? under : RGB(10, 9, 15)); } /* the strike, cut out of the sign */
+    for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 3.4f * sc, under ? under : RGB(9, 9, 11)); } /* the strike, cut out of the sign */
     for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 1.6f * sc, g); }
     int op = (int)(18 * sc + 0.5f); if (row) text_draw(T("Off air"), rtl ? x - is - 10 * sc : x + is + 10 * sc, y + ch / 2 - text_line_height(op) / 2, op, 600, WHITE_A(140), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     else text_draw(T("Off air"), x, y + is + 6 * sc, op, 600, WHITE_A(140), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); }

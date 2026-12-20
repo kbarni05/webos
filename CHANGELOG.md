@@ -1,5 +1,15 @@
 # Changelog (recent releases)
 
+## v1.2.68
+- **Native C + GLES + Clay v0.14 Design System Foundation (`src/ui/ds.*`, `src/ui/clay_gl.*`, `third_party/clay.h`):**
+  - Replaced synthetic Dribbble/glass-soup styling (purple radial haze, nested glass borders, specular strips, pill clutter) with a calm neutral obsidian foundation inspired by Apple TV / Infuse / MUBI (`#09090B` / `#121216` / `#1A1A20` / `#222229`), strict 8px spacing rhythm, single optical typography ramp, and crisp neutral focus rings.
+  - Embedded official `nicbarker/clay` v0.14 (`CLAY_DISABLE_SIMD=1`, 1 MiB static arena, zero per-frame `malloc`) with RTL-aware flexbox layout computation pixel-aligned with `home_spatial_geom()`.
+- **5 Calm Matte Home Layouts (Backwards-Compatible `homeStyle` IDs):**
+  - Rebuilt **Classic**, **Spatial** (real Clay v0.14 2-pane matte Bento, disabled redundant full-screen blur FBO for lower TV RAM), **Compact** (formerly *Spotlight*, ID `"5"` — 7-up 2:3 strip), **Split** (borderless obsidian editorial column + unobstructed right artwork/trailer viewport), and **Editorial** (formerly *Showcase*, ID `"6"` — calm charcoal Coverflow carousel with exact `14px` wide-card corners, neutral chevrons, `ds_progress`, and pixel-matched button hit targets).
+- **Full-Canvas Detail Screen & Shared UI Hygiene:**
+  - Reworked `detail.c` with full-canvas neutral obsidian scrims, quiet `1px` poster hairline rims, borderless inline Ratings scores (IMDb/RT/Meta/Trakt/TMDB), and borderless inline pre-play Content Advisories (*Profanity* prioritized first with semantic dot + text).
+  - Neutralized placeholder surfaces/gleams (`widgets.c`) and Discover's bottom focus caption bar, added missing Hungarian translations (`TOP 10`, `Compact`, `Editorial`, and release notes), and fixed compiler warnings to 0 errors / 0 warnings.
+
 ## v1.2.67
 - **Home Studio Layouts — Deep Audit & Stability Hotfix (9 Bugs Resolved):**
   - **Trailers in Split & Spatial (`gfx_hole` + `board_trailer_boxed()`):** Background and card trailers now play directly inside Split's rounded right artwork viewport (`sg.art`) and Spatial's inset hero card (`sg.hero`) with proper video-plane hole punching, softened scrims during playback, and no duplicate black hole on Split's bottom 16:9 strip. `Spotlight` and `Showcase` veils also melt cleanly (`78%`) behind fullscreen background trailers.

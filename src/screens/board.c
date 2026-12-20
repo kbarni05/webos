@@ -19,6 +19,8 @@
 #include "core/discgenre.h"
 #include "screens/aipick.h"
 #include "ui/glass.h"
+#include "ui/ds.h"
+#include "ui/clay_gl.h"
 #include "ui/icon.h"
 #include "ui/gfx.h"
 #include "ui/shared.h"
@@ -2804,26 +2806,24 @@ static void ci_draw(Board *b, float A) {
         if (btr_playing()) playing_mark(sg.art.x, sg.art.y, sg.art.h, tk);
       }
     }
-    /* Optical top glass bevel + whisper-thin bottom vignette only — zero muddy gradient over faces */
-    gfx_rrect_h(sg.art.x + tok->heroRadius * 0.6f, sg.art.y + 1.0f, sg.art.w - tok->heroRadius * 1.2f, 1.5f, 0.75f, WHITE_A(65), WHITE_A(12));
-    gfx_rrect_v(sg.art.x, sg.art.y + sg.art.h * 0.80f, sg.art.w, sg.art.h * 0.20f, tok->heroRadius, BLACK_A(0), BLACK_A(110));
+    /* Crisp 1px hairline border — zero specular white top strip */
+    gfx_rrect_v(sg.art.x, sg.art.y + sg.art.h * 0.84f, sg.art.w, sg.art.h * 0.16f, tok->heroRadius, BLACK_A(0), BLACK_A(80));
     gfx_clip_pop();
-    gfx_ring(sg.art.x, sg.art.y, sg.art.w, sg.art.h, tok->heroRadius, 1.35f, WHITE_A(62));
-    /* Floating Magic Remote index & chevron pill on bottom-trailing corner of artwork viewport */
+    gfx_ring(sg.art.x, sg.art.y, sg.art.w, sg.art.h, tok->heroRadius, 1.0f, DS_HAIRLINE_STRONG);
+    /* Quiet matte index & chevron pill on bottom-trailing corner of artwork viewport */
     if (row_on(b, LS.ciRow) && b->rows[LS.ciRow].items.n > 1) {
       Row *cr = &b->rows[LS.ciRow];
       char nb[32]; snprintf(nb, sizeof nb, "%02d / %02d", cr->col + 1, cr->items.n);
-      float nw = text_width(nb, 15, 700, 0.8f) + 22;
-      float pillW = 36 + nw + 36, pillH = 38;
-      float px = rtl ? sg.art.x + 20 : sg.art.x + sg.art.w - 20 - pillW;
-      float py = sg.art.y + sg.art.h - 20 - pillH;
-      gfx_rrect(px, py, pillW, pillH, pillH * 0.5f, RGBA(12, 14, 22, 192));
-      gfx_ring(px, py, pillW, pillH, pillH * 0.5f, 1.1f, WHITE_A(64));
-      hit_add(px, py, 36, pillH, NULL, ci_hit_step, rtl ? 1 : -1, 0);
-      chev_draw(px + 20, py + pillH * 0.5f, 0.85f, 1, WHITE_A(240));
-      text_draw(nb, px + pillW * 0.5f, py + pillH * 0.5f - text_line_height(15) * 0.5f, 15, 700, WHITE_A(240), 0.8f, 0, ALIGN_CENTER);
-      hit_add(px + pillW - 36, py, 36, pillH, NULL, ci_hit_step, rtl ? -1 : 1, 0);
-      chev_draw(px + pillW - 20, py + pillH * 0.5f, 0.85f, 0, WHITE_A(240));
+      float nw = text_width(nb, 14, 600, 0.6f) + 20;
+      float pillW = 32 + nw + 32, pillH = 34;
+      float px = rtl ? sg.art.x + 16 : sg.art.x + sg.art.w - 16 - pillW;
+      float py = sg.art.y + sg.art.h - 16 - pillH;
+      gfx_rrect(px, py, pillW, pillH, pillH * 0.5f, 0xCC09090Bu);
+      hit_add(px, py, 32, pillH, NULL, ci_hit_step, rtl ? 1 : -1, 0);
+      chev_draw(px + 18, py + pillH * 0.5f, 0.80f, 1, DS_TEXT_1);
+      text_draw(nb, px + pillW * 0.5f, py + pillH * 0.5f - text_line_height(14) * 0.5f, 14, 600, DS_TEXT_1, 0.6f, 0, ALIGN_CENTER);
+      hit_add(px + pillW - 32, py, 32, pillH, NULL, ci_hit_step, rtl ? -1 : 1, 0);
+      chev_draw(px + pillW - 18, py + pillH * 0.5f, 0.80f, 0, DS_TEXT_1);
     }
     gfx_opacity_pop();
   }
@@ -2883,7 +2883,7 @@ static void lay_backdrop(Board *b) {
   else if (ly == LY_GALLERY) home_gallery_veils(lay_theme(b), A);
   else if (ly == LY_SPATIAL) home_spatial_veils(lay_theme(b), A, &ltK);
   else if (ly == LY_UNFOLD) lay_tint(b, A); }
-int board_spatial_glass(void) { return SCR == SCR_HOME && style_shown() == LY_SPATIAL; }
+int board_spatial_glass(void) { return 0; /* Spatial uses calm matte DS surfaces — saves a full-screen FBO on TV RAM */ }
 int board_trailer_boxed(void) { return SCR == SCR_HOME && (style_shown() == LY_SPATIAL || style_shown() == LY_CINEMA); }
 /* the top bar's glass and the studio's: what Home's layout draws over the backdrop, baked into lg_bake */
 void board_glass_under(void) { if (SCR != SCR_HOME || !style_shown()) return; lay_backdrop(&boards[0]); }
@@ -2901,27 +2901,6 @@ static void sp_hit_shelf(int ri, int ci) { Board *b = &boards[0]; if (!sp_row_ok
 static void sp_hit_hero_focus(int btn, int _) { (void)_; Board *b = &boards[0]; if (b->kind == 0 && ED.on) return; topNav.active = 0; SP.zone = 0; SP.heroBtn = btn; }
 static void sp_hit_hero_act(int btn, int _) { (void)_; Board *b = &boards[0]; if (b->kind == 0 && ED.on) return; topNav.active = 0; SP.zone = 0; SP.heroBtn = btn; const Item *it = sp_focused_item(b); if (it) { if (btn == 0) app_open_item(it); else if (btn == 2 && app_card_menu_hook) app_card_menu_hook(it); else { DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); } } }
 static void sp_hit_hero_step(int dir, int _) { (void)_; Board *b = &boards[0]; if (b->kind == 0 && ED.on) return; Row *r = sp_row_ok(b, b->rowIdx) ? &b->rows[b->rowIdx] : NULL; if (!r || r->items.n < 2) return; int nc = r->col + dir; if (nc < 0) nc = r->items.n - 1; if (nc >= r->items.n) nc = 0; r->col = nc; slide_row(r); hero_soon(b, hs_ms(b)); sound_focus(); }
-static const char *sp_item_chip(const Item *it, char *buf, size_t cap) {
-  buf[0] = 0;
-  if (live_type(it->type)) { snprintf(buf, cap, "%s", T("LIVE")); return buf; }
-  if (it->cw && it->videoId[0]) { ep_tag(it, buf, cap); if (buf[0]) return buf; }
-  if (it->metaLine[0]) {
-    const char *p = it->metaLine; size_t k = 0;
-    while (*p && k < cap - 1 && !(*p == '\xc2' && p[1] == '\xb7') && *p != '|') buf[k++] = *p++;
-    while (k && buf[k - 1] == ' ') k--;
-    buf[k] = 0;
-    if (buf[0]) return buf;
-  }
-  const cJSON *m = sb_meta_cached(it->type, it->id);
-  if (m) {
-    const cJSON *gs = js_arr(m, "genres");
-    if (gs && cJSON_GetArraySize(gs) > 0) { const char *g = cJSON_GetStringValue(cJSON_GetArrayItem(gs, 0)); if (g && g[0]) { snprintf(buf, cap, "%s", T(g)); return buf; } }
-    const char *rt = js_str(m, "imdbRating", "");
-    if (rt && rt[0]) { snprintf(buf, cap, "IMDb %s", rt); return buf; }
-  }
-  snprintf(buf, cap, "%s", T(!strcmp(it->type, "series") ? "Series" : "Movie"));
-  return buf;
-}
 static const char *sp_item_desc(const Item *it) {
   if (tmdb_wanted(it->id)) { const TmdbLoc *L = tmdb_loc(it->type, it->id, 1); if (L && L->overview && L->overview[0]) return L->overview; }
   if (it->description[0]) return it->description;
@@ -2934,18 +2913,33 @@ static void sp_draw(Board *b, float A) {
   sp_collect(b);
   int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   int act = focusOn(b);
-  SpatialGeom sg = home_spatial_geom(SB_W, SB_H, rtl);
   const LayoutTokens *tok = home_tokens(LY_SPATIAL);
+  /* Real Clay v0.14 declarative flexbox layout (zero per-frame malloc, RTL-aware) */
+  DsSpatialLayout cl;
+  ds_clay_compute_spatial(SB_W, SB_H, tok->rowsTop, tok->sideMargin, 28.0f, rtl, &cl);
+  SpatialGeom sg = home_spatial_geom(SB_W, SB_H, rtl);
+  if (cl.mainPane.w > 0) {
+    sg.mainPane = cl.mainPane;
+    sg.hero = cl.hero;
+    sg.shelfHeader = cl.shelfHeader;
+    sg.shelfCards = cl.shelfCards;
+    sg.side = cl.side;
+    sg.featPanel = cl.featPanel;
+    sg.cwPanel = cl.cwPanel;
+    sg.main = (FxRect){ cl.hero.x, cl.hero.y, cl.hero.w, cl.mainPane.h - 46.0f };
+    sg.cardGap = 20.0f;
+    sg.cardW = (sg.main.w - sg.cardGap * 3.0f) / 4.0f;
+    sg.cardH = sg.shelfCards.h;
+  }
   gfx_opacity_push(A);
 
-  /* ---- Leading Main Glass Pane (Hero + 4 Rich Play-Orb Cards — matches reference photo!) ---- */
+  /* ---- Leading Matte Main Container (Clay v0.14) ---- */
   sp_glass_panel(sg.mainPane.x, sg.mainPane.y, sg.mainPane.w, sg.mainPane.h, tok->panelRadius, A, 5);
 
   float hX = sg.hero.x, hY = sg.hero.y, hW = sg.hero.w, hH = sg.hero.h;
   const Item *hi = sp_focused_item(b);
-  gfx_shadow(hX, hY + 12, hW, hH, tok->heroRadius, 30, BLACK_A(130));
   gfx_clip_push(hX, hY, hW, hH);
-  gfx_rrect(hX, hY, hW, hH, tok->heroRadius, RGB(18, 20, 28));
+  gfx_rrect(hX, hY, hW, hH, tok->heroRadius, 0xFF16161Bu);
   float spTrK = 0.0f;
   if (hi) {
     char bu[512]; const char *art = sb_bg_mid(hi, bu, sizeof bu);
@@ -2955,216 +2949,136 @@ static void sp_draw(Board *b, float A) {
     if (spTrK > 0.001f) gfx_hole(hX, hY, hW, hH, tok->heroRadius, spTrK);
   }
   {
-    int saH = (int)(236.0f * (1.0f - 0.52f * spTrK));
-    int saV = (int)(232.0f * (1.0f - 0.48f * spTrK));
-    if (!rtl) gfx_rrect_h(hX, hY, hW * 0.78f, hH, tok->heroRadius, RGBA(10, 12, 20, saH), RGBA(10, 12, 20, 0));
-    else gfx_rrect_h(hX + hW * 0.22f, hY, hW * 0.78f, hH, tok->heroRadius, RGBA(10, 12, 20, 0), RGBA(10, 12, 20, saH));
-    gfx_rrect_v(hX, hY + hH * 0.42f, hW, hH * 0.58f, tok->heroRadius, RGBA(10, 12, 20, 0), RGBA(10, 12, 20, saV));
+    int saH = (int)(224.0f * (1.0f - 0.52f * spTrK));
+    int saV = (int)(220.0f * (1.0f - 0.48f * spTrK));
+    if (!rtl) gfx_rrect_h(hX, hY, hW * 0.74f, hH, tok->heroRadius, RGBA(9, 9, 11, saH), RGBA(9, 9, 11, 0));
+    else gfx_rrect_h(hX + hW * 0.26f, hY, hW * 0.74f, hH, tok->heroRadius, RGBA(9, 9, 11, 0), RGBA(9, 9, 11, saH));
+    gfx_rrect_v(hX, hY + hH * 0.45f, hW, hH * 0.55f, tok->heroRadius, RGBA(9, 9, 11, 0), RGBA(9, 9, 11, saV));
   }
   if (hi) {
     HeroView *v = &b->view;
     int match = b->heroSet && !strcmp(b->viewIt.id, hi->id);
-    float tx = rtl ? hX + hW - 40 : hX + 40, maxW = tok->heroMaxW;
-    /* Top-left row eyebrow pill (pulsing red dot for LIVE) */
-    char badgeTxt[96];
+    float tx = rtl ? hX + hW - 36 : hX + 36, maxW = tok->heroMaxW;
+    /* Plain quiet eyebrow — no bordered pill clutter */
     int isLive = live_type(hi->type);
-    if (isLive) snprintf(badgeTxt, sizeof badgeTxt, "%s", T("LIVE"));
-    else if (b->rowIdx >= 0 && b->rowIdx < b->n) snprintf(badgeTxt, sizeof badgeTxt, "%s", T(b->rows[b->rowIdx].title));
-    else snprintf(badgeTxt, sizeof badgeTxt, "%s", T("Trending now"));
-    float bw0 = text_width(badgeTxt, 16, 700, 0.3f) + 46, bx0 = rtl ? tx - bw0 : tx;
-    gfx_rrect(bx0, hY + 28, bw0, 34, 17, isLive ? RGBA(0xd8, 0x32, 0x3c, 232) : RGBA(16, 18, 28, 175));
-    gfx_ring(bx0, hY + 28, bw0, 34, 17, 1.0f, isLive ? RGBA(255, 130, 130, 160) : WHITE_A(65));
-    float dotX = rtl ? bx0 + bw0 - 16 : bx0 + 16;
-    if (isLive) { float pu = 0.5f + 0.5f * sinf((float)app_now() * 3.5f); gfx_circle(dotX, hY + 45, 7 + 4 * pu, RGBA(255, 90, 90, (int)(110 * (1 - pu)))); gfx_circle(dotX, hY + 45, 4.8f, WHITE_A(255)); }
-    else gfx_circle(dotX, hY + 45, 4.5f, col_mix(ACC, WHITE_A(255), 0.28f) | 0xff000000u);
-    text_draw(badgeTxt, rtl ? bx0 + bw0 - 28 : bx0 + 28, hY + 45 - text_line_height(16) * 0.5f, 16, 700, WHITE_A(252), 0.3f, 0, al);
-    /* Meta pill chip */
-    char chip[64]; sp_item_chip(hi, chip, sizeof chip);
-    float my = hY + 116;
-    if (chip[0]) {
-      float cw0 = text_width(chip, 15, 700, 0.2f) + 26, cx0 = rtl ? tx - cw0 : tx;
-      gfx_rrect(cx0, my, cw0, 30, 15, RGBA(255, 255, 255, 32));
-      gfx_ring(cx0, my, cw0, 30, 15, 1.0f, WHITE_A(56));
-      text_draw(chip, cx0 + cw0 * 0.5f, my + 15 - text_line_height(15) * 0.5f, 15, 700, WHITE_A(245), 0.2f, 0, ALIGN_CENTER);
-      if (match && v->metaLine[0]) text_draw(v->metaLine, rtl ? cx0 - 14 : cx0 + cw0 + 14, my + 15 - text_line_height(17) * 0.5f, 17, 600, WHITE_A(210), 0, maxW - cw0 - 20, al);
-    }
+    const char *badgeTxt = isLive ? T("LIVE") : (b->rowIdx >= 0 && b->rowIdx < b->n) ? T(b->rows[b->rowIdx].title) : T("Trending now");
+    text_draw(badgeTxt, tx, hY + 30, DS_T_MICRO, 600, isLive ? RGB(0xe5, 0x39, 0x35) : DS_TEXT_3, 1.0f, maxW, al);
     /* Title / Logo */
-    float hy = hY + 162;
+    float hy = hY + 132;
     if (match && v->logo[0]) {
       float lw, lh; GLuint lt;
       if (logo_fit(v->logo, tok->heroMaxLogoW, tok->heroMaxLogoH, &lw, &lh, &lt)) {
         gfx_image(lt, rtl ? tx - lw : tx, hy, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
-        hy += lh + 12;
-      } else hy += text_draw_wrapped(card_loc_name(hi), tx, hy, maxW, 2, 48, 800, WHITE_A(255), -1.1f, al, 52) * 52 + 8;
+        hy += lh + 14;
+      } else hy += text_draw_wrapped(card_loc_name(hi), tx, hy, maxW, 2, 46, 700, DS_TEXT_1, -1.0f, al, 50) * 50 + 10;
     } else {
-      hy += text_draw_wrapped(card_loc_name(hi), tx, hy, maxW, 2, 48, 800, WHITE_A(255), -1.1f, al, 52) * 52 + 8;
+      hy += text_draw_wrapped(card_loc_name(hi), tx, hy, maxW, 2, 46, 700, DS_TEXT_1, -1.0f, al, 50) * 50 + 10;
     }
-    /* 2-line teaser description */
+    if (match && v->metaLine[0]) {
+      text_draw(v->metaLine, tx, hy, 18, 500, DS_TEXT_2, 0.1f, maxW, al);
+      hy += text_line_height(18) + 10;
+    }
     const char *desc = match && v->desc[0] ? v->desc : sp_item_desc(hi);
     if (desc && desc[0]) {
-      int dn = 0; const char *fit = desc_fit_w(desc, maxW, 2, (int)tok->heroDescPx, 500, &dn);
-      if (dn > 0) text_draw_wrapped(fit, tx, hy, maxW, dn, (int)tok->heroDescPx, 500, WHITE_A(224), 0, al, tok->heroDescLh);
+      int dn = 0; const char *fit = desc_fit_w(desc, maxW, 2, (int)tok->heroDescPx, 400, &dn);
+      if (dn > 0) text_draw_wrapped(fit, tx, hy, maxW, dn, (int)tok->heroDescPx, 400, DS_TEXT_1, 0, al, tok->heroDescLh);
     }
-    /* Action pills: Watch + Details + circular ... button */
-    float py0 = hY + hH - 34 - 54, ph0 = 54.0f;
-    int res = hi->cw && hi->progress > 0 && !live_type(hi->type);
+    /* Calm Apple TV style CTAs: Watch + Details + ... */
+    float py0 = hY + hH - 32 - 48, ph0 = 48.0f;
+    int res = hi->cw && hi->progress > 0 && !isLive;
     const char *pLb = T(res ? "Resume" : "Watch");
-    float pW = 28 + 18 + 10 + text_width(pLb, 21, 700, 0) + 30;
-    float pX = rtl ? tx - pW : tx;
-    int fP = act && SP.zone == 0 && SP.heroBtn == 0;
-    hit_add(pX, py0, pW, ph0, sp_hit_hero_focus, sp_hit_hero_act, 0, 0);
-    gfx_rrect(pX, py0, pW, ph0, ph0 * 0.5f, WHITE_A(fP ? 255 : 242));
-    if (fP) gfx_ring_out(pX - 3, py0 - 3, pW + 6, ph0 + 6, ph0 * 0.5f + 3, 3.0f, WHITE_A(255));
-    icon_draw("play", rtl ? pX + pW - 26 - 18 : pX + 26, py0 + (ph0 - 18) * 0.5f, 18, RGBA(14, 16, 24, 255));
-    text_draw(pLb, rtl ? pX + pW - 26 - 18 - 10 : pX + 26 + 18 + 10, py0 + ph0 * 0.5f - text_line_height(21) * 0.5f, 21, 700, RGBA(14, 16, 24, 255), 0, 0, al);
-    const char *dLb = T("Details");
-    float dW = 28 + text_width(dLb, 20, 600, 0) + 28;
-    float dX = rtl ? pX - 14 - dW : pX + pW + 14;
-    int fD = act && SP.zone == 0 && SP.heroBtn == 1;
-    hit_add(dX, py0, dW, ph0, sp_hit_hero_focus, sp_hit_hero_act, 1, 0);
-    gfx_rrect(dX, py0, dW, ph0, ph0 * 0.5f, fD ? WHITE_A(68) : RGBA(22, 24, 34, 178));
-    gfx_ring(dX, py0, dW, ph0, ph0 * 0.5f, fD ? 2.4f : 1.3f, WHITE_A(fD ? 255 : 110));
-    text_draw(dLb, dX + dW * 0.5f, py0 + ph0 * 0.5f - text_line_height(20) * 0.5f, 20, 600, WHITE_A(252), 0, 0, ALIGN_CENTER);
-    /* Circular ... pill matching the reference photo */
-    float mD = ph0, mX = rtl ? dX - 12 - mD : dX + dW + 12;
+    float pW = ds_button(tx, py0, ph0, pLb, "play", 1, act && SP.zone == 0 && SP.heroBtn == 0, rtl);
+    hit_add(rtl ? tx - pW : tx, py0, pW, ph0, sp_hit_hero_focus, sp_hit_hero_act, 0, 0);
+    float dStart = rtl ? tx - pW - 12 : tx + pW + 12;
+    float dW = ds_button(dStart, py0, ph0, T("Details"), NULL, 0, act && SP.zone == 0 && SP.heroBtn == 1, rtl);
+    hit_add(rtl ? dStart - dW : dStart, py0, dW, ph0, sp_hit_hero_focus, sp_hit_hero_act, 1, 0);
+    float mD = ph0, mX = rtl ? dStart - dW - 10 - mD : dStart + dW + 10;
     int fM = act && SP.zone == 0 && SP.heroBtn == 2;
     hit_add(mX, py0, mD, mD, sp_hit_hero_focus, sp_hit_hero_act, 2, 0);
-    gfx_circle(mX + mD * 0.5f, py0 + mD * 0.5f, mD * 0.5f, fM ? WHITE_A(68) : RGBA(22, 24, 34, 178));
-    gfx_ring(mX, py0, mD, mD, mD * 0.5f, fM ? 2.4f : 1.3f, WHITE_A(fM ? 255 : 110));
-    for (int di = -1; di <= 1; di++) gfx_circle(mX + mD * 0.5f + di * 8.0f, py0 + mD * 0.5f, 2.6f, WHITE_A(245));
-    /* Bottom-trailing < / > carousel circles (always < on left, > on right; step direction mirrored for RTL) */
-    float arY = py0 + 4, arD = 46;
-    float axL = rtl ? hX + 32 : hX + hW - 32 - arD * 2 - 10;
-    float axR = axL + arD + 10;
-    gfx_circle(axL + arD * 0.5f, arY + arD * 0.5f, arD * 0.5f, RGBA(22, 24, 34, 165));
-    gfx_ring(axL, arY, arD, arD, arD * 0.5f, 1.2f, WHITE_A(75));
-    chev_draw(axL + arD * 0.5f, arY + arD * 0.5f, 1.0f, 1, WHITE_A(245));
+    gfx_circle(mX + mD * 0.5f, py0 + mD * 0.5f, mD * 0.5f, fM ? DS_SURFACE_ELEV : 0xCC18181Cu);
+    gfx_ring(mX, py0, mD, mD, mD * 0.5f, fM ? 2.0f : 1.0f, fM ? DS_FOCUS_RING : DS_HAIRLINE_STRONG);
+    for (int di = -1; di <= 1; di++) gfx_circle(mX + mD * 0.5f + di * 7.0f, py0 + mD * 0.5f, 2.2f, DS_TEXT_1);
+    /* Bottom-trailing < / > carousel circles (RTL-correct) */
+    float arY = py0 + 2, arD = 44;
+    float axL = rtl ? hX + 28 : hX + hW - 28 - arD * 2 - 8;
+    float axR = axL + arD + 8;
+    gfx_circle(axL + arD * 0.5f, arY + arD * 0.5f, arD * 0.5f, 0xCC18181Cu);
+    chev_draw(axL + arD * 0.5f, arY + arD * 0.5f, 0.9f, 1, DS_TEXT_1);
     hit_add(axL, arY, arD, arD, NULL, sp_hit_hero_step, rtl ? 1 : -1, 0);
-    gfx_circle(axR + arD * 0.5f, arY + arD * 0.5f, arD * 0.5f, RGBA(22, 24, 34, 165));
-    gfx_ring(axR, arY, arD, arD, arD * 0.5f, 1.2f, WHITE_A(75));
-    chev_draw(axR + arD * 0.5f, arY + arD * 0.5f, 1.0f, 0, WHITE_A(245));
+    gfx_circle(axR + arD * 0.5f, arY + arD * 0.5f, arD * 0.5f, 0xCC18181Cu);
+    chev_draw(axR + arD * 0.5f, arY + arD * 0.5f, 0.9f, 0, DS_TEXT_1);
     hit_add(axR, arY, arD, arD, NULL, sp_hit_hero_step, rtl ? -1 : 1, 0);
   }
-  gfx_rrect_h(hX + tok->heroRadius * 0.6f, hY + 1.0f, hW - tok->heroRadius * 1.2f, 1.6f, 0.8f, WHITE_A(78), WHITE_A(16));
   gfx_clip_pop();
-  gfx_ring(hX, hY, hW, hH, tok->heroRadius, (act && SP.zone == 0) ? 2.1f : 1.35f, WHITE_A((act && SP.zone == 0) ? 165 : 58));
+  gfx_ring(hX, hY, hW, hH, tok->heroRadius, 1.0f, (act && SP.zone == 0) ? DS_HAIRLINE_STRONG : DS_HAIRLINE);
 
-  /* ---- Main Lower Shelf: 4 Rich Rounded Portrait Cards w/ Play Orbs ---- */
+  /* ---- Main Lower Shelf: 4 Artwork-First Cards (ZERO chip/desc/orb clutter!) ---- */
   if (sp_row_ok(b, SP.shelfRow)) {
     Row *r = &b->rows[SP.shelfRow];
     float sY = sg.shelfHeader.y;
     float hdrX = rtl ? sg.main.x + sg.main.w : sg.main.x;
-    text_draw(T(r->title), hdrX, sY, 25, 800, WHITE_A(250), -0.3f, sg.main.w - 180, al);
+    ds_section_title(T(r->title), hdrX, sY, sg.main.w - 140, al);
     {
       int rn = 0, ri0 = 0;
       for (int i = 0; i < b->n; i++) if (sp_row_ok(b, i)) { rn++; if (i == SP.shelfRow) ri0 = rn; }
       char rb[32]; snprintf(rb, sizeof rb, "%d / %d", ri0, rn);
-      float rw0 = text_width(rb, 16, 600, 0) + 28, rx0 = rtl ? sg.main.x : sg.main.x + sg.main.w - rw0;
-      gfx_rrect(rx0, sY + 2, rw0, 30, 15, WHITE_A(24));
-      gfx_ring(rx0, sY + 2, rw0, 30, 15, 1.0f, WHITE_A(48));
-      text_draw(rb, rx0 + rw0 * 0.5f, sY + 17 - text_line_height(16) * 0.5f, 16, 600, WHITE_A(230), 0, 0, ALIGN_CENTER);
+      text_draw(rb, rtl ? sg.main.x : sg.main.x + sg.main.w, sY + 6, 15, 500, DS_TEXT_3, 0.3f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
     }
     float cTop = sg.shelfCards.y, cw = sg.cardW, ch = sg.cardH, gap = sg.cardGap, step = cw + gap, off = SP.shelfOff.v;
     int i0 = (int)(off / step) - 1; if (i0 < 0) i0 = 0;
     int i1 = (int)((off + sg.main.w) / step) + 1; if (i1 >= r->items.n) i1 = r->items.n - 1;
-    gfx_clip_push(sg.main.x - 14, cTop - 16, sg.main.w + 28, ch + 38);
+    gfx_clip_push(sg.main.x - 10, cTop - 12, sg.main.w + 20, ch + 28);
     for (int i = i0; i <= i1; i++) {
       const Item *it = &r->items.items[i];
       float x = rtl ? sg.main.x + sg.main.w - cw - (i * step - off) : sg.main.x + (i * step - off);
       int foc = act && SP.zone == 3 && i == r->col;
       hit_add(x, cTop, cw, ch, sp_hit_shelf, NULL, SP.shelfRow, i);
       unsigned long long lk = lift_key(r, i);
-      lift_begin_z(lk, foc, 0, x, cTop, cw, ch, tok->cardRadius, 0.04f);
+      lift_begin_z(lk, foc, 0, x, cTop, cw, ch, tok->cardRadius, 0.03f);
+      float artH = ch - 54.0f;
       char pu[512]; const char *ps = WIDE(r) ? sb_bg_mid(it, pu, sizeof pu) : sb_poster_of(it, pu, sizeof pu);
-      GLuint t = ps[0] ? img_get_shaped(ps, (int)cw, (int)ch, (int)tok->cardRadius, 1) : 0;
-      if (t) gfx_image(t, x, cTop, cw, ch, tok->cardRadius, WHITE_A(255), 0, 0, 1, 1);
-      else card_standin(it, x, cTop, cw, ch, tok->cardRadius, WIDE(r), 0);
-      gfx_rrect_v(x, cTop + ch * 0.28f, cw, ch * 0.72f, tok->cardRadius, BLACK_A(0), BLACK_A(246));
-      card_marks(it, rtl ? x + 12 : x + cw - 12 - 42, cTop + 12, rtl ? 1 : -1);
-      char chip[48]; sp_item_chip(it, chip, sizeof chip);
-      float tx = rtl ? x + cw - 18 : x + 18;
-      float pbD = 46, pbX = rtl ? x + 14 : x + cw - 14 - pbD, pbY = cTop + ch - 16 - pbD;
-      float twMax = cw - pbD - 44;
-      if (chip[0]) {
-        float mw = text_width(chip, 13, 700, 0.3f) + 20, mx = rtl ? tx - mw : tx, my = cTop + ch - 134;
-        gfx_rrect(mx, my, mw, 24, 12, RGBA(255, 255, 255, 42));
-        gfx_ring(mx, my, mw, 24, 12, 1.0f, WHITE_A(65));
-        text_draw(chip, mx + mw * 0.5f, my + 12 - text_line_height(13) * 0.5f, 13, 700, WHITE_A(252), 0.3f, 0, ALIGN_CENTER);
-      }
-      text_draw(card_loc_name(it), tx, cTop + ch - 104, 21, 800, WHITE_A(255), -0.3f, twMax, al);
-      const char *ds = sp_item_desc(it);
-      if (ds && ds[0]) {
-        int nl = 0; const char *fit = desc_fit_w(ds, twMax, 2, 13, 500, &nl);
-        if (nl > 0) text_draw_wrapped(fit, tx, cTop + ch - 76, twMax, nl, 13, 500, WHITE_A(190), 0, al, 17);
-      }
-      /* Crisp bottom micro-meta line + optional accent progress bar */
-      if (it->progress > 0) {
-        float bw = twMax, px0 = rtl ? tx - bw : tx;
-        gfx_rrect(px0, cTop + ch - 26, bw, 4, 2, WHITE_A(56));
-        float fill = bw * clampf(it->progress, 0.0f, 1.0f);
-        if (fill >= 1.0f) gfx_rrect(rtl ? px0 + bw - fill : px0, cTop + ch - 26, fill, 4, 2, col_mix(ACC, WHITE_A(255), 0.2f) | 0xff000000u);
-      } else if (it->metaLine[0]) {
-        text_draw(it->metaLine, tx, cTop + ch - 34, 12, 600, WHITE_A(170), 0.2f, twMax, al);
-      }
-      gfx_shadow(pbX, pbY + 4, pbD, pbD, pbD * 0.5f, 12, BLACK_A(130));
-      gfx_circle(pbX + pbD * 0.5f, pbY + pbD * 0.5f, pbD * 0.5f, foc ? WHITE_A(255) : WHITE_A(238));
-      icon_draw("play", pbX + 14, pbY + 13, 19, RGBA(14, 16, 24, 255));
-      if (foc) gfx_ring_out(x - 3, cTop - 3, cw + 6, ch + 6, tok->cardRadius + 3, 3.5f, WHITE_A(255));
-      else gfx_ring(x, cTop, cw, ch, tok->cardRadius, 1.0f, WHITE_A(42));
+      GLuint t = ps[0] ? img_get_shaped(ps, (int)cw, (int)artH, (int)tok->cardRadius, 1) : 0;
+      if (t) gfx_image(t, x, cTop, cw, artH, tok->cardRadius, WHITE_A(255), 0, 0, 1, 1);
+      else card_standin(it, x, cTop, cw, artH, tok->cardRadius, WIDE(r), 0);
+      if (it->progress > 0) ds_progress(x + 12, cTop + artH - 12, cw - 24, 4, it->progress, DS_TEXT_1);
+      card_marks(it, rtl ? x + 10 : x + cw - 10 - 40, cTop + 10, rtl ? 1 : -1);
+      if (foc) ds_focus_ring(x, cTop, cw, artH, tok->cardRadius, 2.5f);
+      float tx = rtl ? x + cw : x;
+      text_draw(card_loc_name(it), tx, cTop + artH + 10, 17, foc ? 700 : 600, foc ? DS_TEXT_1 : DS_TEXT_2, -0.1f, cw - 4, al);
+      if (it->metaLine[0]) text_draw(it->metaLine, tx, cTop + artH + 33, 14, 400, DS_TEXT_3, 0, cw - 4, al);
       lift_end(lk, x, cTop, cw, ch, tok->cardRadius);
     }
     gfx_clip_pop();
   }
 
-  /* ---- Trailing Floating Companion Glass Pane (Trending 16:9 + Continue Watching list) ---- */
+  /* ---- Trailing Calm Matte Companion Column (Clay v0.14) ---- */
   float sideX = sg.side.x, sideW = sg.side.w;
   float fY = sg.featPanel.y, fH = sg.featPanel.h;
-  sp_glass_panel(sideX, fY, sideW, fH, 30, A, 6);
+  sp_glass_panel(sideX, fY, sideW, fH, tok->panelRadius, A, 6);
   {
     const char *ft = (SP.featRow >= 0 && SP.featRow < b->n) ? T(b->rows[SP.featRow].title) : T("Trending now");
-    float hdrX = rtl ? sideX + sideW - 22 : sideX + 22;
-    icon_draw("star", rtl ? hdrX - 20 : hdrX, fY + 21, 20, col_mix(ACC, WHITE_A(255), 0.35f));
-    text_draw(ft, rtl ? hdrX - 30 : hdrX + 30, fY + 18, 22, 700, WHITE_A(248), -0.2f, sideW - 84, al);
+    text_draw(ft, rtl ? sideX + sideW - 22 : sideX + 22, fY + 20, 20, 600, DS_TEXT_1, -0.2f, sideW - 44, al);
   }
   for (int i = 0; i < SP.featN && i < 2; i++) {
     const Item *it = &SP.feat[i];
-    float cw = sideW - 40, ch = sg.featCardH, cx = sideX + 20, cy = fY + 62 + i * (ch + 16);
+    float cw = sideW - 40, ch = sg.featCardH, cx = sideX + 20, cy = fY + 60 + i * (ch + 16);
     int foc = act && SP.zone == 1 && SP.lFeatIdx == i;
     hit_add(cx, cy, cw, ch, sp_hit_feat, NULL, i, 0);
-    unsigned long long lk = lift_key(&SP.feat[0], 10 + i);
-    lift_begin_z(lk, foc, 0, cx, cy, cw, ch, 20, 0.04f);
     char bu[512]; const char *art = sb_bg_mid(it, bu, sizeof bu);
     if (!art[0]) art = sb_poster_of(it, bu, sizeof bu);
-    GLuint t = art[0] ? img_get_shaped(art, (int)cw, (int)ch, 20, 1) : 0;
-    if (t) gfx_image(t, cx, cy, cw, ch, 20, WHITE_A(255), 0, 0, 1, 1);
-    else card_standin(it, cx, cy, cw, ch, 20, 1, 0);
-    gfx_rrect_v(cx, cy + ch * 0.25f, cw, ch * 0.75f, 20, BLACK_A(0), BLACK_A(232));
-    {
-      char ep[32] = ""; ep_tag(it, ep, sizeof ep);
-      float px0 = rtl ? cx + 14 : cx + cw - 14 - 40, py0 = cy + ch - 14 - 40;
-      gfx_circle(px0 + 20, py0 + 20, 20, foc ? WHITE_A(252) : WHITE_A(225));
-      icon_draw("play", px0 + 12, py0 + 11, 18, RGBA(14, 16, 24, 255));
-      float tx = rtl ? cx + cw - 16 : cx + 16;
-      if (ep[0]) text_draw(ep, tx, cy + ch - 62, 14, 700, col_mix(ACC, WHITE_A(255), 0.45f), 0.4f, cw - 78, al);
-      text_draw(card_loc_name(it), tx, cy + ch - 38, 19, 700, WHITE_A(252), -0.2f, cw - 78, al);
-    }
-    if (foc) gfx_ring_out(cx - 2, cy - 2, cw + 4, ch + 4, 22, 3.0f, WHITE_A(250));
-    else gfx_ring(cx, cy, cw, ch, 20, 1.0f, WHITE_A(36));
-    lift_end(lk, cx, cy, cw, ch, 20);
+    GLuint t = art[0] ? img_get_shaped(art, (int)cw, (int)ch, 12, 1) : 0;
+    if (t) gfx_image(t, cx, cy, cw, ch, 12, WHITE_A(255), 0, 0, 1, 1);
+    else card_standin(it, cx, cy, cw, ch, 12, 1, 0);
+    gfx_rrect_v(cx, cy + ch * 0.42f, cw, ch * 0.58f, 12, BLACK_A(0), BLACK_A(218));
+    text_draw(card_loc_name(it), rtl ? cx + cw - 14 : cx + 14, cy + ch - 34, 17, 600, DS_TEXT_1, -0.1f, cw - 28, al);
+    if (foc) ds_focus_ring(cx, cy, cw, ch, 12, 2.5f);
   }
 
   float cY = sg.cwPanel.y, cH = sg.cwPanel.h;
-  sp_glass_panel(sideX, cY, sideW, cH, 30, A, 7);
+  sp_glass_panel(sideX, cY, sideW, cH, tok->panelRadius, A, 7);
   {
     const char *ct = (SP.cwRow >= 0 && SP.cwRow != SP.featRow && SP.cwRow < b->n) ? T(b->rows[SP.cwRow].title) : (SP.cwN > 0 && SP.cw[0].cw ? T("Continue Watching") : T("More picks"));
-    text_draw(ct, rtl ? sideX + sideW - 22 : sideX + 22, cY + 18, 22, 700, WHITE_A(248), -0.2f, sideW - 92, al);
-    if (SP.cwN > 0) {
-      char cn[16]; snprintf(cn, sizeof cn, "%d", SP.cwN < 5 ? SP.cwN : 5);
-      float cw0 = text_width(cn, 14, 800, 0) + 18, cx0 = rtl ? sideX + 20 : sideX + sideW - 20 - cw0;
-      gfx_rrect(cx0, cY + 20, cw0, 24, 12, col_alpha(ACC | 0xff000000u, 0.35f));
-      gfx_ring(cx0, cY + 20, cw0, 24, 12, 1.0f, col_alpha(ACC | 0xff000000u, 0.7f));
-      text_draw(cn, cx0 + cw0 * 0.5f, cY + 32 - text_line_height(14) * 0.5f, 14, 800, WHITE_A(250), 0, 0, ALIGN_CENTER);
-    }
+    text_draw(ct, rtl ? sideX + sideW - 22 : sideX + 22, cY + 20, 20, 600, DS_TEXT_1, -0.2f, sideW - 44, al);
   }
   for (int i = 0; i < SP.cwN && i < 5; i++) {
     const Item *it = &SP.cw[i];
@@ -3173,30 +3087,22 @@ static void sp_draw(Board *b, float A) {
     int foc = act && SP.zone == 2 && SP.lCwIdx == i;
     hit_add(rx, ry, rw, rh, sp_hit_cw, NULL, i, 0);
     if (foc) {
-      gfx_rrect(rx, ry, rw, rh, 18, WHITE_A(40));
-      gfx_rrect(rtl ? rx + rw - 4.0f : rx + 1.0f, ry + 14.0f, 3.0f, rh - 28.0f, 1.5f, col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u);
-      gfx_ring(rx, ry, rw, rh, 18, 2.0f, WHITE_A(224));
-    } else gfx_rrect(rx, ry, rw, rh, 18, WHITE_A(10));
+      gfx_rrect(rx, ry, rw, rh, 12, DS_SURFACE_ELEV);
+      gfx_ring(rx, ry, rw, rh, 12, 1.5f, DS_FOCUS_RING);
+    }
     float tw = 42.0f, th = 62.0f, tx0 = rtl ? rx + rw - 10 - tw : rx + 10, ty0 = ry + (rh - th) * 0.5f;
     char pu[512]; const char *ps = sb_poster_of(it, pu, sizeof pu);
-    GLuint pt = ps[0] ? img_get_shaped(ps, (int)tw, (int)th, 10, 1) : 0;
-    if (pt) gfx_image(pt, tx0, ty0, tw, th, 10, WHITE_A(255), 0, 0, 1, 1);
-    else gfx_rrect(tx0, ty0, tw, th, 10, WHITE_A(28));
-    float bx0 = rtl ? rx + 10 : rx + rw - 10 - 38, by0 = ry + (rh - 38) * 0.5f;
-    gfx_circle(bx0 + 19, by0 + 19, 19, foc ? WHITE_A(255) : WHITE_A(222));
-    icon_draw("play", bx0 + 11, by0 + 10, 18, RGBA(14, 16, 24, 255));
-    float nx = rtl ? tx0 - 12 : tx0 + tw + 12, nw = rw - tw - 38 - 46;
-    text_draw(card_loc_name(it), nx, ry + 11, 18, 700, WHITE_A(250), -0.2f, nw, al);
+    GLuint pt = ps[0] ? img_get_shaped(ps, (int)tw, (int)th, 8, 1) : 0;
+    if (pt) gfx_image(pt, tx0, ty0, tw, th, 8, WHITE_A(255), 0, 0, 1, 1);
+    else gfx_rrect(tx0, ty0, tw, th, 8, DS_SURFACE_ELEV);
+    float nx = rtl ? tx0 - 14 : tx0 + tw + 14, nw = rw - tw - 36;
+    text_draw(card_loc_name(it), nx, ry + 12, 17, 600, DS_TEXT_1, -0.1f, nw, al);
     char sub[96] = "";
     CardPrep cp; card_prep(&cp, it, 1, NULL);
     if (it->cw && cp.left[0]) snprintf(sub, sizeof sub, "%s", cp.left);
     else if (it->metaLine[0]) snprintf(sub, sizeof sub, "%s", it->metaLine);
-    if (sub[0]) text_draw(sub, nx, ry + 36, 14, 500, WHITE_A(174), 0.1f, nw, al);
-    if (it->progress > 0) {
-      float pw = nw * clampf(it->progress, 0, 1), px0 = rtl ? nx - nw : nx;
-      gfx_rrect(px0, ry + 59, nw, 4, 2, WHITE_A(44));
-      if (pw >= 1) gfx_rrect(rtl ? px0 + nw - pw : px0, ry + 59, pw, 4, 2, col_mix(ACC, WHITE_A(255), 0.18f) | 0xff000000u);
-    }
+    if (sub[0]) text_draw(sub, nx, ry + 36, 14, 400, DS_TEXT_2, 0, nw, al);
+    if (it->progress > 0) ds_progress(rtl ? nx - nw : nx, ry + 60, nw, 3, it->progress, DS_TEXT_1);
   }
   gfx_opacity_pop();
 }
@@ -3244,12 +3150,7 @@ static void mq_draw_row(Board *b, SpotlightGeom sg, int ri, float rowA, float yO
       if (r->round) live_tile(it, x, cy, cw, ch, foc ? 1 : 0);
       else card_draw_prep(it, cp, x, cy, cw, ch, land(r), r->label, !hold);
       if (r->shape == SH_TOP && !r->round && !WIDE(r)) home_marquee_top10_num(i, x, cy, cw, ch, ACC, rtl);
-      if (foc) {
-        gfx_rrect_h(x + 14, cy + 2, cw - 28, 3, 1.5f, col_mix(ACC, WHITE_A(255), 0.35f) | 0xff000000u, col_alpha(ACC | 0xff000000u, 0.3f));
-        gfx_ring_out(x - 3, cy - 3, cw + 6, ch + 6, cr + 3, 4.0f, WHITE_A(255));
-      } else {
-        gfx_ring(x, cy, cw, ch, cr, 1.0f, WHITE_A(36));
-      }
+      if (foc) ds_focus_ring(x, cy, cw, ch, cr, 2.5f);
       lift_end(lk, x, cy, cw, ch, cr);
     }
   }
@@ -3261,7 +3162,6 @@ static void mq_draw(Board *b, float A) {
   if (A <= 0.003f) return;
   int rtl = app_rtl();
   SpotlightGeom sg = home_spotlight_geom(SB_W, SB_H);
-  const LayoutTokens *tok = home_tokens(LY_MARQUEE);
   int ci = LS.ciRow; if (!row_on(b, ci)) ci = first_visible_row(b, 0, 1);
   if (ci < 0) return;
   int fr = LS.ciFrom; float t = (float)(app_now() - LS.ciAt);
@@ -3272,34 +3172,16 @@ static void mq_draw(Board *b, float A) {
   float da = A * (1.0f - 0.50f * melt);
   gfx_opacity_push(da);
 
-  /* Floating frosted bottom dock container with optical top sheen */
-  gfx_shadow(sg.dock.x, sg.dock.y + 12, sg.dock.w, sg.dock.h, tok->panelRadius, 40, BLACK_A(150));
-  gfx_rrect(sg.dock.x, sg.dock.y, sg.dock.w, sg.dock.h, tok->panelRadius, col_alpha(tok->pageBg, tok->glassFillAlpha));
-  gfx_rrect_v(sg.dock.x, sg.dock.y, sg.dock.w, sg.dock.h * 0.32f, tok->panelRadius, WHITE_A((int)(255.0f * tok->glassSpecAlpha)), WHITE_A(0));
-  gfx_rrect_h(sg.dock.x + tok->panelRadius * 0.6f, sg.dock.y + 1.0f, sg.dock.w - tok->panelRadius * 1.2f, 1.8f, 0.9f, WHITE_A(82), WHITE_A(16));
-  gfx_ring(sg.dock.x, sg.dock.y, sg.dock.w, sg.dock.h, tok->panelRadius, 1.35f, WHITE_A((int)(255.0f * tok->glassEdgeAlpha)));
+  /* Calm borderless divider + 7-up 2:3 strip on neutral obsidian (zero glass-box wrapper) */
+  ds_divider(96.0f, sg.dock.y - 6.0f, SB_W - 192.0f);
 
-  /* Row counter pill + gliding pagination dots on trailing corner of dock header */
+  /* Quiet row counter + dots on trailing header edge */
   {
     int rn = 0, ri0 = 0;
     for (int i = 0; i < b->n; i++) if (row_on(b, i)) { rn++; if (i == ci) ri0 = rn - 1; }
     if (rn > 1) {
-      int maxDots = rn < 7 ? rn : 7;
-      float dw = 7, pitch = 14, actW = 22;
-      float totW = (maxDots - 1) * pitch + actW;
-      float dx0 = rtl ? sg.dock.x + 32 : sg.dock.x + sg.dock.w - 32 - totW;
-      float dy0 = sg.header.y + 15;
-      int win0 = 0;
-      if (rn > maxDots) { win0 = ri0 - maxDots / 2; if (win0 < 0) win0 = 0; if (win0 > rn - maxDots) win0 = rn - maxDots; }
-      float x = dx0;
-      for (int q = 0; q < maxDots; q++) {
-        int isCur = (win0 + q == ri0);
-        float w = isCur ? actW : dw;
-        gfx_rrect(x, dy0, w, dw, dw * 0.5f, isCur ? col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u : WHITE_A(76));
-        x += w + (pitch - dw);
-      }
       char rb[24]; snprintf(rb, sizeof rb, "%d / %d", ri0 + 1, rn);
-      text_draw(rb, rtl ? sg.dock.x + sg.dock.w - 32 : sg.dock.x + 32, sg.header.y + 18 - text_line_height(15) * 0.5f, 15, 600, WHITE_A(170), 0.4f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+      text_draw(rb, rtl ? 96.0f : SB_W - 96.0f, sg.header.y + 8, 15, 500, DS_TEXT_3, 0.3f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
     }
   }
 
@@ -3338,9 +3220,9 @@ static void sc_draw(Board *b, float A) {
       totW += tws[k] + (k ? 6 : 0);
     }
     if (showN > 0) {
-      float trackX = (SB_W - totW) * 0.5f - 8.0f, trackW = totW + 16.0f, trackY = sg.tabs.y - 2.0f;
-      gfx_rrect(trackX, trackY, trackW, 50.0f, 25.0f, RGBA(14, 16, 26, 178));
-      gfx_ring(trackX, trackY, trackW, 50.0f, 25.0f, 1.1f, WHITE_A(46));
+      float trackX = (SB_W - totW) * 0.5f - 6.0f, trackW = totW + 12.0f, trackY = sg.tabs.y - 1.0f;
+      gfx_rrect(trackX, trackY, trackW, 48.0f, 24.0f, DS_SURFACE);
+      gfx_ring(trackX, trackY, trackW, 48.0f, 24.0f, 1.0f, DS_HAIRLINE);
     }
     float tx = (SB_W - totW) * 0.5f, ty = sg.tabs.y + 4;
     for (int k = 0; k < showN; k++) {
@@ -3348,11 +3230,8 @@ static void sc_draw(Board *b, float A) {
       int sel = (ri == ci);
       float x0 = rtl ? (SB_W - tx - tws[k]) : tx;
       hit_add(x0, ty, tws[k], 38, NULL, sc_hit_tab, ri, 0);
-      if (sel) {
-        gfx_rrect(x0, ty, tws[k], 38, 19, col_alpha(ACC | 0xff000000u, 0.94f));
-        gfx_ring(x0, ty, tws[k], 38, 19, 1.1f, WHITE_A(160));
-      }
-      text_draw(T(b->rows[ri].title), x0 + tws[k] * 0.5f, ty + 19 - text_line_height(17) * 0.5f, 17, sel ? 800 : 600, sel ? ACC_FG : WHITE_A(205), 0, tws[k] - 20, ALIGN_CENTER);
+      if (sel) gfx_rrect(x0, ty, tws[k], 38, 19, DS_TEXT_1);
+      text_draw(T(b->rows[ri].title), x0 + tws[k] * 0.5f, ty + 19 - text_line_height(17) * 0.5f, 17, sel ? 700 : 500, sel ? 0xFF0C0C0Eu : DS_TEXT_2, 0, tws[k] - 20, ALIGN_CENTER);
       tx += tws[k] + 6;
     }
   }
@@ -3392,7 +3271,7 @@ static void sc_draw(Board *b, float A) {
         hit_add(x, y, cw, ch, NULL, sc_hit_card, ci, i);
         int hold = 0; const CardPrep *cp = row_prep(r, i, 1, &hold, NULL);
         /* Render at fixed baseW x baseH inside gfx_scale_push for silky 60 FPS zero-thrash Coverflow scaling */
-        float cr = (wide ? 26.0f : (float)CARD_R) * sc;
+        float cr = (wide ? 14.0f : (float)CARD_R) * sc;
         gfx_opacity_push(alpha);
         gfx_shadow(x, y + 18 * sc, cw, ch, cr, 38 * sc, BLACK_A((int)(165 * alpha)));
         gfx_scale_push(sc, sc, x, y);
@@ -3410,11 +3289,7 @@ static void sc_draw(Board *b, float A) {
           float dim = ad > 2.0f ? 0.42f : (ad - 0.25f) * 0.22f;
           gfx_rrect(x, y, cw, ch, cr, BLACK_A((int)(255.0f * dim)));
         }
-        if (foc) {
-          gfx_ring_out(x - 4, y - 4, cw + 8, ch + 8, cr + 4, 4.5f, col_mix(ACC, WHITE_A(255), 0.35f) | 0xff000000u);
-        } else {
-          gfx_ring(x, y, cw, ch, cr, 1.1f, WHITE_A(36));
-        }
+        if (foc) ds_focus_ring(x, y, cw, ch, cr, 2.5f);
         gfx_opacity_pop();
       }
     }
@@ -3424,13 +3299,13 @@ static void sc_draw(Board *b, float A) {
       float chY = sg.centerY + sg.centerH * 0.5f - 26;
       float lx = 64, rx = SB_W - 64 - 52;
       hit_add(lx, chY, 52, 52, NULL, sc_hit_step, rtl ? 1 : -1, 0);
-      gfx_circle(lx + 26, chY + 26, 26, RGBA(14, 16, 26, 178));
-      gfx_ring(lx, chY, 52, 52, 26, 1.2f, WHITE_A(64));
-      chev_draw(lx + 26, chY + 26, 1.0f, 1, WHITE_A(245));
+      gfx_circle(lx + 26, chY + 26, 26, 0xCC18181Cu);
+      gfx_ring(lx, chY, 52, 52, 26, 1.0f, DS_HAIRLINE_STRONG);
+      chev_draw(lx + 26, chY + 26, 1.0f, 1, DS_TEXT_1);
       hit_add(rx, chY, 52, 52, NULL, sc_hit_step, rtl ? -1 : 1, 0);
-      gfx_circle(rx + 26, chY + 26, 26, RGBA(14, 16, 26, 178));
-      gfx_ring(rx, chY, 52, 52, 26, 1.2f, WHITE_A(64));
-      chev_draw(rx + 26, chY + 26, 1.0f, 0, WHITE_A(245));
+      gfx_circle(rx + 26, chY + 26, 26, 0xCC18181Cu);
+      gfx_ring(rx, chY, 52, 52, 26, 1.0f, DS_HAIRLINE_STRONG);
+      chev_draw(rx + 26, chY + 26, 1.0f, 0, DS_TEXT_1);
     }
 
     /* Centered caption, clearlogo/title, metadata, 1-line teaser, progress bar & action pills */
@@ -3445,24 +3320,22 @@ static void sc_draw(Board *b, float A) {
         gfx_image(lt, SB_W * 0.5f - lw * 0.5f, cy, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
         cy += lh + 8;
       } else {
-        text_draw(card_loc_name(it), SB_W * 0.5f, cy, 40, 800, WHITE_A(255), -0.8f, capW, al);
+        text_draw(card_loc_name(it), SB_W * 0.5f, cy, 40, 700, DS_TEXT_1, -0.8f, capW, al);
         cy += text_line_height(40) + 6;
       }
       const char *meta = (match && v->metaLine[0]) ? v->metaLine : it->metaLine;
       if (meta && meta[0]) {
-        text_draw(meta, SB_W * 0.5f, cy, 20, 600, WHITE_A(216), 0.2f, capW, al);
+        text_draw(meta, SB_W * 0.5f, cy, 20, 500, DS_TEXT_2, 0.2f, capW, al);
         cy += text_line_height(20) + 6;
       }
       const char *ds = match && v->desc[0] ? v->desc : sp_item_desc(it);
       if (ds && ds[0]) {
-        int dn = 0; const char *fit = desc_fit_w(ds, 880.0f, 1, 18, 500, &dn);
-        if (dn > 0) { text_draw(fit, SB_W * 0.5f, cy, 18, 500, WHITE_A(178), 0, 880.0f, al); cy += text_line_height(18) + 8; }
+        int dn = 0; const char *fit = desc_fit_w(ds, 880.0f, 1, 18, 400, &dn);
+        if (dn > 0) { text_draw(fit, SB_W * 0.5f, cy, 18, 400, DS_TEXT_3, 0, 880.0f, al); cy += text_line_height(18) + 8; }
       }
       if (it->progress > 0) {
         float pw = 320.0f, px0 = (SB_W - pw) * 0.5f;
-        gfx_rrect(px0, cy, pw, 7.0f, 3.5f, WHITE_A(60));
-        float fill = pw * clampf(it->progress, 0.0f, 1.0f);
-        if (fill >= 1.0f) gfx_rrect(px0, cy, fill, 7.0f, 3.5f, col_mix(ACC, WHITE_A(255), 0.16f) | 0xff000000u);
+        ds_progress(px0, cy, pw, 4.0f, it->progress, DS_TEXT_1);
         cy += 16;
       }
       /* Centered Play + Details action pills + quiet index counter */
@@ -3471,20 +3344,15 @@ static void sc_draw(Board *b, float A) {
       const char *pLb = T(res ? "Resume" : "Play");
       const char *dLb = T("Details");
       char cnt[24]; snprintf(cnt, sizeof cnt, "%d / %d", r->col + 1, r->items.n);
-      float pW = 26 + 18 + 10 + text_width(pLb, 19, 700, 0) + 26;
-      float dW = 26 + text_width(dLb, 19, 600, 0) + 26;
+      float pW = 24.0f * 2.0f + 18.0f + 10.0f + text_width(pLb, 20, 700, 0);
+      float dW = 24.0f * 2.0f + text_width(dLb, 20, 600, 0);
       float sx = (SB_W - (pW + 12 + dW)) * 0.5f;
       hit_add(sx, cy, pW, ph0, NULL, sc_hit_cta, 0, 0);
-      gfx_shadow(sx, cy + 5, pW, ph0, ph0 * 0.5f, 16, BLACK_A(125));
-      gfx_rrect(sx, cy, pW, ph0, ph0 * 0.5f, col_alpha(ACC | 0xff000000u, 0.96f));
-      icon_draw("play", sx + 24, cy + (ph0 - 18) * 0.5f, 18, ACC_FG);
-      text_draw(pLb, sx + 50, cy + ph0 * 0.5f - text_line_height(19) * 0.5f, 19, 700, ACC_FG, 0, 0, ALIGN_LEFT);
+      ds_button(sx, cy, ph0, pLb, "play", 1, 0, 0);
       float dx = sx + pW + 12;
       hit_add(dx, cy, dW, ph0, NULL, sc_hit_cta, 1, 0);
-      gfx_rrect(dx, cy, dW, ph0, ph0 * 0.5f, RGBA(20, 22, 34, 198));
-      gfx_ring(dx, cy, dW, ph0, ph0 * 0.5f, 1.2f, WHITE_A(86));
-      text_draw(dLb, dx + dW * 0.5f, cy + ph0 * 0.5f - text_line_height(19) * 0.5f, 19, 600, WHITE_A(248), 0, 0, ALIGN_CENTER);
-      text_draw(cnt, rtl ? sx - 20 : dx + dW + 20, cy + ph0 * 0.5f - text_line_height(16) * 0.5f, 16, 600, WHITE_A(155), 0.5f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+      ds_button(dx, cy, ph0, dLb, NULL, 0, 0, 0);
+      text_draw(cnt, rtl ? sx - 20 : dx + dW + 20, cy + ph0 * 0.5f - text_line_height(16) * 0.5f, 16, 500, DS_TEXT_3, 0.4f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     }
   }
   gfx_opacity_pop();
@@ -3857,21 +3725,19 @@ static void board_draw(void) {
         float ph = 52.0f, px = (SB_W - pw) * 0.5f, py = SB_H - 92.0f + rise;
         int rtl = app_rtl();
         gfx_opacity_push(ta);
-        gfx_shadow(px, py + 8.0f, pw, ph, ph * 0.5f, 24.0f, BLACK_A(155));
-        gfx_rrect(px, py, pw, ph, ph * 0.5f, RGBA(13, 15, 24, 232));
-        gfx_rrect_v(px, py, pw, ph * 0.45f, ph * 0.5f, WHITE_A(22), WHITE_A(0));
-        gfx_rrect_h(px + 24.0f, py + 1.0f, pw - 48.0f, 1.4f, 0.7f, WHITE_A(76), WHITE_A(14));
-        gfx_ring(px, py, pw, ph, ph * 0.5f, 1.3f, col_alpha(ACC | 0xff000000u, 0.55f));
+        gfx_shadow(px, py + 8.0f, pw, ph, ph * 0.5f, 20.0f, BLACK_A(140));
+        gfx_rrect(px, py, pw, ph, ph * 0.5f, DS_SURFACE);
+        gfx_ring(px, py, pw, ph, ph * 0.5f, 1.0f, DS_HAIRLINE_STRONG);
         /* Blue remote key indicator dot */
         float bx = rtl ? px + pw - 24.0f - 6.0f : px + 24.0f + 6.0f;
-        gfx_circle(bx, py + ph * 0.5f, 6.0f, RGB(0x3b, 0x82, 0xf6));
+        gfx_circle(bx, py + ph * 0.5f, 5.5f, RGB(0x3b, 0x82, 0xf6));
         float tx = rtl ? bx - 18.0f : bx + 18.0f;
-        text_draw(msg, tx, py + ph * 0.5f - text_line_height(21) * 0.5f, 21, 700, WHITE_A(250), 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+        text_draw(msg, tx, py + ph * 0.5f - text_line_height(20) * 0.5f, 20, 600, DS_TEXT_1, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
         float dx = rtl ? px + 24.0f : px + pw - 24.0f - dotsW;
         for (int q = 0; q < ncur; q++) {
           int on = (q == lyToastIdx);
-          float dw = on ? 22.0f : 7.0f;
-          gfx_rrect(dx, py + (ph - 7.0f) * 0.5f, dw, 7.0f, 3.5f, on ? (col_mix(ACC, WHITE_A(255), 0.25f) | 0xff000000u) : WHITE_A(74));
+          float dw = on ? 20.0f : 6.0f;
+          gfx_rrect(dx, py + (ph - 6.0f) * 0.5f, dw, 6.0f, 3.0f, on ? DS_TEXT_1 : WHITE_A(64));
           dx += dw + 7.0f;
         }
         gfx_opacity_pop();
@@ -3894,11 +3760,9 @@ static void board_draw(void) {
       float cw = text_width(cap, 22, 600, 0) + 52.0f;
       if (cw > SB_W - 160.0f) cw = SB_W - 160.0f;
       float ch = 50.0f, cx0 = (SB_W - cw) * 0.5f, cy0 = SB_H - 72.0f;
-      gfx_shadow(cx0, cy0 + 4, cw, ch, ch * 0.5f, 18, BLACK_A(120));
-      gfx_rrect(cx0, cy0, cw, ch, ch * 0.5f, RGBA(12, 13, 22, 228));
-      gfx_rrect_v(cx0, cy0, cw, ch * 0.5f, ch * 0.5f, WHITE_A(18), WHITE_A(0));
-      gfx_ring(cx0, cy0, cw, ch, ch * 0.5f, 1.2f, WHITE_A(48));
-      text_draw(cap, SB_W * 0.5f, cy0 + ch * 0.5f - text_line_height(22) * 0.5f, 22, 600, WHITE_A(248), 0, cw - 36.0f, ALIGN_CENTER);
+      gfx_rrect(cx0, cy0, cw, ch, ch * 0.5f, 0xEC121216u);
+      gfx_ring(cx0, cy0, cw, ch, ch * 0.5f, 1.0f, DS_HAIRLINE_STRONG);
+      text_draw(cap, SB_W * 0.5f, cy0 + ch * 0.5f - text_line_height(22) * 0.5f, 22, 600, DS_TEXT_1, 0, cw - 36.0f, ALIGN_CENTER);
     }
   }
 }
