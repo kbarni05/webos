@@ -1,5 +1,23 @@
 # Changelog (recent releases)
 
+## v1.2.65
+- **5 Original Modern Home Studio Layouts (Dynamic Theme Accents):**
+  - Expanded Home Studio with 5 original, non-platform-branded layouts — **Classic**, **Spatial** (two-column frosted Liquid Glass Bento grid with **real whole-page FBO refraction** via `app_liquid_glass()`), **Marquee** (high-impact billboard hero, glass eyebrow pill & stylized accent-rimmed Top 10 numerals), **Cinema** (full-bleed widescreen gallery), and **Gallery** (calm slate cards with zero-overlay title & metadata footers and thick accent progress bars).
+  - Stored `"3"` (*Unfold*) remains supported for backwards compatibility.
+  - All new layouts dynamically adapt to the active **Accent Colour** (including logo/artwork dynamic modes) with guaranteed `ACC_FG` contrast.
+- **Modular Home Architecture & Fast Desktop Preview Verifier:**
+  - Extracted `src/screens/home_layouts.h`, `home_tokens.c`, `home_classic.c`, `home_spatial.c`, `home_marquee.c`, `home_cinema.c`, and `home_gallery.c` powered by zero-allocation RTL-aware C99 flex helpers (`src/ui/flex.h`).
+  - Added `tools/home_preview.c` (zero-dependency 1920×1080 bounds/overlap/RTL audit tool + interactive single-file HTML5 layout preview).
+- **Refreshed Origin Brand Identity:**
+  - Regenerated all 7 launcher & in-app PNG assets (`tools/gen_brand.py`) with a sharp, optically centered royal-indigo Origin medallion, orbital aperture arc, and specular glass bevel (removing the old off-center bottom whitespace).
+  - Refreshed the procedural `splash.c` dual-line *STREMIO / ORIGIN* lockup, added a frosted *Stremio Origin* pill to `login.c`, added ambient badge glow in `settings.c`, and aligned `pkg/appinfo.json` `iconColor`.
+- **Bright-Backdrop Readability & Casual Couch UX:**
+  - Strengthened top/left/bottom hero scrims (`app.c`), two-step card fades (`widgets.c`), and added a smooth 96 px bottom viewport dissolve on shelf layouts.
+  - Made Discover calmer for casual viewers: capped inline Row 1 catalogs to 6 (+ `Catalogs (N)`), capped Row 2 chips to 12 (+ `More…`), added a 1-tap **`Surprise me`** unwatched randomizer pill, added a bottom **grid focus caption bar**, and case-insensitive addon disambiguation.
+  - Polished **Detail** (stronger scrim, 19 px Parents Guide / Profanity pills, brighter episode info contrast) and **Player Submenus** (deeper frosted backing over bright video, unified shadows/rims, 21 px headings).
+- **Verification:**
+  - `home_preview --audit` (`5/5 layouts, 0 failed`), C unit tests (`5/5 suites passed`), and `check_i18n.py` (`0 missing` Hungarian keys).
+
 ## v1.2.64
 - **Netflix-Style Curated Genres & Sub-Catalog Filters in Discover:**
   - Restored per-catalog **genre** and **sub-catalog extra** filters (`genre`, `year`, `sort`, `language`, `country`, `rating`, `network`, up to 2 simultaneous extras) in a sleek 2-tier Liquid Glass bar directly below the catalog rail.
