@@ -1,20 +1,20 @@
 {
-  "version": "1.2.68",
+  "version": "1.2.69",
   "items": [
     {
-      "icon": "st_layout",
-      "title": "Native C + GLES + Clay v0.14 Design System",
-      "text": "Replaced purple haze, stacked glass borders, and pill clutter with a calm neutral obsidian foundation inspired by Apple TV, Infuse, and MUBI — strict 8px spacing, crisp focus rings, and zero per-frame layout allocations."
-    },
-    {
-      "icon": "g_spark",
-      "title": "5 Calm Matte Home Layouts",
-      "text": "Rebuilt Classic, Spatial (real Clay v0.14 flexbox without full-screen blur FBO RAM overhead), Compact (7-up 2:3 strip), Split (borderless editorial column + trailer viewport), and Editorial (matte Coverflow carousel)."
+      "icon": "pf_edit",
+      "title": "Direct Player Studio Inside Playback",
+      "text": "Open Player Studio in one press from the player control bar (or bind it to a remote color key) for movies, series, and Live TV. Closing returns straight to playback and resumes smoothly."
     },
     {
       "icon": "ps_seek",
-      "title": "Full-Canvas Detail Screen & Cleaner Advisories",
-      "text": "Movie and series pages now use full-canvas neutral scrims, borderless inline IMDb/RT/Meta/Trakt/TMDB scores, and quiet inline content advisories with Profanity prioritized first."
+      "title": "Home CH+/CH- Row Jump & Ends at HH:MM",
+      "text": "Use CH+ and CH- on Home to jump quickly between rows across Spatial and shelf layouts, see when titles finish right on the Home hero, and get instant speed-adjusted finishing times in the player."
+    },
+    {
+      "icon": "st_layout",
+      "title": "True Clay v0.14 Runtime & Full Obsidian Polish",
+      "text": "Fixed Clay v0.14's arena sizing (512 KiB static arena, saving 512 KiB RAM with zero per-frame allocations), removed the last purple-tinted darks across the entire app, and fixed subtitle-toggle feedback."
     },
     "And much more."
   ],

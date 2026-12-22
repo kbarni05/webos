@@ -16,16 +16,16 @@
       "fullDescriptionUrl": "api/apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "1.2.68",
+        "version": "1.2.69",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.68 rebuilt onto a calm neutral obsidian Native C + GLES + Clay v0.14 design system (Apple TV / Infuse / MUBI inspired) across all 5 Home layouts (Classic, Spatial Clay 2-pane matte, Compact 7-up 2:3 strip, Split borderless editorial, Editorial Coverflow) and a full-canvas Detail page with borderless inline ratings and Profanity-first advisories.",
+        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.69 with 1-press Player Studio inside playback (OSD + color key), fixed Clay v0.14 512 KiB static runtime (-512 KiB RAM), Home CH+/CH- row jump, live Ends at HH:MM (instant speed-adjusted in player), subtitle-toggle fix, and complete neutral obsidian unification.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.68/tv.stremioorigin.app_1.2.68_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.69/tv.stremioorigin.app_1.2.69_arm.ipk",
         "ipkHash": {
-          "sha256": "c5e206a24adb178c3e8bcb50bb714e9b3a419d95d2ffe4812e0fa7b9b7f18db4"
+          "sha256": "935044f8f2ca6f03b50487f6d6452d47320d41ca81210d031accffe2f8ff71de"
         }
       }
     }
