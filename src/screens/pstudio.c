@@ -273,7 +273,8 @@ static void ps_open(int stop, int film) {
   if (!film) pick_art(); else scenes_for(player_studio_id());
   sound_play(SND_TAB); fprintf(stderr, "[pstudio] open: %s, %s\n", CAT_NAME[PS.cat], film ? "over the film" : "from Settings"); }
 void pstudio_open(int stop) { if (PS.on || player_open()) return; ps_open(stop, 0); app_overlay = &pstudioScreen; }
-void pstudio_open_film(void) { if (PS.on) return; player_studio_enter(); if (!player_studio_film()) return; ps_open(C_SUBS, 1); }
+void pstudio_open_film_at(int stop, int fromTray) { if (PS.on) return; player_studio_enter_ex(fromTray); if (!player_studio_film()) return; ps_open(stop, 1); }
+void pstudio_open_film(void) { pstudio_open_film_at(C_SUBS, 1); }
 static void ps_close(int apply) { if (!PS.on) return; PS.on = 0; PS.inCard = 0; store_preview_clear(); /* (every preview gone: the kept values) */
   sound_play(apply ? SND_TOGGLE : SND_TAB); fprintf(stderr, "[pstudio] %s\n", apply ? "apply" : "closed");
   if (PS.film) player_studio_leave(0); }
@@ -293,6 +294,7 @@ static void st_flip(SItem *t) { if (t->grey) { nudge_start(&PS.nudge, K_OK); ret
 static void st_commit(const SItem *t) { store_preview(t->key, NULL); if (is_kept(t)) { nudge_start(&PS.nudge, K_OK); return; } settings_apply_pref(t->key, t->val); sound_play(SND_TOGGLE); }
 int pstudio_key(int k) {
   if (!PS.on) return 0;
+  if (PS.film && (k == K_PLAY || k == K_PAUSE || k == K_PLAYPAUSE)) { ps_close(1); return 1; } /* quick resume from studio */
   if (!PS.inCard) {
     if (PS.cat == C_APPLY && (k == K_OK || k == K_LEFT)) { ps_close(1); return 1; } /* Apply: everything kept, closed */
     if (k == K_UP || k == K_DOWN) { int j = PS.cat + (k == K_DOWN ? 1 : -1); if (j >= 0 && j < NCATS) { st_set_cat(j); sound_play(SND_FOCUS); } else nudge_start(&PS.nudge, k); } /* (no wrap) */
@@ -447,8 +449,8 @@ static void st_content(const SLay *L, float cx, float Y, float visH, float sc, f
   gfx_clip_pop();
   if (live && L->h > visH + 1) {
     float maxSc = L->h - visH;
-    if (sc > 2) gfx_rrect_v(cx - ST_IN + 12, bodyTop, ST_CW - 24, 24, 0, RGBA(21, 19, 28, (int)(180 * a)), RGBA(21, 19, 28, 0));
-    if (sc < maxSc - 2) gfx_rrect_v(cx - ST_IN + 12, Y + visH - 28, ST_CW - 24, 28, 0, RGBA(21, 19, 28, 0), RGBA(21, 19, 28, (int)(200 * a)));
+    if (sc > 2) gfx_rrect_v(cx - ST_IN + 12, bodyTop, ST_CW - 24, 24, 0, RGBA(18, 18, 22, (int)(192 * a)), RGBA(18, 18, 22, 0));
+    if (sc < maxSc - 2) gfx_rrect_v(cx - ST_IN + 12, Y + visH - 28, ST_CW - 24, 28, 0, RGBA(18, 18, 22, 0), RGBA(18, 18, 22, (int)(208 * a)));
   } }
 /* the card: its glass as tall as its content, the content crossfading (and sliding 10 px the way the rail moved) when the
    stop changes, while the height and place glide */
@@ -490,7 +492,7 @@ static void st_capsule(float vis) {
    cinema bars part of the file), shown whole, a little grown, or grown until the bars are gone */
 static void frame_draw(GLuint t, float asp, float a) {
   if (a <= 0.003f) return; float z = PS.zoom.v, bk = PS.bars.v;
-  if (!t || asp <= 0) gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(0x1c, 0x1a, 0x24), a));
+  if (!t || asp <= 0) gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(18, 18, 22), a));
   else { float u0, v0, u1, v1; img_cover_uv(asp, SB_W / SB_H, 0, &u0, &v0, &u1, &v1); float q = (1 - 1 / z) / 2, du = (u1 - u0) * q, dv = (v1 - v0) * q;
     gfx_image(t, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * a)), u0 + du, v0 + dv, u1 - du, v1 - dv); }
   float hb = bk * (SB_H / 2 - (SB_W / 2.39f / 2) * z);

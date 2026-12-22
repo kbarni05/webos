@@ -67,6 +67,7 @@ void player_zap_end(void);     /* the switch found nothing: the old picture fade
 /* ---- the Player studio's previews (screens/pstudio.c): the player's own drawing, over the film paused under the
    studio or, with no film (the studio opened from Settings), over a still with a sample film's state ---- */
 void player_studio_enter(void);            /* over the film: it pauses, the tray and the controls step away */
+void player_studio_enter_ex(int fromTray); /* fromTray: 1 return to subtitle tray, 0 return to player OSD */
 void player_apply_aud_delay(int ms);       /* audio lip-sync delay changed in Settings / the studio (live) */
 void player_apply_speed(float r);          /* default playback speed changed in Settings / the studio (live) */
 void player_apply_sleep(void);             /* sleep timer changed in Settings / the studio (live) */

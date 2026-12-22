@@ -6,10 +6,12 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-variable"
 #pragma clang diagnostic ignored "-Wsign-compare"
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
 #elif defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #endif
 #include "../../third_party/clay.h"
 #if defined(__clang__)
@@ -25,7 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DS_CLAY_ARENA_BYTES (1024 * 1024) /* 1 MiB static arena: zero per-frame malloc */
+#define DS_CLAY_MAX_ELEMENTS 256
+#define DS_CLAY_ARENA_BYTES (512 * 1024) /* 512 KiB static arena: TV-friendly, zero per-frame malloc */
 static unsigned char g_clay_mem[DS_CLAY_ARENA_BYTES];
 static int g_clay_ready = 0;
 
@@ -49,6 +52,8 @@ static Clay_Dimensions ds_clay_measure_text(Clay_StringSlice text, Clay_TextElem
 
 int ds_clay_init(void) {
   if (g_clay_ready) return 1;
+  Clay_SetMaxElementCount(DS_CLAY_MAX_ELEMENTS);
+  Clay_SetMaxMeasureTextCacheWordCount(DS_CLAY_MAX_ELEMENTS * 2);
   uint32_t minMem = Clay_MinMemorySize();
   if (minMem > DS_CLAY_ARENA_BYTES) {
     fprintf(stderr, "[clay] arena too small: need %u bytes\n", (unsigned)minMem);

@@ -155,5 +155,5 @@ void app_quit(void);
 int  app_quitting(void);
 
 /* the page colour */
-#define PAGE RGB(12, 11, 17)
+#define PAGE RGB(9, 9, 11)
 #endif

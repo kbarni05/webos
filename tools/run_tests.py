@@ -74,6 +74,16 @@ SUITES = [
         ["src", "third_party/cjson"],
         ["-lm"],
     ),
+    (
+        "clay_ds",
+        [
+            "tests/clay_ds/test_clay_ds.c",
+            "src/ui/clay_gl.c",
+            "src/screens/home_tokens.c",
+        ],
+        ["tests/clay_ds/stub", "src"],
+        ["-lm"],
+    ),
 ]
 
 
@@ -100,6 +110,7 @@ def main():
         cmd = (
             cc
             + base_flags
+            + (["-DSB_HOME_PREVIEW_ONLY=1"] if name == "clay_ds" else [])
             + [f"-I{os.path.join(root, d)}" for d in incs]
             + [os.path.join(root, s) for s in srcs]
             + (libs if os.name != "nt" else [l for l in libs if l not in ("-lm",)])

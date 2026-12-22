@@ -1,5 +1,19 @@
 # Changelog (recent releases)
 
+## v1.2.69
+- **Critical Clay v0.14 Runtime Fix & RAM Savings (`src/ui/clay_gl.c`):**
+  - Caught via the new `clay_ds` unit test suite: Clay v0.14's default `maxElementCount=8192` requested `5.78 MB` while our static arena was `1 MB`, causing `ds_clay_init()` to silently fall back on TV. Configured `Clay_SetMaxElementCount(256)` + `Clay_SetMaxMeasureTextCacheWordCount(512)` in a **`512 KiB`** static arena (**−512 KiB BSS RAM**, zero heap alloc, verified real Clay runtime execution).
+- **Direct 1-Press Player Studio Inside Playback (`src/screens/player.c`, `pstudio.*`, `settings.c`):**
+  - Added a direct **Player Studio** (`pf_edit`) button right in the player control bar for movies, series, and Live TV (opens straight to *Picture & Pointer* on Live TV, *Subtitles* otherwise) and added `Open Player Studio` as a bindable remote color-key shortcut.
+  - Opening from the OSD or color key now returns straight back to the player OSD on the Studio button (and resumes playback if it was playing) instead of dumping into the Subtitles tray; `PLAY`/`PAUSE`/`PLAYPAUSE` inside Player Studio saves and resumes immediately.
+- **Player & Home QoL + Complete Neutral Obsidian Unification:**
+  - Live speed-adjusted `Ends at HH:MM` in player OSD now updates immediately when cycling playback speed (`plRate` in cache key); fixed false `"Subtitles on"` toast when toggling subtitles with none available.
+  - Added `CH+` / `CH-` fast row jumping on Home (both **Spatial** and shelf layouts) and subtle per-minute cached `Ends at HH:MM` on **Classic** and **Spatial** hero metadata.
+  - Unified **every** remaining purple-tinted dark color (`#0C0B11` / `#0E0C14` / `#1E1C27` → `#09090B`) across `app.h` (`PAGE`), `app.c` (`bg_shading`), `appinfo.json` (`bgColor`), `board.c`, `lib.c`, `livehub.c`, `livepeek.c`, `revpanel.c`, `player.c`, `pstudio.c`, and `widgets.c` (**0** leftover matches).
+  - Fixed Blue-key toast text-width centering (`20/600`) and stale `"Spotlight"`/`"Showcase"` studio demo logs.
+- **Tests & Third-Party License Hygiene:**
+  - Added `tests/clay_ds/test_clay_ds.c` (`43/43` checks) to `tools/run_tests.py` (**6/6 suites**) and documented Clay v0.14's zlib/libpng license in `third_party/licenses/clay-zlib.txt`.
+
 ## v1.2.68
 - **Native C + GLES + Clay v0.14 Design System Foundation (`src/ui/ds.*`, `src/ui/clay_gl.*`, `third_party/clay.h`):**
   - Replaced synthetic Dribbble/glass-soup styling (purple radial haze, nested glass borders, specular strips, pill clutter) with a calm neutral obsidian foundation inspired by Apple TV / Infuse / MUBI (`#09090B` / `#121216` / `#1A1A20` / `#222229`), strict 8px spacing rhythm, single optical typography ramp, and crisp neutral focus rings.

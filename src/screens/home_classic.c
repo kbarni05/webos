@@ -3,6 +3,7 @@
 #include "screens/home_layouts.h"
 #include "core/i18n.h"
 #include "core/live.h"
+#include "core/store.h"
 #include "screens/btrailer.h"
 #include "ui/ds.h"
 #include "ui/gfx.h"
@@ -61,17 +62,44 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
 
   /* Quiet plain typographic eyebrow above hero — zero bordered pill clutter */
   if (!chan) {
-    char eb[128] = "";
+    char eb[160] = "";
     int isRes = (h->vEp && h->vEp[0]);
+    char endS[48] = "";
+    if (h->it && h->it->metaLine[0]) {
+      int rtMin = sb_runtime_min(h->it->metaLine);
+      if (rtMin > 0 && rtMin < 600) {
+        if (h->it->cw && h->it->progress > 0.01f && h->it->progress < 0.98f)
+          rtMin = (int)((float)rtMin * (1.0f - h->it->progress) + 0.5f);
+        if (rtMin >= 2) {
+          time_t nowT = time(NULL);
+          long curM = (long)(nowT / 60);
+          int h12 = !strcmp(store_get("clockFormat", "24"), "12");
+          static int cRm = -1, cH12 = -1; static long cM = -1; static unsigned cLg; static char cBuf[48];
+          if (rtMin != cRm || curM != cM || h12 != cH12 || cLg != i18n_gen()) {
+            cRm = rtMin; cM = curM; cH12 = h12; cLg = i18n_gen();
+            time_t et = nowT + (time_t)rtMin * 60;
+            struct tm lt; memset(&lt, 0, sizeof lt); localtime_r(&et, &lt);
+            char hm[16];
+            if (h12) { int hr = lt.tm_hour % 12; if (!hr) hr = 12; snprintf(hm, sizeof hm, "%d:%02d %s", hr, lt.tm_min, lt.tm_hour >= 12 ? "PM" : "AM"); }
+            else snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
+            snprintf(cBuf, sizeof cBuf, "%s", T1("Ends at {t}", "t", hm));
+          }
+          snprintf(endS, sizeof endS, "%s", cBuf);
+        }
+      }
+    }
     if (isRes) {
-      if (h->vLeft && h->vLeft[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", h->vEp, h->vLeft);
+      if (h->vLeft && h->vLeft[0] && endS[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s  \xc2\xb7  %s", h->vEp, h->vLeft, endS);
+      else if (h->vLeft && h->vLeft[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", h->vEp, h->vLeft);
+      else if (endS[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", h->vEp, endS);
       else snprintf(eb, sizeof eb, "%s", h->vEp);
     } else {
       time_t now = time(NULL);
       struct tm *tmv = localtime(&now);
       int hr = tmv ? tmv->tm_hour : 19;
       const char *gk = (hr >= 5 && hr < 12) ? "Good morning" : (hr >= 12 && hr < 18) ? "Good afternoon" : (hr >= 18 && hr < 23) ? "Good evening" : "Good night";
-      snprintf(eb, sizeof eb, "%s", T(gk));
+      if (endS[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", T(gk), endS);
+      else snprintf(eb, sizeof eb, "%s", T(gk));
     }
     if (eb[0]) {
       text_draw(eb, x, 86.0f, DS_T_MICRO, 600, isRes ? DS_TEXT_1 : DS_TEXT_3, 0.8f, nameW, align);

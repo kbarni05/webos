@@ -1521,6 +1521,7 @@ static void build_btns(void) {
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
   if (!P.isTrailer && !live_title()) B("spd", "", T("Speed"), 0); /* (its face: the speed, as a number) */
   const char *am = !strcmp(P.aspect, "fill") ? "Fill the screen" : !strcmp(P.aspect, "zoom") ? "Zoom" : "Original"; B("asp", "p_asp", T(am), 0);
+  if (!P.isTrailer) B("studio", "pf_edit", T("Player Studio"), 0); /* 1-press Player Studio directly over playback */
   #undef B
   P.nbtn = i; if (P.bIdx >= i) P.bIdx = 0; if (fid) for (int k = 0; k < i; k++) if (!strcmp(P.btns[k].id, fid)) P.bIdx = k;
   for (int k = 0; k < i; k++) { P.btns[k].lw = P.btns[k].lb[0] ? text_width(P.btns[k].lb, 24, 700, 0) + 22 : 0; P.btns[k].w = P.btns[k].big ? 94 : 78; }
@@ -2567,6 +2568,7 @@ static void act(const char *id) {
   if (!strcmp(id, "pp")) toggle(); else if (!strcmp(id, "beg")) from_start(); else if (!strcmp(id, "asp")) next_aspect(); else if (!strcmp(id, "spd")) next_speed(); else if (!strcmp(id, "nxt")) next_auto(); else if (!strcmp(id, "cc")) cc_toggle();
   else if (!strcmp(id, "info")) { xray_open(); return; }
   else if (!strcmp(id, "chn")) { hub_from_player(); return; }
+  else if (!strcmp(id, "studio")) { pstudio_open_film_at(live_title() ? PSTUDIO_PICTURE : PSTUDIO_SUBS, 0); return; }
   else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "src") ? 2 : !strcmp(id, "aud") ? 3 : 4);
   arm_hide();
 }
@@ -2663,7 +2665,7 @@ static void handoff_send_now(void) {
 static void color_action(const char *actName) {
   if (!actName || !*actName || !strcmp(actName, "none")) return;
   if (!strcmp(actName, "replay")) instant_replay();
-  else if (!strcmp(actName, "subs")) { if (!strcmp(P.curSub, "off")) { P.autoSubDone = 0; auto_sub(); toast(T("Subtitles on"), 1500, NULL); } else { subs_off(); toast(T("Subtitles off"), 1500, NULL); } }
+  else if (!strcmp(actName, "subs")) { if (!strcmp(P.curSub, "off")) { P.autoSubDone = 0; auto_sub(); toast(strcmp(P.curSub, "off") ? T("Subtitles on") : T("No subtitles available"), 1600, NULL); } else { subs_off(); toast(T("Subtitles off"), 1500, NULL); } }
   else if (!strcmp(actName, "aspect")) next_aspect();
   else if (!strcmp(actName, "nerds")) { int on = strcmp(store_get("nerdStats", "false"), "true") != 0; store_set("nerdStats", on ? "true" : "false"); toast(on ? T("Stats for nerds on") : T("Stats for nerds off"), 1500, NULL); }
   else if (!strcmp(actName, "sleep")) sleep_cycle();
@@ -2678,6 +2680,7 @@ static void color_action(const char *actName) {
   else if (!strcmp(actName, "ambient")) ambient_glow_cycle(); /* (v1.2.50: cycle cinema ambient light) */
   else if (!strcmp(actName, "subprev")) sub_jump_prev(); /* (v1.2.10: jump to previous subtitle line) */
   else if (!strcmp(actName, "abloop")) ab_loop_toggle(); /* (v1.2.10: A-B scene loop) */
+  else if (!strcmp(actName, "studio")) pstudio_open_film_at(live_title() ? PSTUDIO_PICTURE : PSTUDIO_SUBS, 0); /* direct Player Studio */
   else if (!strcmp(actName, "handoff")) handoff_send_now();
   else if (!strcmp(actName, "nextsub")) cycle_sub_track();
   else if (!strcmp(actName, "nextaud")) cycle_aud_track();
@@ -3941,7 +3944,7 @@ static int strip_box(float d, float k, float cw, float ch, StripBox *o) {
 static void strip_under(const StripBox *b) {
   gfx_opacity_push(b->al);
   if (b->e < 0.5f) gfx_shadow(b->x, b->y + 16 * b->sc, b->w, b->h, b->r, 56, BLACK_A((int)(170 * (1 - b->e))));
-  gfx_rrect(b->x, b->y, b->w, b->h, b->r, RGBA(14, 12, 20, 255)); } /* (solid behind: nothing of the film through a picture as it crossfades) */
+  gfx_rrect(b->x, b->y, b->w, b->h, b->r, RGBA(9, 9, 11, 255)); } /* (solid behind: nothing of the film through a picture as it crossfades) */
 static void strip_over(const StripBox *b) { gfx_ring(b->x, b->y, b->w, b->h, b->r, 1.2f, WHITE_A((int)(34 * (1 - 0.4f * b->e)))); gfx_opacity_pop(); }
 /* the scrub's time under the middle picture, and how far from where it began; returns where the next line would go */
 static float strip_time(double t, double from, float cx, float top) {
@@ -4243,8 +4246,8 @@ static void draw_osd(void) {
   if (P.topR.v > 0.001f) { gfx_opacity_push(P.topR.v); gfx_offset_push(0, P.topY.v);
     app_clock_face_next(); app_clock_draw(W - 64, 46, 1); /* (with profiles: the face of the one watching in its pill, as on the pages) */
     double d = dur(); if (d > 0 && !live_bcast()) { double rate = plRate >= 0.5f ? (double)plRate : 1.0; time_t t = time(NULL) + (time_t)((d - video_time()) / rate); /* (live: nothing ends; adjusted for playback speed) */
-      static char s[64]; static long sMin = -1; static unsigned sLg, sSer; /* made again when its minute, clock format or language changes */
-      if ((long)(t / 60) != sMin || sLg != i18n_gen() || sSer != store_serial()) { sMin = (long)(t / 60); sLg = i18n_gen(); sSer = store_serial(); struct tm tm; localtime_r(&t, &tm); char e[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, e, sizeof e); snprintf(s, sizeof s, "%s", T1("Ends at {t}", "t", e)); text_upper(s, sizeof s); }
+      static char s[64]; static long sMin = -1; static unsigned sLg, sSer; static float sRate = -1.0f; /* made again when minute, speed, clock format or language changes */
+      if ((long)(t / 60) != sMin || sLg != i18n_gen() || sSer != store_serial() || fabsf(sRate - plRate) > 0.005f) { sMin = (long)(t / 60); sLg = i18n_gen(); sSer = store_serial(); sRate = plRate; struct tm tm; localtime_r(&t, &tm); char e[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, e, sizeof e); snprintf(s, sizeof s, "%s", T1("Ends at {t}", "t", e)); text_upper(s, sizeof s); }
       txt_sh(s, W - 64, 46 + text_line_height(38) / 2 + 38 + 14, 20, 600, WHITE_A(178), 1.6f, 0, ALIGN_RIGHT, 128); } /* a quiet line just under the clock's glass, in line with the time */
     if (P.sleepAt > 0 || P.sleepEndEp) { /* (v1.2.3 QoL: live sleep timer countdown under clock) */
       char sb[64];
@@ -4441,7 +4444,7 @@ static void draw_card(TItem *it, float x, float y, float w, float h, int f) {
     if (noStill && !upBlur && P.bg[0]) t = img_get_shaped(P.bg, (int)w, (int)th + 20, 20, 1);
     gfx_clip_push(x, y, w, th); if (upBlur) { spoil_picture(P.bg, x, y, w, th + 20, 20); spoil_mark(x + w / 2, y + th / 2, 54, 0, 0); } else ph_picture(t, x, y, w, th + 20, 20, WHITE_A(255)); /* (the eye as on hidden ones) */
     if (upBlur) { static char ut[64]; static float uw; static unsigned lg; if (lg != i18n_gen() || !ut[0]) { lg = i18n_gen(); snprintf(ut, sizeof ut, "%s", T("Upcoming")); uw = text_width(ut, 20, 600, 0.2f) + 46; }
-      float uh = 12 + text_line_height(20), ux = x + 12, uy = y + 12; gfx_rrect(ux, uy, uw, uh, uh / 2, RGBA(14, 12, 20, 178)); gfx_rrect_v(ux, uy, uw, uh, uh / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(ux, uy, uw, uh, uh / 2, 1, WHITE_A(46));
+      float uh = 12 + text_line_height(20), ux = x + 12, uy = y + 12; gfx_rrect(ux, uy, uw, uh, uh / 2, RGBA(9, 9, 11, 214)); gfx_ring(ux, uy, uw, uh, uh / 2, 1, WHITE_A(44));
       gfx_circle(ux + 19, uy + uh / 2, 4.5f, ACC2); text_draw(ut, ux + 32, uy + 6, 20, 600, WHITE_A(245), 0.2f, 0, ALIGN_LEFT); } /* the title page's tag, a size down */ if (it->v && !t) spoil_reveal_wait(js_str(it->v, "id", "")); if (it->v) spoil_reveal_over(js_str(it->v, "id", ""), it->th, x, y, w, th + 20, 20, x + w / 2, y + th / 2, 54); gfx_clip_pop(); /* rounded at the top only: the lower corners are cut square (just shown clear: its blur fading off) */
     if (on) { float nw; const char *now = playing_tag(&nw); gfx_rrect(x + 12, y + 12, nw, 8 + text_line_height(20), 11, ACC); text_draw(now, x + 12 + 13, y + 12 + 4, 20, 800, ACC_FG, 1, 0, ALIGN_LEFT); }
     float ty = y + th + 14; text_draw(it->lb, x + 18, ty + (30 - text_line_height(24)) / 2, 24, 700, WHITE_A(255), 0, w - 36, ALIGN_LEFT); ty += 30; if (it->sub[0]) { text_draw(it->sub, x + 18, ty + 4, 22, 600, WHITE_A(184), 0, w - 36, ALIGN_LEFT); ty += 4 + text_line_height(22); }
@@ -4792,7 +4795,7 @@ static void draw_tray(void) {
    file is and drawn by sub_lines_draw in the viewer's style, or, on the Styled subtitles row, a small SubStation script
    drawn by the styled renderer. Seek bar: bar_draw and the strip's own boxes, a scrub of four presses that plays over
    and over. The prompts' place and their countdown's curve for the studio's next-up card and skip pill (ui/prompts.c) ---- */
-static struct { int wasPlaying; char aspWas[8]; Mo subB; int subBSet;
+static struct { int wasPlaying, fromTray; char aspWas[8]; Mo subB; int subBSet;
   Cue *cues; int ncues, kind; unsigned lg; char buf[600]; char *lp[8]; int lines, px, fw; float mw; int assFail;
   int seekOn; unsigned ser; double cyc0, base; Mo skA, skS, knA, back; Tween stripK; char seekTxt[48]; int kc; double chapAt; char chapNm[64]; } DM;
 #define DEMO_L1 "You came back."
@@ -4814,15 +4817,22 @@ void player_apply_aud_delay(int ms) { if (ms < -500) ms = -500; if (ms > 500) ms
 void player_apply_speed(float r) { if (r < 0.5f || r > 2.0f) r = 1.0f; plRate = r; if (P.open) video_set_rate(plRate); }
 void player_apply_sleep(void) { if (P.open) sleep_apply_setting(); }
 int player_studio_arabic(void) { if (player_studio_film() && strcmp(P.curSub, "off")) return sub_is_arabic(); if (!strncmp(i18n_lang(), "ar", 2)) return 1; const char *l = store_get("subsLang", "eng"); return !strncasecmp(l, "ar", 2); } /* the film's subtitles when one plays; else the app's language, or the default subtitles' */
-void player_studio_enter(void) { /* over the film: it pauses (playing again as the studio closes), the tray and the controls step away */
-  if (!P.open || P.closing || !P.live || P.mode == 7) return; DM.wasPlaying = !paused(); if (DM.wasPlaying) { video_pause(); save_progress(1); }
-  snprintf(DM.aspWas, sizeof DM.aspWas, "%s", store_get("aspectMode", "fit")); cancel_seek(); if (P.mode == 2) close_tray(); P.osd = 0; P.mode = 7; fprintf(stderr, "[player] the Player studio over the film (%s)\n", DM.wasPlaying ? "it was playing" : "paused"); }
-void player_studio_leave(int quiet) { /* the player as it was: the subtitle tray on its Customise row, playing again if it was (quiet: the player is closing) */
+void player_studio_enter_ex(int fromTray) { /* over the film: it pauses (playing again as the studio closes), the tray and the controls step away */
+  if (!P.open || P.closing || !P.live || P.mode == 7) return; DM.wasPlaying = !paused(); DM.fromTray = fromTray; if (DM.wasPlaying) { video_pause(); save_progress(1); }
+  snprintf(DM.aspWas, sizeof DM.aspWas, "%s", store_get("aspectMode", "fit")); cancel_seek(); if (P.mode == 2) close_tray(); P.osd = 0; P.mode = 7; fprintf(stderr, "[player] the Player studio over the film (%s, %s)\n", DM.wasPlaying ? "it was playing" : "paused", fromTray ? "tray" : "direct"); }
+void player_studio_enter(void) { player_studio_enter_ex(1); }
+void player_studio_leave(int quiet) { /* return to subtitle tray if opened there, else straight back to player OSD on the Studio button */
   if (demoAssOurs) { asssubs_close(); demoAssOurs = 0; } DM.seekOn = 0;
   if (!P.open || P.mode != 7) return; P.mode = 0;
   if (quiet || P.closing) { DM.wasPlaying = 0; return; }
   if (strcmp(DM.aspWas, store_get("aspectMode", "fit"))) { aspect_load(); apply_aspect(); } /* (the default picture size changed: this film follows it unless it has its own) */
-  subTab = ((P.nSubAddons > 0 || P.nAdx > 0) ? 2 : 1) + STUDIO_TAB; show_osd(1); open_tray(4); P.tray.zone = STUDIO_TAB ? 1 : 2; P.tray.c = 0; { TCol *c = &P.tray.cols[0]; for (int i = 0; i < c->n; i++) if (!strcmp(c->items[i].u, "studio")) P.tray.r[0] = i; } /* (a TV: on its tab again; a phone: on its Customise row) */ /* (back on the studio's own tab, its Customise row) */
+  if (DM.fromTray) {
+    subTab = ((P.nSubAddons > 0 || P.nAdx > 0) ? 2 : 1) + STUDIO_TAB; show_osd(1); open_tray(4); P.tray.zone = STUDIO_TAB ? 1 : 2; P.tray.c = 0; { TCol *c = &P.tray.cols[0]; for (int i = 0; i < c->n; i++) if (!strcmp(c->items[i].u, "studio")) P.tray.r[0] = i; }
+  } else {
+    show_osd(1);
+    int sb = btn_index("studio");
+    if (sb >= 0) { P.row = 0; P.bIdx = sb; }
+  }
   if (DM.wasPlaying) play_on(); DM.wasPlaying = 0; }
 void player_studio_prompt_place(float *right, float *bottom) { float pb = 104, rm = 72 + 40 * fminf(1, fmaxf(0, (440 - pb) / 336)); *right = SB_W - rm; *bottom = SB_H - pb; } /* (the prompts alone, no controls: draw_osd's own numbers) */
 float player_studio_fill(double t) { return fill_ease(t); }

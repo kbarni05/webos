@@ -1,6 +1,6 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.68",
+  "version": "1.2.69",
   "vendor": "Stremio Origin",
   "type": "native",
   "main": "stremioorigin",
@@ -9,7 +9,7 @@
   "largeIcon": "largeIcon.png",
   "bgImage": "bgImage.png",
   "imageForRecents": "imageForRecents.png",
-  "bgColor": "#0c0b11",
+  "bgColor": "#09090b",
   "iconColor": "#241748",
   "resolution": "1920x1080",
   "requiredPermissions": [

@@ -353,7 +353,7 @@ void card_draw_round(const Item *it, float x, float y, float d) {
       if (ch == ' ' || ch == '-' || ch == '_' || ch == '.') { w0 = 1; continue; } if (w0 && ch < 128 && isalnum(ch)) in[n++] = (char)toupper(ch); w0 = 0; }
     if (!n) snprintf(in, sizeof in, "TV");
     text_draw(in, cx, cy - text_line_height(46) / 2, 46, 800, WHITE_A(240), 1.0f, d * 0.8f, ALIGN_CENTER); }
-  if (live_pinned(it->id)) { float sx = cx + r * 0.7071f, sy = cy - r * 0.7071f; gfx_circle(sx, sy, 17, RGBA(12, 11, 17, 220)); icon_draw("star", sx - 11, sy - 11, 22, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star on the rim */
+  if (live_pinned(it->id)) { float sx = cx + r * 0.7071f, sy = cy - r * 0.7071f; gfx_circle(sx, sy, 17, RGBA(9, 9, 11, 224)); icon_draw("star", sx - 11, sy - 11, 22, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star on the rim */
 }
 /* a title whose poster (or wide art) can't be had: never an empty card. Its backdrop filling the card (a poster with
    no backdrop either: a colour of its own name), darkened at the foot, the title over it in the app's type */
@@ -403,7 +403,7 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
   if (live_type(it->type)) { /* a channel: LIVE, small, on dark glass in the top corner */
     static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 20, 800, 1.2f); }
     float cw = 12 + 10 + 8 + lw + 13, ch = 8 + text_line_height(20), cx = rtl ? x + w - 12 - cw : x + 12;
-    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(12, 11, 17, 199)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
+    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(9, 9, 11, 214)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
   if (wide) {
     /* the name over a stronger two-step fade so bright cartoons never wash out titles (12 15 26 padding: inset progress line sits under it) */
     float lh = text_line_height(26), gh = 54 + lh + 30;
@@ -424,9 +424,8 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     if (cp->left[0]) {
       int isNew = it->progress <= 0.001f;
       float tw = cp->leftW + (isNew ? 14 : 0), th = 10 + text_line_height(22), bx = app_rtl() ? x + 12 : x + w - 12 - tw;
-      gfx_rrect(bx, y + 12, tw, th, th / 2, isNew ? RGBA(16, 46, 36, 216) : RGBA(12, 11, 17, 206));
-      gfx_rrect_v(bx, y + 12, tw, th * 0.5f, th / 2, WHITE_A(16), WHITE_A(0));
-      gfx_ring(bx, y + 12, tw, th, th / 2, 1.1f, isNew ? RGBA(52, 211, 153, 175) : WHITE_A(36));
+      gfx_rrect(bx, y + 12, tw, th, th / 2, isNew ? RGBA(16, 46, 36, 222) : RGBA(9, 9, 11, 216));
+      gfx_ring(bx, y + 12, tw, th, th / 2, 1.0f, isNew ? RGBA(52, 211, 153, 170) : WHITE_A(36));
       if (isNew) gfx_circle(bx + 14, y + 12 + th / 2, 4.5f, RGB(0x34, 0xd3, 0x99));
       text_draw(cp->left, bx + (isNew ? 25 : 13), y + 12 + 5, 22, 700, WHITE_A(250), 0.2f, 0, ALIGN_LEFT);
     }

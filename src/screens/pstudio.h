@@ -13,6 +13,7 @@ enum { PSTUDIO_SUBS, PSTUDIO_SUBFX, PSTUDIO_NIGHT, PSTUDIO_SEEK, PSTUDIO_PICTURE
 extern Screen pstudioScreen;
 void pstudio_open(int stop);       /* over Settings, on that stop; closing: Settings as it was */
 void pstudio_open_film(void);      /* over the film playing (it pauses), on Subtitles; closing: the player as it was */
+void pstudio_open_film_at(int stop, int fromTray); /* open directly to a stop over playback (fromTray: 0 returns to OSD) */
 int  pstudio_key(int k);           /* (the logical keys: Left toward the picture, Right toward the edge) */
 void pstudio_ptr(float x, float y, int down); /* the pointer, over a film (elsewhere its boxes are the page's own: core/hit.h) */
 void pstudio_draw(void);
