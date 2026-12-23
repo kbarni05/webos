@@ -128,6 +128,7 @@ void app_ambient_guide(int mode);                             /* the guide takes
 unsigned int app_ambient_glass_tex(void); /* those glows, small, for glass over them (upside down, as targets are), 0 none */
 void app_ambient_draw(void);                                   /* ...and draws them over its base, once a frame */
 unsigned bg_glass_tex(float *alpha);                          /* the shown backdrop as drawn (upside down), 0 when none: the glass of the sheets */
+unsigned app_detail_glass_tex(void);                          /* full-screen softly blurred unshaded backdrop for Detail frosted glass panel */
 void bg_still(unsigned tex, float aspect, int detail);         /* a still backdrop as the pages draw theirs (a picture of a page): the picture and its shading (detail: a title page's) */
 float bg_shade_at(int detail, float u, float v);               /* that shading's darkness at (u, v) of the screen, 0..1 */
 

@@ -1,5 +1,13 @@
 # Changelog (recent releases)
 
+## v1.2.73
+- **Detail Screen Real Frosted Glass & 10-Foot TV Scale Overhaul (`src/core/app.h`, `app.c`, `src/screens/detail.c`):**
+  - Replaced the flat opaque dark panel with a real **3-pass GPU Gaussian-blurred frosted glass panel** (`app_detail_glass_tex()`) sampling the luminous unshaded backdrop, eased the Detail background vignette (`dH` max 28%, `dV` max 38%), and dropped the redundant left scrim on `col == 0` so backdrop colors glow through the glass like the top bar.
+  - Scaled the entire left panel and typography for comfortable **10-foot living-room TV viewing** (`PAN_W=944`, `PAN_IN=864`, `PAN_R=28`, Logo `540×118`, Title `64px`, Meta `24px`, Provider box `84px`, Ratings `25/24px`, Synopsis `26px` Regular `400` / `DESC_LH=37`, Advisory pill `44px`/`19px`, Action pills `66px`/`24px`, Cast `5 × 108px` circular headshots with `20px` names / `17px` roles).
+  - Kept **Play / Resume**, **Library**, and **Trailer** always labeled as sleek pills (never collapsing into tiny anonymous circles when browsing Cast), gave synopsis/meta/advisories/roles clean **Regular (400)** weight, shrink-wrapped the advisory pill to content width, folded Country onto the meta line, and centered the bottom `REVIEWS` / `EPISODES` chevron under the unobstructed right half.
+  - **Ordering & reliability fixes:** Sorted ratings deterministically (`IMDb` always first → `RT` → `Meta` → `Trakt` → `TMDB`), ordered `Cast & Crew` with **1 Director first, then lead Cast** (remaining writers/co-directors at the end), re-checked providers once full metadata (`moviedb_id`) arrives, and expanded Stremio metadata provider fallback keys (`production_companies`, `productionCompanies`, `studios`, `companies`).
+  - Added a local 1920×1080 visual preview verification rule to `GEMINI.md` and inspected the rendered screenshot directly before shipping.
+
 ## v1.2.72
 - **Left-Panel Detail Screen Redesign (`src/screens/detail.c`, `assets/i18n/hu.provider.json`):**
   - Removed the floating right-side poster card so the right ~55% of the screen stays unobstructed cinema backdrop artwork (also drops the extra 330×495 cover texture from memory).

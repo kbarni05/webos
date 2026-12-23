@@ -766,11 +766,11 @@ static unsigned char vigUsed[4][VTY][VTX]; /* per tile of the shading: 1 when an
 /* the shading's darkness at (u, v) of the screen: the page's gradients down and across, and (on the boards) its oval */
 static const float mV[][2] = { { 0, .68f }, { .075f, .34f }, { .145f, .08f }, { .24f, 0 }, { .38f, .24f }, { .50f, .54f }, { .62f, .80f }, { .74f, .94f }, { .83f, 1 }, { 1, 1 } };
 static const float mH[][2] = { { 0, .90f }, { .28f, .68f }, { .52f, .34f }, { .72f, .08f }, { .88f, 0 }, { 1, 0 } };
-static const float dV[][2] = { { 0, .52f }, { .08f, .18f }, { .16f, 0 }, { .5f, 0 }, { .7f, .34f }, { .86f, .72f }, { 1, .94f } };
-static const float dH[][2] = { { 0, .82f }, { .34f, .46f }, { .62f, .08f }, { 1, 0 } };
+static const float dV[][2] = { { 0, .36f }, { .09f, .10f }, { .18f, 0 }, { .66f, 0 }, { .84f, .16f }, { 1, .38f } };
+static const float dH[][2] = { { 0, .28f }, { .32f, .10f }, { .56f, 0 }, { 1, 0 } };
 static float vig_at(int detail, int rtl, float u, float v) {
   float hx = rtl ? 1 - u : u, a1, a2, a3 = 0;
-  if (detail) { a1 = lin_at(dV, 7, v); a2 = lin_at(dH, 4, hx); }
+  if (detail) { a1 = lin_at(dV, 6, v); a2 = lin_at(dH, 4, hx); }
   else { a1 = lin_at(mV, 10, v); a2 = lin_at(mH, 6, hx);
     float ex = (u - (rtl ? .38f : .62f)) / .85f, ey = (v - .22f) / .7f, d = sqrtf(ex * ex + ey * ey); /* the oval: 85% x 70% of the screen */
     a3 = d <= .55f ? 0 : d >= 1 ? .36f : .36f * (d - .55f) / .45f; }
@@ -1327,6 +1327,7 @@ static void lg_layer(BgLayer *l, float a) {
 /* a backdrop layer over the whole page as it shows (its shaded copy, or the picture and its shading drawn): never a bake here */
 static void lg_full_layer(BgLayer *l, float a) {
   if (a <= 0.002f || !l->url[0]) return;
+  if (SCR == SCR_DETAIL && l->tex && l->aspect > 0) { bg_picture(l, a); return; } /* Detail frosted glass refracts the luminous unshaded artwork */
   if (l->bakedOk && !strcmp(l->bakedUrl, l->url)) { gfx_image(l->baked.tex, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * a + 0.5f)), 0, 1, 1, 0); return; }
   if (l->tex) { bg_picture(l, a); bg_shading(l->mode, a); } }
 static void lg_bake(void) {
@@ -1354,15 +1355,26 @@ static void lg_bake(void) {
     else lg_full_layer(&bgL[bgTop], rv);
     board_glass_under(); gfx_target_end();
     gfx_target_begin(&lgF[1], PAGE); gfx_image(lgF[0].tex, 0, 0, SB_W, SB_H, 0, WHITE_A(255), 0, 1, 1, 0); gfx_target_end();
-    gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, 1.0f); gfx_blur_pass(&lgF[1], lgF[2].tex, 240, 135, 1, 1.0f); lgFOk = 1; }
+    if (SCR == SCR_DETAIL) {
+      /* Silky 3-pass frosted glass blur for the Detail left panel */
+      static const float sp[3] = { 1.0f, 1.8f, 2.8f };
+      for (int i = 0; i < 3; i++) {
+        gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, sp[i]);
+        gfx_blur_pass(&lgF[1], lgF[2].tex, 240, 135, 1, sp[i]);
+      }
+    } else {
+      gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, 1.0f); gfx_blur_pass(&lgF[1], lgF[2].tex, 240, 135, 1, 1.0f);
+    }
+    lgFOk = 1; }
 }
+unsigned app_detail_glass_tex(void) { return lgFOk ? lgF[1].tex : 0; }
 static void lg_tick(void) {
   if (SCR == SCR_LOGIN || player_open()) return;
   BgFace fc = bg_face(); static int lgFace = -1; int fk = (int)(fc.fade * 8 + .5f); /* (Home's face: the art's fade in eighths) */
   /* made again when what is behind the bar changes: a new backdrop (and each frame while it fades), another page, Home's
      face, the layout's own shading over it (Cinema's veils, Unfold's glow and its colour: board_glass_sig; every other
      frame at most while that glides), a picture that was still decoding when it was last made, the studio's glass wanted */
-  static unsigned lgSig, lgSigF; static int lgLoaded = -1, lgFw; unsigned sig = board_glass_sig(); int fw = homeedit_glass() != 0 || board_spatial_glass();
+  static unsigned lgSig, lgSigF; static int lgLoaded = -1, lgFw; unsigned sig = board_glass_sig(); int fw = homeedit_glass() != 0 || board_spatial_glass() || SCR == SCR_DETAIL;
   int loaded = (bgL[bgTop].tex != 0) + 2 * (bgL[bgTop].bakedOk && !strcmp(bgL[bgTop].bakedUrl, bgL[bgTop].url)); /* (its picture in, its shaded copy made: each changes what the glass shows) */
   int want = !lgOk || lgGen != bgGen || lgScr != (int)SCR || bgFade.on || app_reveal_x(0.05f, 0.7f) < 1 || fk != lgFace || loaded != lgLoaded || (fw && !lgFw) || (fw && !lgFOk); /* (each frame while the backdrop fades: the glass fades with it) */
   if (!want && sig != lgSig && FRAME - lgSigF >= 2) want = 1;

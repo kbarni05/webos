@@ -21,6 +21,7 @@
 #include "ui/img.h"
 #include "ui/icon.h"
 #include "ui/widgets.h"
+#include "ui/glass.h"
 #include "ui/ds.h"
 #include "ui/sound.h"
 #include "core/store.h"
@@ -44,36 +45,36 @@
 #define MAXSEASON 64
 #define MAXPPL 12 /* (#8: include directors & wider cast for filmography browsing) */
 #define PP_VIS 5
-#define PAN_X 48.0f      /* left frosted obsidian panel outer margin */
-#define PAN_Y 112.0f     /* sits cleanly below the floating top nav bar */
-#define PAN_W 872.0f     /* ~45% width: right ~55% stays 100% open for backdrop art */
-#define PAN_PADX 36.0f
-#define PAN_PADT 30.0f
-#define PAN_PADB 26.0f
-#define PAN_R 24.0f
-#define PAN_IN (PAN_W - PAN_PADX * 2.0f) /* 800px inner content width */
-#define CAST_PAD 26.0f
-#define CAST_INNER (PAN_IN - CAST_PAD * 2.0f) /* 748px = 4*152 + 140 */
-#define FACE_D 92.0f
+#define PAN_X 48.0f      /* left frosted glass panel outer margin */
+#define PAN_Y 104.0f     /* sits cleanly below the floating top nav bar */
+#define PAN_W 944.0f     /* ~49% width: generous 10-foot TV scale, right half stays open */
+#define PAN_PADX 40.0f
+#define PAN_PADT 28.0f
+#define PAN_PADB 24.0f
+#define PAN_R 28.0f
+#define PAN_IN (PAN_W - PAN_PADX * 2.0f) /* 864px inner content width */
+#define CAST_PAD 23.0f
+#define CAST_INNER (PAN_IN - CAST_PAD * 2.0f) /* 818px = 4*166 + 154 */
+#define FACE_D 108.0f
 #define FACE_R (FACE_D * 0.5f)
-#define PP_COL 140.0f
-#define PP_STEP 152.0f   /* 5 visible faces = 4*152 + 140 = 748px inside panel */
-#define BD 64.0f         /* compact round action button inside panel */
-#define BG 12.0f         /* gap between action buttons */
+#define PP_COL 154.0f
+#define PP_STEP 166.0f   /* 5 big 108px portraits = 4*166 + 154 = 818px inside panel */
+#define BD 66.0f         /* substantial couch-ready glass action pills */
+#define BG 14.0f         /* gap between action pills */
 #define BTN_IC 30.0f
-#define BTN_IOFF 17.0f
-#define BTN_TX 57.0f
-#define BTN_FS 22
-#define BTN_LBL_PAD 15.0f /* expanded width = BD + lw + 15 = 57 + lw + 22 */
+#define BTN_IOFF 18.0f
+#define BTN_TX 56.0f
+#define BTN_FS 24
+#define BTN_LBL_PAD 18.0f /* pill width = BD + lw + 18 = 56 + lw + 28 */
 #define MK_IC 26.0f
-#define MK_IOFF 14.0f
-#define MK_TX 46.0f
-#define MK_RPAD 14.0f
-#define MK_FS 20
-#define DESC_LH 33.0f    /* concise 3-line synopsis at 22px */
-#define LOGO_MAX_W 440.0f
-#define LOGO_MAX_H 112.0f
-#define TITLE_FS 58
+#define MK_IOFF 15.0f
+#define MK_TX 48.0f
+#define MK_RPAD 16.0f
+#define MK_FS 21
+#define DESC_LH 37.0f    /* generous 3-line Regular (400) synopsis at 26px */
+#define LOGO_MAX_W 540.0f
+#define LOGO_MAX_H 118.0f
+#define TITLE_FS 64
 #define TITLE_LH (TITLE_FS * 1.05f)
 typedef struct { int n; const cJSON **eps; int neps; } Season;
 typedef struct { char name[128], id[16], img[600], role[96]; int settled, tid; Tween a, f; } Person; /* role: the part played (TMDB's); tid: TMDB's person id */ /* f: how focused (the face grows a little with the ring on it) */
@@ -247,17 +248,22 @@ static double mkPopAt = -10; static int mkPopJ = -1; static Tween mkOnT[NSEG]; /
 static void eye_toggle(void);
 static void mk_set(int j) { char im[32]; if (j < 0 || j >= NSEG) return; if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
   if (!imdb_of(im, sizeof im)[0]) return; int m = taste_mark(im) == MKS[j - 1] ? TASTE_NONE : MKS[j - 1]; sound_play(SND_TOGGLE); fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = j; /* (the focus pill presses as Play's does) */ taste_set_mark(im, D.p.it.type, m); D.ver++; app_refresh_boards(); }
+static int btn_stays_pill(int kind) {
+  return kind == B_PLAY || kind == B_LIB || kind == B_TRAILER;
+}
 static void make_btns(void) {
   char im[32]; int kinds[MAXBTN], n = 0;
-  kinds[n++] = B_PLAY; /* always: the best stream on, it plays it (held: all of them); off, it opens the list */
-  if (ai_enabled() && is_series()) kinds[n++] = B_RECAP; /* (a quiet button: the spoiler-free "Previously on...", only for shows, only with a key) */
-  if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER;
-  if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL; /* (in a collection: before Similar) */
-  kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (a film: Down reaches its reviews; a series' Down is its episodes) */
-  if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; else kinds[n++] = B_EYE; /* (Watched is the mark pill's first part; alone only where there are no marks) */
+  kinds[n++] = B_PLAY; /* primary hero pill: always visible & labeled */
+  kinds[n++] = B_LIB;  /* always-labeled glass pill beside Play */
+  if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER; /* always-labeled glass pill */
+  if (ai_enabled() && is_series()) kinds[n++] = B_RECAP;
+  if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL;
+  kinds[n++] = B_SIMILAR;
+  if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS;
+  if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; else kinds[n++] = B_EYE;
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
-    for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); }
+    for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); if (btn_stays_pill(b->kind)) tween_set(&b->la, 1); }
     D.nbtn = n; }
   if (D.btnIdx >= D.nbtn) D.btnIdx = D.nbtn - 1;
 }
@@ -313,9 +319,24 @@ static void ppl_build(void) {
   D.nppl = 0;
   { const Credit *c = NULL; int n = credits_get(D.p.it.type, ID(), &c); /* TMDB's people: the cast and the parts they play, with their photos */
     if (n < 0 && app_now() - D.openAt < 2.0) { faces_cancel(); D.pIdx = 0; return; } /* on its way: the row waits for it (2 s at most), never a short list replaced by it */
-    if (n > 0) { int rich = 0; for (int i = 0; i < n && D.nppl < MAXPPL; i++) { int dup = 0; for (int k = 0; k < D.nppl && !dup; k++) dup = !strcasecmp(D.ppl[k].name, c[i].name); if (dup) continue;
-        Person *p = &D.ppl[D.nppl++]; memset(p, 0, sizeof *p); snprintf(p->name, sizeof p->name, "%s", c[i].name); snprintf(p->img, sizeof p->img, "%s", c[i].img); p->tid = c[i].tid; p->settled = 1; if (c[i].tid > 0 || c[i].img[0]) rich = 1;
-        snprintf(p->role, sizeof p->role, "%s", c[i].kind == CRED_DIRECTOR ? T("Director") : c[i].kind == CRED_WRITER ? T("Writer") : c[i].role); }
+    if (n > 0) {
+      /* Order for TV couch browsing: max 1 Director first, then lead Cast (stars right in view!),
+         then any remaining co-directors & writers at the tail of the scrollable strip. */
+      int rich = 0, dirUsed = 0;
+      for (int pass = 0; pass < 3 && D.nppl < MAXPPL; pass++) {
+        for (int i = 0; i < n && D.nppl < MAXPPL; i++) {
+          if (pass == 0 && (c[i].kind != CRED_DIRECTOR || dirUsed >= 1)) continue;
+          if (pass == 1 && c[i].kind != CRED_CAST) continue;
+          if (pass == 2 && c[i].kind == CRED_CAST) continue;
+          int dup = 0; for (int k = 0; k < D.nppl && !dup; k++) dup = !strcasecmp(D.ppl[k].name, c[i].name);
+          if (dup) continue;
+          if (pass == 0) dirUsed++;
+          Person *p = &D.ppl[D.nppl++]; memset(p, 0, sizeof *p);
+          snprintf(p->name, sizeof p->name, "%s", c[i].name); snprintf(p->img, sizeof p->img, "%s", c[i].img);
+          p->tid = c[i].tid; p->settled = 1; if (c[i].tid > 0 || c[i].img[0]) rich = 1;
+          snprintf(p->role, sizeof p->role, "%s", c[i].kind == CRED_DIRECTOR ? T("Director") : c[i].kind == CRED_WRITER ? T("Writer") : c[i].role);
+        }
+      }
       D.pIdx = keep < D.nppl ? keep : 0; faces_cancel();
       if (rich) { int same = nold == D.nppl; for (int i = 0; same && i < D.nppl; i++) same = !strcmp(old[i], D.ppl[i].name);
         if (same) for (int i = 0; i < D.nppl; i++) { D.ppl[i].a = kept[i].a; D.ppl[i].f = kept[i].f; } /* (the same people: their fades stay) */
@@ -324,13 +345,13 @@ static void ppl_build(void) {
       { const char *names[MAXPPL]; for (int i = 0; i < D.nppl; i++) names[i] = D.ppl[i].name;
         if (D.nppl) faces_find(names, D.nppl, js_str(D.meta, "name", ""), on_face, (void *)(uintptr_t)D.gen); }
       return; } }
-  const char *keys[3] = { "director", "writer", "cast" }; int maxn[3] = { 1, 1, 9 }; /* the cast first: two directors and two writers left room for five actors */
+  const char *keys[3] = { "director", "cast", "writer" }; int maxn[3] = { 1, 9, 2 }; /* 1 director first, then lead cast, then writers */
   for (int k = 0; k < 3; k++) { const cJSON *x = cJSON_GetObjectItem(D.meta, keys[k]), *e; int n = 0;
     if (cJSON_IsArray(x)) cJSON_ArrayForEach(e, x) { if (n >= maxn[k]) break; if (cJSON_IsString(e)) { ppl_add(e->valuestring); n++; } }
     else if (cJSON_IsString(x)) { char buf[512]; snprintf(buf, sizeof buf, "%s", x->valuestring); char *sv; for (char *t = strtok_r(buf, ",", &sv); t && n < maxn[k]; t = strtok_r(NULL, ",", &sv)) { ppl_add(t); n++; } } }
   /* the details' links when the old name lists are missing (the protocol's newer form: {name, category, url}) */
-  if (!D.nppl) { static const char *cats[3] = { "Directors", "Writers", "Cast" }; int maxl[3] = { 1, 1, 9 };
-    for (int k = 0; k < 3; k++) { const cJSON *l; int n = 0; cJSON_ArrayForEach(l, js_arr(D.meta, "links")) { if (n >= maxl[k]) break; const char *c = js_str(l, "category", ""); if (strcasecmp(c, cats[k]) && !(k < 2 && !strncasecmp(c, cats[k], strlen(cats[k]) - 1))) continue; const char *nm = js_str(l, "name", ""); if (*nm) { ppl_add(nm); n++; } } } }
+  if (!D.nppl) { static const char *cats[3] = { "Directors", "Cast", "Writers" }; int maxl[3] = { 1, 9, 2 };
+    for (int k = 0; k < 3; k++) { const cJSON *l; int n = 0; cJSON_ArrayForEach(l, js_arr(D.meta, "links")) { if (n >= maxl[k]) break; const char *c = js_str(l, "category", ""); if (strcasecmp(c, cats[k]) && !(k != 1 && !strncasecmp(c, cats[k], strlen(cats[k]) - 1))) continue; const char *nm = js_str(l, "name", ""); if (*nm) { ppl_add(nm); n++; } } } }
   D.pIdx = keep < D.nppl ? keep : (D.nppl ? D.nppl - 1 : 0);
   int same = nold == D.nppl; for (int i = 0; same && i < D.nppl; i++) same = !strcmp(old[i], D.ppl[i].name);
   if (same) { memcpy(D.ppl, kept, sizeof kept); return; } /* the same people: their faces stay */
@@ -361,11 +382,11 @@ static void facts_build(void) {
   const cJSON *cj = cJSON_GetObjectItem(D.meta, "country"); char co[200] = "";
   if (cJSON_IsString(cj)) { char buf[400]; snprintf(buf, sizeof buf, "%s", cj->valuestring); char *sv; int k = 0; for (char *t = strtok_r(buf, ",", &sv); t && k < 2; t = strtok_r(NULL, ",", &sv)) { while (*t == ' ') t++; char *e = t + strlen(t); while (e > t && e[-1] == ' ') *--e = 0; if (!*t) continue; size_t l = strlen(co); snprintf(co + l, sizeof co - l, "%s%s", k ? ", " : "", t); k++; } }
   else if (cJSON_IsArray(cj)) { const cJSON *e; int k = 0; cJSON_ArrayForEach(e, cj) { if (k >= 2 || !cJSON_IsString(e)) break; size_t l = strlen(co); snprintf(co + l, sizeof co - l, "%s%s", k ? ", " : "", e->valuestring); k++; } }
-  snprintf(D.facts[1], sizeof D.facts[1], "%s", co); D.nfacts = (D.facts[0][0] || D.facts[1][0] || D.facts[2][0]) ? 1 : 0;
+  snprintf(D.facts[1], sizeof D.facts[1], "%s", co); D.nfacts = (D.facts[0][0] || D.facts[2][0]) ? 1 : 0; /* Country folds onto the meta line; facts row only renders for Awards or Collection */
 }
 static const char *desc_text(void) { static char buf[4096]; js_html_unescape(js_str(D.meta, "description", D.p.it.description), buf, sizeof buf); return buf; }
-static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; int nl = text_wrap_count(d, PAN_IN, 3, 22, 500, 0); if (nl < 1) nl = 1; if (nl > 3) nl = 3; return nl * DESC_LH; }
-static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.nppl; i++) { if (text_wrap_count(D.ppl[i].name, PP_COL, 2, 18, 600, 0) > 1) two = 1; if (D.ppl[i].role[0]) role = 1; } return D.nppl ? (two ? 44.0f : 22.0f) + (role ? 3.0f + 19.0f : 0) : 0; } /* (a name on two lines, the part under it) */
+static float desc_h_now(void) { const char *d = desc_text(); if (!*d) return 0; int nl = text_wrap_count(d, PAN_IN, 3, 26, 400, 0); if (nl < 1) nl = 1; if (nl > 3) nl = 3; return nl * DESC_LH; }
+static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.nppl; i++) { if (text_wrap_count(D.ppl[i].name, PP_COL, 2, 20, 600, 0) > 1) two = 1; if (D.ppl[i].role[0]) role = 1; } return D.nppl ? (two ? 48.0f : 24.0f) + (role ? 4.0f + 20.0f : 0) : 0; } /* (a name on two lines, the part under it) */
 
 /* ---- what the page draws, made once: again when the details, the library, the language or the minute move ---- */
 /* one episode card's words and picture address, as draw_ep shows them */
@@ -423,7 +444,7 @@ static void ep_make(EpRec *r, int i) {
   if (!*r->ov && r->unrel) { if (r->rel[0]) snprintf(r->ovb, sizeof r->ovb, "%s", T1("Expected air date: {d}", "d", r->rel)); else snprintf(r->ovb, sizeof r->ovb, "%s", T("Air date to be announced.")); r->ov = r->ovb; }
 }
 static const EpRec *ep_rec(int i) { dc_check(); if (!DC.ep || i < 0 || i >= DC.nep) return NULL; if (!DC.epOk[i]) { ep_make(&DC.ep[i], i); DC.epOk[i] = 1; } return &DC.ep[i]; }
-static float ppl_h(void) { return 14 + 18 + 12 + FACE_D + 8 + names_h() + 14; } /* Cast & Crew sub-container height */
+static float ppl_h(void) { return 14 + 20 + 12 + FACE_D + 10 + names_h() + 14; } /* Cast & Crew sub-container height */
 static float more_h(void) { float dh = desc_h(); return 12 + dh + (D.nppl ? 20 + ppl_h() : 0); }
 static float more_after(void) { return 0; }
 
@@ -471,6 +492,7 @@ static int homePlay; /* opened by Play from Home only to find the episode: 1 pla
 static void render(void) { int pn = D.p.playNow; D.p.playNow = 0; render0(); if (pn) { fprintf(stderr, "[detail] Play from Home: its Play, now its episode is known\n"); homePlay = 1; play_best(); } }
 static void render0(void) {
   D.ver++; int hadPpl = D.nppl; make_btns(); load_watched(); ppl_build(); facts_build(); logo_pick();
+  if (D.meta && !D.nprov) D.provDone = 0; /* re-check providers once full metadata (incl. moviedb_id) arrives */
   if (D.moreWait) show_more(); else if (D.nppl && !hadPpl && !D.hadPpl) timer_start(&D.pplIn, 0.42f); /* credits that came late fade up on their own */
   D.hadPpl = D.nppl > 0; D.col = -1;
   if (is_series()) build_seasons();
@@ -642,7 +664,7 @@ static void coll_check(void) {
   snprintf(D.collKey, sizeof D.collKey, "%s", key); D.collN = c->n; D.collIx = ix; snprintf(D.collName, sizeof D.collName, "%s", c->name[0] ? c->name : nm);
   if (c->n >= 2 && ix >= 0) { char a[16], b[16]; snprintf(a, sizeof a, "%d", ix + 1); snprintf(b, sizeof b, "%d", c->n); char part[96]; snprintf(part, sizeof part, "%s", T2("Part {n} of {m}", "n", a, "m", b));
     snprintf(D.facts[2], sizeof D.facts[2], "%s · %s", part, D.collName); } else D.facts[2][0] = 0;
-  D.nfacts = (D.facts[0][0] || D.facts[1][0] || D.facts[2][0]) ? 1 : 0; D.ver++; make_btns(); }
+  D.nfacts = (D.facts[0][0] || D.facts[2][0]) ? 1 : 0; D.ver++; make_btns(); }
 /* Fallback provider extraction from Stremio meta when TMDB has no key or no match */
 static void prov_add_meta_item(const cJSON *x, int kind) {
   if (D.nprov >= TMDB_PROV_MAX || !x) return;
@@ -667,9 +689,9 @@ static void prov_add_meta_item(const cJSON *x, int kind) {
 }
 static void prov_from_meta(void) {
   if (!D.meta) return;
-  static const char *const KEYS[4] = { "networks", "network", "production", "studio" };
-  static const int KINDS[4] = { PROV_NETWORK, PROV_NETWORK, PROV_STUDIO, PROV_STUDIO };
-  for (int k = 0; k < 4 && D.nprov < TMDB_PROV_MAX; k++) {
+  static const char *const KEYS[8] = { "networks", "network", "production_companies", "productionCompanies", "production", "studios", "studio", "companies" };
+  static const int KINDS[8] = { PROV_NETWORK, PROV_NETWORK, PROV_STUDIO, PROV_STUDIO, PROV_STUDIO, PROV_STUDIO, PROV_STUDIO, PROV_STUDIO };
+  for (int k = 0; k < 8 && D.nprov < TMDB_PROV_MAX; k++) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(D.meta, KEYS[k]);
     if (!v) continue;
     if (cJSON_IsArray(v)) { const cJSON *e; cJSON_ArrayForEach(e, v) prov_add_meta_item(e, KINDS[k]); }
@@ -731,9 +753,13 @@ static void tick(float dt) {
   { double now = app_now(); float x = 0, fx = 0, fw = BD; int fi = D.zone == 0 || revpanel_page_btns() ? D.btnIdx : -1; /* (the reviews risen: it keeps its place, only dimmed while the reviews hold the focus) */
     dc_check();
     for (int i = 0; i < D.nbtn; i++) { Btn *b = &D.btn[i];
-      int f = i == fi; if (f != b->f) { b->f = f; b->fAt = now; } float lw = DC.btnW[b->kind]; { const char *l_, *i_; float w_; if (b->kind == B_EYE && eye_ep(&l_, &i_, &w_)) lw = w_; } if (b->kind == B_PLAY && D.lblA.v > 0) lw += (hold_w() - lw) * D.lblA.v; float w = f ? BD + lw + BTN_LBL_PAD : BD; if (f && b->kind == B_MARK) w = mk_total();
+      int f = i == fi; if (f != b->f) { b->f = f; b->fAt = now; } float lw = DC.btnW[b->kind]; { const char *l_, *i_; float w_; if (b->kind == B_EYE && eye_ep(&l_, &i_, &w_)) lw = w_; } if (b->kind == B_PLAY && D.lblA.v > 0) lw += (hold_w() - lw) * D.lblA.v;
+      int pill = f || btn_stays_pill(b->kind);
+      float w = pill ? BD + lw + BTN_LBL_PAD : BD; if (f && b->kind == B_MARK) w = mk_total();
       qt_to(&b->x, x, 0.3f); qt_tick(&b->x, dt); if (f) { fx = x; fw = w; if (b->kind == B_MARK) { fx = x + mk_off(D.mkSel); fw = mk_w(D.mkSel); } } x += w + BG;
-      if (f && now - b->fAt >= 0.06) tween_to(&b->la, 1, 0.18f, EASE_IN_OUT); else if (!f) tween_to(&b->la, 0, 0.18f, EASE_IN_OUT); /* the name: after a beat, quicker away */
+      if (btn_stays_pill(b->kind)) tween_set(&b->la, 1);
+      else if (f && now - b->fAt >= 0.06) tween_to(&b->la, 1, 0.18f, EASE_IN_OUT);
+      else if (!f) tween_to(&b->la, 0, 0.18f, EASE_IN_OUT);
       tween_to(&b->fb, f ? 1 : 0, 0.2f, EASE_IN_OUT); tween_tick(&b->la, dt); tween_tick(&b->fb, dt); }
     if (fi >= 0) fpill_to(&D.pill, fx, 0, fw, BD, GLIDE_DUR); else fpill_hide(&D.pill); }
   if (D.pend && tmdb_wait(&D.tw, D.p.it.type, ID(), 0, TMDB_WAIT_PAGE)) adopt();
@@ -797,7 +823,8 @@ static void draw_btns(float lx, int rtl, float maxW) {
     float lw = DC.btnW[b->kind];
     if (b->kind == B_EYE) { const char *l_, *ic_; float w_; if (eye_ep(&l_, &ic_, &w_)) lw = w_; }
     if (b->kind == B_PLAY && D.lblA.v > 0) lw += (hold_w() - lw) * D.lblA.v;
-    float w = b->f ? (b->kind == B_MARK ? mk_total() : BD + lw + BTN_LBL_PAD) : BD;
+    int pill = b->f || btn_stays_pill(b->kind);
+    float w = pill ? (b->f && b->kind == B_MARK ? mk_total() : BD + lw + BTN_LBL_PAD) : BD;
     float end = b->x.v + w;
     if (end > totW) totW = end;
   }
@@ -817,6 +844,7 @@ static void draw_btns(float lx, int rtl, float maxW) {
   tween_to(&D.pgDim, revpanel_page_k() > 0 && !revpanel_page_btns() ? 1 : 0, 0.2f, EASE_IN_OUT); tween_tick(&D.pgDim, app_dt()); /* down in the reviews: the pill stays, dimmed */
   if (D.pgDim.v > 0.001f) gfx_opacity_push(1 - 0.6f * D.pgDim.v);
   if (D.pill.a.v > 0.001f) { float px = rtl ? lx - D.pill.x.v - D.pill.w.v : lx + D.pill.x.v; gfx_offset_push(px - D.pill.x.v + nx, ny); fpill_draw(&D.pill, -1, 0.96f); gfx_offset_pop();
+    if (D.zone == 0 && D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_PLAY) gfx_ring(px + nx, ny, D.pill.w.v, BD, BD / 2, 2.0f, WHITE_A((int)(210 * D.pill.a.v)));
     float hk = D.hk.v; if (hk > 0.001f && D.zone == 0) { float pw = D.pill.w.v, sw = pw * hk; gfx_clip_push(rtl ? px + nx + pw - sw : px + nx, ny, sw, BD); gfx_rrect(px + nx, ny, pw, BD, BD / 2, WHITE_A(70)); gfx_clip_pop(); } } /* (the hold filling it from the start: the pill's own shape, uncovered as it goes) */
   if (D.pgDim.v > 0.001f) gfx_opacity_pop();
   dc_check();
@@ -825,38 +853,59 @@ static void draw_btns(float lx, int rtl, float maxW) {
     if (b->kind == B_EYE) { float w_; if (eye_ep(&lbl, &icon, &w_)) lw = w_; } /* (an episode's reviews: its own Watched) */
     if (b->kind == B_PLAY && D.lblA.v > 0) lw += (hold_w() - lw) * D.lblA.v;
     if (b->kind == B_MARK && (b->f || b->la.v > 0.001f)) { draw_mark(b, i, rtl, lx, fo, fy); continue; }
-    if (D.col < 2) { float hw = b->f ? BD + lw + BTN_LBL_PAD : BD; hit_add(rtl ? x + BD - hw : x, 0, hw, BD, btn_focus, NULL, i, 0); }
+    int stayPill = btn_stays_pill(b->kind);
+    float pw = (b->f || stayPill) ? BD + lw + BTN_LBL_PAD : BD;
+    float px0 = rtl ? x + BD - pw : x;
+    if (D.col < 2) hit_add(px0, 0, pw, BD, btn_focus, NULL, i, 0);
     int eyeOn = DC.wNow; { Item ep; if ((b->kind == B_EYE || b->kind == B_MARK) && revpanel_page_episode(&ep)) eyeOn = lib_is_marked_watched(&ep); }
-    uint32_t base = b->kind == B_PLAY ? acc_a(0.55f) : ((b->kind == B_EYE && eyeOn) || (b->kind == B_MARK && (DC.mark >= TASTE_LIKE || eyeOn))) ? acc_a(0.42f) : WHITE_A(36);
-    if (b->fb.v < 0.999f) gfx_circle(x + BD / 2 + fo, BD / 2 + fy, BD / 2, col_alpha(base, 1 - b->fb.v));
-    if (b->fb.v < 0.999f) gfx_ring(x + fo, fy, BD, BD, BD / 2, 1.0f, col_alpha(DS_HAIRLINE, 1 - b->fb.v));
-    uint32_t fg = b->f ? ACC_FG : WHITE_A(250);
+    float ua = 1.0f - b->fb.v;
+    if (ua > 0.001f) {
+      if (b->kind == B_PLAY) {
+        /* Play is ALWAYS a warm hero accent pill — never collapses into a tiny circle */
+        gfx_rrect_v(px0 + fo, fy, pw, BD, BD / 2, col_alpha(ACC2 | 0xff000000u, 0.88f * ua), col_alpha(ACC | 0xff000000u, 0.88f * ua));
+        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(80), ua));
+      } else if (stayPill) {
+        /* Library & Trailer stay sleek frosted translucent glass pills */
+        gfx_rrect(px0 + fo, fy, pw, BD, BD / 2, col_alpha(WHITE_A(34), ua));
+        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(46), ua));
+      } else {
+        uint32_t base = ((b->kind == B_EYE && eyeOn) || (b->kind == B_MARK && (DC.mark >= TASTE_LIKE || eyeOn))) ? acc_a(0.46f) : WHITE_A(30);
+        gfx_circle(x + BD / 2 + fo, BD / 2 + fy, BD / 2, col_alpha(base, ua));
+        gfx_ring(x + fo, fy, BD, BD, BD / 2, 1.0f, col_alpha(WHITE_A(44), ua));
+      }
+    }
+    uint32_t fg = (b->f || b->kind == B_PLAY) ? ACC_FG : WHITE_A(248);
     icon_draw(icon, rtl ? x + BD - BTN_IOFF - BTN_IC + fo : x + BTN_IOFF + fo, BTN_IOFF + fy, BTN_IC, fg);
-    if (b->la.v > 0.001f) { float hk = b->kind == B_PLAY ? D.lblA.v : 0; gfx_opacity_push(b->la.v * (1 - hk)); text_draw(lbl, rtl ? x + BD - BTN_TX + fo : x + BTN_TX + fo, (BD - text_line_height(BTN_FS)) / 2 + fy, BTN_FS, 600, fg, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop();
-      if (hk > 0.001f) { gfx_opacity_push(b->la.v * hk); text_draw(T("Hold for streams"), rtl ? x + BD - BTN_TX + fo : x + BTN_TX + fo, (BD - text_line_height(BTN_FS)) / 2 + fy, BTN_FS, 600, fg, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); } } }
+    float la = stayPill ? 1.0f : b->la.v;
+    if (la > 0.001f) { float hk = b->kind == B_PLAY ? D.lblA.v : 0; gfx_opacity_push(la * (1 - hk)); text_draw(lbl, rtl ? x + BD - BTN_TX + fo : x + BTN_TX + fo, (BD - text_line_height(BTN_FS)) / 2 + fy, BTN_FS, 600, fg, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop();
+      if (hk > 0.001f) { gfx_opacity_push(la * hk); text_draw(T("Hold for streams"), rtl ? x + BD - BTN_TX + fo : x + BTN_TX + fo, (BD - text_line_height(BTN_FS)) / 2 + fy, BTN_FS, 600, fg, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); } } }
   /* resting on Play with the best stream on: how to reach every stream, after the row (only if it fits inside maxW) */
   { int on = !clipped && D.zone == 0 && (revpanel_page_k() <= 0 || revpanel_page_btns()) && D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_PLAY && best_on() && !D.playHold && D.hk.v < 0.01f && app_now() - D.btn[D.btnIdx].fAt > 1.2;
     tween_to(&D.hintA, on ? 1 : 0, on ? 0.4f : 0.2f, EASE_IN_OUT); tween_tick(&D.hintA, app_dt());
-    if (D.hintA.v > 0.002f && D.nbtn > 0) { const Btn *lb = &D.btn[D.nbtn - 1]; float end = lb->x.v + (lb->f ? BD + DC.btnW[lb->kind] + BTN_LBL_PAD : BD) + 20;
-      float hwEst = text_width(T("Hold for streams"), 18, 500, 0) + 52.0f;
+    if (D.hintA.v > 0.002f && D.nbtn > 0) { const Btn *lb = &D.btn[D.nbtn - 1]; float end = lb->x.v + ((lb->f || btn_stays_pill(lb->kind)) ? BD + DC.btnW[lb->kind] + BTN_LBL_PAD : BD) + 18;
+      float hwEst = text_width(T("Hold for streams"), 17, 400, 0) + 48.0f;
       if (end + hwEst <= maxW) {
-        gfx_opacity_push(D.hintA.v); gfx_offset_push((rtl ? 1 : -1) * 10 * (1 - D.hintA.v), 0); key_hint_s(rtl ? lx - end : lx + end, BD / 2, K_OK, T("Hold for streams"), WHITE_A(170), rtl, 0.85f); gfx_offset_pop(); gfx_opacity_pop();
+        gfx_opacity_push(D.hintA.v); gfx_offset_push((rtl ? 1 : -1) * 10 * (1 - D.hintA.v), 0); key_hint_s(rtl ? lx - end : lx + end, BD / 2, K_OK, T("Hold for streams"), WHITE_A(168), rtl, 0.82f); gfx_offset_pop(); gfx_opacity_pop();
       } } }
   if (clipped) { gfx_offset_pop(); gfx_clip_pop(); }
 }
-/* Bottom discovery chevron: Episodes on a series, Reviews on a movie */
+/* Quiet bottom discovery chevron: Episodes on a series, Reviews on a movie (hidden when browsing Cast so bottom stays clean) */
 static void film_hint(void) {
   if (D.zone != D.zoneWas) { D.zoneWas = D.zone; D.zone0At = app_now(); }
   char im[32]; int isS = is_series() && D.nseasons > 0;
   int canRev = !is_series() && imdb_of(im, sizeof im)[0];
-  int on = D.col == 0 && (D.zone == 0 || D.zone == 3) && revpanel_page_k() <= 0 && !D.playHold && D.hk.v < 0.01f && !streams_open() && app_now() - D.zone0At > 1.0 && (isS || canRev);
+  int on = D.col == 0 && D.zone == 0 && revpanel_page_k() <= 0 && !D.playHold && D.hk.v < 0.01f && !streams_open() && app_now() - D.zone0At > 1.2 && (isS || canRev);
   tween_to(&D.revHintA, on ? 1 : 0, on ? 0.5f : 0.2f, EASE_IN_OUT); tween_tick(&D.revHintA, app_dt()); float a = D.revHintA.v; if (a <= 0.002f) return;
   static char tx[2][64]; static unsigned lg; if (lg != i18n_gen() || !tx[0][0]) { lg = i18n_gen(); snprintf(tx[0], sizeof tx[0], "%s", T("Reviews")); text_upper(tx[0], sizeof tx[0]); snprintf(tx[1], sizeof tx[1], "%s", T("Episodes")); text_upper(tx[1], sizeof tx[1]); }
-  float t = (float)app_now(), b = 0.5f - 0.5f * cosf(t * 6.2832f / 1.6f), cx = SB_W / 2, y = SB_H - 76 + 8 * (1 - a);
-  gfx_opacity_push(a);
-  text_draw(tx[isS ? 1 : 0], cx, y, 17, 700, WHITE_A(215), 2.8f, 0, ALIGN_CENTER);
-  float cy = y + text_line_height(17) + 8 + 5 * b; uint32_t c = WHITE_A((int)(145 + 105 * b));
-  for (int k = 0; k < 2; k++) { float s0 = k ? 1 : -1; for (int d = 0; d <= 9; d++) { float f = d / 9.0f; gfx_circle(cx + s0 * 12 * (1 - f), cy + 8 * f, 1.4f, c); } }
+  float t = (float)app_now(), b = 0.5f - 0.5f * cosf(t * 6.2832f / 1.6f);
+  int rtl = app_rtl();
+  float panX0 = rtl ? SB_W - PAN_X - PAN_W : PAN_X;
+  float cx = rtl ? panX0 * 0.5f : (panX0 + PAN_W + SB_W) * 0.5f;
+  float y = SB_H - 76 + 8 * (1 - a);
+  gfx_opacity_push(a * 0.78f);
+  text_draw(tx[isS ? 1 : 0], cx, y, 17, 600, WHITE_A(205), 2.8f, 0, ALIGN_CENTER);
+  float cy = y + text_line_height(17) + 8 + 4 * b; uint32_t c = WHITE_A((int)(140 + 95 * b));
+  for (int k = 0; k < 2; k++) { float s0 = k ? 1 : -1; for (int d = 0; d <= 9; d++) { float f = d / 9.0f; gfx_circle(cx + s0 * 11 * (1 - f), cy + 7.5f * f, 1.4f, c); } }
   gfx_opacity_pop();
 }
 /* spoilers: an episode not watched yet, hidden (the series' place and the next to watch stay clear; the next to watch
@@ -946,16 +995,17 @@ static void draw(void) {
   float lx = rtl ? panX0 + PAN_W - PAN_PADX : panX0 + PAN_PADX;
   float fxBtns = rtl ? X1 : X0;
   if (PK > 0.001f) { gfx_opacity_push(1 - PK); gfx_offset_push(0, -220 * PK); } /* the reviews rising: the page goes up and away, its buttons stay */
-  /* Gentle obsidian edge scrim so the right ~55% of the backdrop stays bright and unobstructed on col 0 */
-  { float sw = SB_W * (0.56f + 0.16f * k1);
-    float maxA = 176.0f + 46.0f * k1;
+  /* On col 0 the frosted glass panel handles legibility — zero heavy dark veil over the artwork!
+     When scrolling down to Series seasons/episodes (k1 > 0), fade in a calm dark obsidian scrim. */
+  if (k1 > 0.004f) {
+    float sw = SB_W * 0.72f, maxA = 216.0f * k1;
     for (int q = 0; q < 6; q++) {
       float u0 = q / 6.0f, u1 = (q + 1) / 6.0f;
       float e0 = 1.0f - u0 * u0 * (3.0f - 2.0f * u0), e1 = 1.0f - u1 * u1 * (3.0f - 2.0f * u1);
       float x0 = rtl ? SB_W - sw * u1 : sw * u0;
       gfx_rrect_h(x0, 0, sw * (u1 - u0) + 1.0f, SB_H, 0, RGBA(9, 9, 11, (int)(maxA * (rtl ? e1 : e0))), RGBA(9, 9, 11, (int)(maxA * (rtl ? e0 : e1))));
     }
-    ds_scrim_neutral_bot(SB_H * 0.56f, SB_H * 0.44f, 0.42f + 0.36f * k1);
+    ds_scrim_neutral_bot(SB_H * 0.44f, SB_H * 0.56f, 0.80f * k1);
   }
   dc_check();
   /* Compute live "Ends at HH:MM" (cached per minute, using sb_runtime_min for localized runtimes like "2 ó 37 perc") */
@@ -975,8 +1025,25 @@ static void draw(void) {
       snprintf(endTxt, sizeof endTxt, "%s", endC);
     } }
   const Reviews *R = reviews_get(D.p.it.type, ID(), 0, 0);
-  int hasImdbPill = 0;
-  if (R) for (int i = 0; i < R->ntiles && i < 5; i++) if (strstr(R->tiles[i].src, "IMDb") && R->tiles[i].val[0]) hasImdbPill = 1;
+  /* Sort ratings deterministically: IMDb first, then RT, Meta, Trakt, TMDB, others */
+  int rOrd[5], nRat = 0;
+  if (R && R->ntiles > 0) {
+    int rank[5], used[5] = { 0 };
+    int lim = R->ntiles < 5 ? R->ntiles : 5;
+    for (int i = 0; i < lim; i++) {
+      const char *s = R->tiles[i].src;
+      rank[i] = strstr(s, "IMDb") ? 0 : strstr(s, "Rotten") ? 1 : strstr(s, "Meta") ? 2 : strstr(s, "Trakt") ? 3 : strstr(s, "TMDB") ? 4 : 5;
+    }
+    for (int k = 0; k < lim; k++) {
+      int best = -1;
+      for (int i = 0; i < lim; i++) {
+        if (used[i] || !R->tiles[i].src[0] || !R->tiles[i].val[0]) continue;
+        if (best < 0 || rank[i] < rank[best]) best = i;
+      }
+      if (best < 0) break;
+      used[best] = 1; rOrd[nRat++] = best;
+    }
+  }
   /* Resolve clearlogo size once so panel height & draw stay pixel-exact */
   int drewLogo = 0; GLuint logoTex = 0; float logoW = 0, logoH = 0, logoLa = 1.0f;
   float nameH = (DC.nameN ? DC.nameN : 1) * TITLE_LH;
@@ -989,32 +1056,43 @@ static void draw(void) {
       drewLogo = 1;
     } else if (img_failed(D.logoUrl)) D.logoUrl[0] = 0;
     else if (now - D.openAt < 0.9) { logoH = nameH; drewLogo = 1; } }
-  /* Exact height pre-pass for the frosted left obsidian panel */
-  float mlh = text_line_height(21);
-  float provBoxH = D.nprov > 0 ? 70.0f : 0.0f;
-  float ratRowH = (R && R->ntiles > 0) ? text_line_height(21) + 4.0f : 0.0f;
+  /* Exact height pre-pass for the frosted glass left panel (10-foot TV scale) */
+  float mlh = text_line_height(24);
+  float provBoxH = D.nprov > 0 ? 84.0f : 0.0f;
+  float ratRowH = nRat > 0 ? text_line_height(25) + 4.0f : 0.0f;
   float descH = D.moreWait ? DESC_LH * 2.0f : DC.descH;
-  float advBarH = (D.pgGot && D.pg.n > 0) ? 38.0f : 0.0f;
-  float factsH = D.nfacts ? text_line_height(19) : 0.0f;
+  float advBarH = (D.pgGot && D.pg.n > 0) ? 44.0f : 0.0f;
+  float factsH = (D.facts[0][0] || D.facts[2][0]) ? text_line_height(21) : 0.0f;
   float castBoxH = D.nppl > 0 ? ppl_h() : 0.0f;
   float headH = drewLogo ? logoH : nameH;
-  float relY = PAN_PADT + headH + 12.0f + mlh;
-  if (provBoxH > 0) relY += 12.0f + provBoxH;
-  if (ratRowH > 0) relY += 12.0f + ratRowH;
-  if (descH > 0) relY += 12.0f + descH;
-  if (advBarH > 0) relY += 12.0f + advBarH;
+  float relY = PAN_PADT + headH + 14.0f + mlh;
+  if (provBoxH > 0) relY += 14.0f + provBoxH;
+  if (ratRowH > 0) relY += 14.0f + ratRowH;
+  if (descH > 0) relY += 14.0f + descH;
+  if (advBarH > 0) relY += 14.0f + advBarH;
   if (factsH > 0) relY += 10.0f + factsH;
   float btnsRelY = relY + 18.0f;
   D.btnsRestY = PAN_Y + btnsRelY;
   float panH = btnsRelY + BD + (castBoxH > 0 ? 18.0f + castBoxH : 0.0f) + PAN_PADB;
-  /* ---- Left Frosted Obsidian Panel (no right-side floating poster card) ---- */
+  /* ---- Left Frosted Liquid Glass Panel (real blurred backdrop refraction, NO right-side poster) ---- */
   if (D.moreA.v > 0.001f) {
     float pFade = D.moreA.v * (OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : 1.0f);
     gfx_opacity_push(pFade);
     gfx_offset_push(0, D.moreY.v);
-    gfx_shadow(panX0, PAN_Y + 14.0f, PAN_W, panH, PAN_R, 38, BLACK_A(148));
-    gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, RGBA(11, 11, 15, 206));
-    gfx_ring(panX0, PAN_Y, PAN_W, panH, PAN_R, 1.0f, DS_HAIRLINE_STRONG);
+    gfx_shadow(panX0, PAN_Y + 14.0f, PAN_W, panH, PAN_R, 44, BLACK_A(118));
+    GLuint gt = ui_solid_glass() ? 0 : app_detail_glass_tex();
+    if (gt) {
+      float py0 = PAN_Y + D.moreY.v;
+      float u0 = clampf(panX0 / SB_W, 0.0f, 1.0f), u1 = clampf((panX0 + PAN_W) / SB_W, 0.0f, 1.0f);
+      float v0 = clampf(1.0f - py0 / SB_H, 0.0f, 1.0f), v1 = clampf(1.0f - (py0 + panH) / SB_H, 0.0f, 1.0f);
+      gfx_image(gt, panX0, PAN_Y, PAN_W, panH, PAN_R, WHITE_A(255), u0, v0, u1, v1);
+      gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, RGBA(14, 15, 20, 128)); /* warm translucent charcoal readability glaze */
+      gfx_rrect_v(panX0, PAN_Y, PAN_W, panH * 0.38f, PAN_R, WHITE_A(24), WHITE_A(0)); /* subtle top optical sheen */
+    } else {
+      gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, RGBA(15, 16, 21, 224));
+    }
+    gfx_ring(panX0, PAN_Y, PAN_W, panH, PAN_R, 1.0f, WHITE_A(52));
+    { gfx_clip_push(panX0, PAN_Y, PAN_W, PAN_R + 6.0f); gfx_ring(panX0, PAN_Y, PAN_W, panH, PAN_R, 1.2f, WHITE_A(86)); gfx_clip_pop(); }
     float y = PAN_Y + PAN_PADT;
     /* 1. Clearlogo or bold clean title */
     if (drewLogo) {
@@ -1025,123 +1103,134 @@ static void draw(void) {
       sx_text_wrapped(sk, DC.name, lx, y, PAN_IN, 2, TITLE_FS, 800, WHITE_A(255), -1.2f, al, TITLE_LH);
       y += nameH;
     }
-    y += 12.0f;
-    /* 2. Age cert matte badge + Year · Runtime · Genres · Ends at HH:MM (clipped to panel width) */
+    y += 14.0f;
+    /* 2. Crisp Regular (400) Metadata Line: [PG-13] · 2026 · 2 ó 37 perc · Sci-fi · Kaland · USA · Ends at HH:MM */
     { float boxX = rtl ? lx - PAN_IN : lx;
       gfx_clip_push(boxX, y - 4.0f, PAN_IN, mlh + 8.0f);
       float mx = lx;
+      int hasSeg = 0;
       char ageTag[24] = "";
       if (D.cert[0]) snprintf(ageTag, sizeof ageTag, "%s", D.cert);
       else if (D.pgGot && D.pg.age > 0) snprintf(ageTag, sizeof ageTag, "%d+", D.pg.age);
       if (ageTag[0]) {
-        float aw = text_width(ageTag, 16, 700, 0.4f) + 14.0f, ah = 24.0f, ax = rtl ? mx - aw : mx, ay = y + (mlh - ah) * 0.5f;
-        gfx_rrect(ax, ay, aw, ah, 5.0f, RGBA(255, 255, 255, 16));
-        gfx_ring(ax, ay, aw, ah, 5.0f, 1.0f, DS_HAIRLINE_STRONG);
-        text_draw(ageTag, ax + aw * 0.5f, ay + (ah - text_line_height(16)) * 0.5f, 16, 700, DS_TEXT_1, 0.4f, 0, ALIGN_CENTER);
-        mx += (rtl ? -1.0f : 1.0f) * (aw + 12.0f);
+        float aw = text_width(ageTag, 18, 600, 0.4f) + 16.0f, ah = 28.0f, ax = rtl ? mx - aw : mx, ay = y + (mlh - ah) * 0.5f;
+        gfx_rrect(ax, ay, aw, ah, 6.0f, WHITE_A(20));
+        gfx_ring(ax, ay, aw, ah, 6.0f, 1.0f, WHITE_A(52));
+        text_draw(ageTag, ax + aw * 0.5f, ay + (ah - text_line_height(18)) * 0.5f, 18, 600, WHITE_A(248), 0.4f, 0, ALIGN_CENTER);
+        mx += (rtl ? -1.0f : 1.0f) * (aw + 2.0f);
+        hasSeg = 1;
       }
-      const MetaParts *mpUse = hasImdbPill ? &DC.mpNoImdb[drewLogo ? 1 : 0] : &DC.mp[drewLogo ? 1 : 0];
-      float mw = meta_draw_p(mpUse, mx, y, DS_TEXT_2, al);
-      if (endTxt[0]) {
-        float ex = mx + (rtl ? -1.0f : 1.0f) * (mw + (mw > 1 ? 12.0f : 0.0f));
-        float rem = PAN_IN - fabsf(ex - lx);
-        char eb[64]; snprintf(eb, sizeof eb, "%s%s", mw > 1 ? "\xc2\xb7  " : "", endTxt);
-        if (rem >= text_width(eb, 19, 500, 0)) text_draw(eb, ex, y + (mlh - text_line_height(19)) * 0.5f, 19, 500, DS_TEXT_2, 0, 0, al);
+      const MetaParts *mpUse = &DC.mpNoImdb[drewLogo ? 1 : 0];
+      char shortCo[48] = "";
+      if (D.facts[1][0]) {
+        if (!strncasecmp(D.facts[1], "United States", 13)) snprintf(shortCo, sizeof shortCo, "USA");
+        else if (!strncasecmp(D.facts[1], "United Kingdom", 14)) snprintf(shortCo, sizeof shortCo, "UK");
+        else { const char *cm = strchr(D.facts[1], ','); size_t cl = cm ? (size_t)(cm - D.facts[1]) : strlen(D.facts[1]); snprintf(shortCo, sizeof shortCo, "%.*s", (int)cl, D.facts[1]); }
+      }
+      const char *segs[6] = { mpUse->name, mpUse->year, mpUse->rt, mpUse->genres, shortCo, endTxt };
+      for (int s = 0; s < 6; s++) {
+        if (!segs[s] || !segs[s][0]) continue;
+        char segBuf[160]; snprintf(segBuf, sizeof segBuf, "%s%s", hasSeg ? "  \xc2\xb7  " : "", segs[s]);
+        int wt = (s == 0) ? 600 : 400;
+        uint32_t tc = (s == 0) ? WHITE_A(252) : (s == 5) ? WHITE_A(188) : WHITE_A(228);
+        float sw = text_width(segBuf, 24, wt, 0);
+        if (fabsf(mx - lx) + sw > PAN_IN && hasSeg) break;
+        text_draw(segBuf, mx, y, 24, wt, tc, 0, 0, al);
+        mx += (rtl ? -1.0f : 1.0f) * sw;
+        hasSeg = 1;
       }
       gfx_clip_pop();
       y += mlh; }
-    /* 3. Original provider sub-container (clean crisp logo plates + subtle matte fallback) */
+    /* 3. Original provider frosted sub-card (10-foot TV scale, crisp logo plates + subtle matte fallback) */
     if (provBoxH > 0) {
-      y += 12.0f;
+      y += 14.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, provBoxH, 14.0f, RGBA(255, 255, 255, 10));
-      gfx_ring(boxX, y, PAN_IN, provBoxH, 14.0f, 1.0f, DS_HAIRLINE);
+      gfx_rrect(boxX, y, PAN_IN, provBoxH, 16.0f, WHITE_A(16));
+      gfx_ring(boxX, y, PAN_IN, provBoxH, 16.0f, 1.0f, WHITE_A(26));
       static char pHead[64]; static unsigned phLg; if (phLg != i18n_gen() || !pHead[0]) { phLg = i18n_gen(); snprintf(pHead, sizeof pHead, "%s", T("Original provider")); text_upper(pHead, sizeof pHead); }
-      float px0 = rtl ? boxX + PAN_IN - 18.0f : boxX + 18.0f;
-      text_draw(pHead, px0, y + 10.0f, 12, 700, WHITE_A(138), 1.4f, 0, al);
-      float rowY = y + 30.0f, rowH = 30.0f, px = px0, maxSpan = PAN_IN - 36.0f, used = 0.0f;
+      float px0 = rtl ? boxX + PAN_IN - 20.0f : boxX + 20.0f;
+      text_draw(pHead, px0, y + 11.0f, 14, 600, WHITE_A(166), 1.3f, 0, al);
+      float rowY = y + 34.0f, rowH = 38.0f, px = px0, maxSpan = PAN_IN - 40.0f, used = 0.0f;
       for (int i = 0; i < D.nprov && i < TMDB_PROV_MAX; i++) {
         const TmdbProv *pv = &D.prov[i];
         float asp = 0.0f;
-        GLuint lt = (pv->logo[0] && !img_failed(pv->logo)) ? img_get(pv->logo, 140, 26, &asp) : 0;
+        GLuint lt = (pv->logo[0] && !img_failed(pv->logo)) ? img_get(pv->logo, 160, 32, &asp) : 0;
         const char *kName = T(pv->kind == PROV_NETWORK ? "Network" : pv->kind == PROV_STREAM ? "Streaming" : "Studio");
-        float nw = text_width(pv->name, 17, 600, 0), kw = text_width(kName, 13, 500, 0);
+        float nw = text_width(pv->name, 20, 600, 0), kw = text_width(kName, 15, 400, 0);
         float textW = nw > kw ? nw : kw;
-        float sepW = i > 0 ? 28.0f : 0.0f;
+        float sepW = i > 0 ? 32.0f : 0.0f;
         if (lt && asp > 0.01f) {
-          float lh = 19.0f, lw = lh * asp; if (lw > 60.0f) { lw = 60.0f; lh = lw / asp; }
-          float plateW = lw + 14.0f, itemW = plateW + 10.0f + textW;
+          float lh = 22.0f, lw = lh * asp; if (lw > 72.0f) { lw = 72.0f; lh = lw / asp; }
+          float plateW = lw + 18.0f, itemW = plateW + 12.0f + textW;
           if (used + sepW + itemW > maxSpan && i > 0) break;
-          if (i > 0) { float dx = rtl ? px - 14.0f : px + 14.0f; gfx_rect(dx, rowY + 3.0f, 1.0f, rowH - 6.0f, DS_HAIRLINE); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
+          if (i > 0) { float dx = rtl ? px - 16.0f : px + 16.0f; gfx_rect(dx, rowY + 4.0f, 1.0f, rowH - 8.0f, WHITE_A(30)); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
           float cx0 = rtl ? px - plateW : px;
-          gfx_rrect(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 7.0f, RGBA(244, 245, 247, 244));
-          gfx_ring(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 7.0f, 1.0f, DS_HAIRLINE);
+          gfx_rrect(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 8.0f, RGBA(244, 245, 247, 246));
           gfx_image(lt, cx0 + (plateW - lw) * 0.5f, rowY + (rowH - lh) * 0.5f, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
-          float tx = rtl ? cx0 - 10.0f : cx0 + plateW + 10.0f;
-          text_draw(pv->name, tx, rowY - 1.0f, 17, 600, DS_TEXT_1, 0, 0, al);
-          text_draw(kName, tx, rowY + 17.0f, 13, 500, WHITE_A(128), 0, 0, al);
+          float tx = rtl ? cx0 - 12.0f : cx0 + plateW + 12.0f;
+          text_draw(pv->name, tx, rowY - 1.0f, 20, 600, WHITE_A(250), 0, 0, al);
+          text_draw(kName, tx, rowY + 20.0f, 15, 400, WHITE_A(162), 0, 0, al);
           px += (rtl ? -1.0f : 1.0f) * itemW; used += itemW;
         } else {
           const char *ic = pv->kind == PROV_NETWORK ? "lib_series" : pv->kind == PROV_STREAM ? "play" : "lib_movie";
-          float plateW = 30.0f, itemW = plateW + 10.0f + textW;
+          float plateW = 36.0f, itemW = plateW + 12.0f + textW;
           if (used + sepW + itemW > maxSpan && i > 0) break;
-          if (i > 0) { float dx = rtl ? px - 14.0f : px + 14.0f; gfx_rect(dx, rowY + 3.0f, 1.0f, rowH - 6.0f, DS_HAIRLINE); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
+          if (i > 0) { float dx = rtl ? px - 16.0f : px + 16.0f; gfx_rect(dx, rowY + 4.0f, 1.0f, rowH - 8.0f, WHITE_A(30)); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
           float cx0 = rtl ? px - plateW : px;
-          gfx_rrect(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 7.0f, RGBA(255, 255, 255, 16));
-          gfx_ring(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 7.0f, 1.0f, DS_HAIRLINE);
-          icon_draw(ic, cx0 + 7.0f, rowY + (rowH - 16.0f) * 0.5f, 16.0f, DS_TEXT_1);
-          float tx = rtl ? cx0 - 10.0f : cx0 + plateW + 10.0f;
-          text_draw(pv->name, tx, rowY - 1.0f, 17, 600, DS_TEXT_1, 0, 0, al);
-          text_draw(kName, tx, rowY + 17.0f, 13, 500, WHITE_A(128), 0, 0, al);
+          gfx_rrect(cx0, rowY + 1.0f, plateW, rowH - 2.0f, 8.0f, WHITE_A(22));
+          icon_draw(ic, cx0 + 8.0f, rowY + (rowH - 20.0f) * 0.5f, 20.0f, WHITE_A(244));
+          float tx = rtl ? cx0 - 12.0f : cx0 + plateW + 12.0f;
+          text_draw(pv->name, tx, rowY - 1.0f, 20, 600, WHITE_A(250), 0, 0, al);
+          text_draw(kName, tx, rowY + 20.0f, 15, 400, WHITE_A(162), 0, 0, al);
           px += (rtl ? -1.0f : 1.0f) * itemW; used += itemW;
         }
       }
       y += provBoxH;
     }
-    /* 4. Unified borderless inline Ratings row (classic IMDb yellow badge + colored dots for RT/Meta/Trakt/TMDB) */
+    /* 4. Deterministic borderless inline Ratings row (10-foot TV scale, IMDb ALWAYS first) */
     if (ratRowH > 0) {
-      y += 12.0f; float rx = lx, used = 0.0f;
-      for (int i = 0; i < R->ntiles && i < 5; i++) {
-        const RevTile *rt = &R->tiles[i]; if (!rt->src[0] || !rt->val[0]) continue;
+      y += 14.0f; float rx = lx, used = 0.0f;
+      for (int k = 0; k < nRat; k++) {
+        const RevTile *rt = &R->tiles[rOrd[k]];
         int isImdb = strstr(rt->src, "IMDb") != NULL;
         const char *sn = strstr(rt->src, "Rotten") ? "RT" : strstr(rt->src, "Meta") ? "Meta" : rt->src;
-        uint32_t dot = isImdb ? RGB(0xf5, 0xc5, 0x18) : strstr(rt->src, "Rotten") ? RGB(0xe5, 0x48, 0x36) : strstr(rt->src, "Meta") ? RGB(0x66, 0xcc, 0x33) : strstr(rt->src, "Trakt") ? RGB(0xed, 0x3a, 0x40) : strstr(rt->src, "TMDB") ? RGB(0x2e, 0xb8, 0xe0) : DS_TEXT_2;
+        uint32_t dot = isImdb ? RGB(0xf5, 0xc5, 0x18) : strstr(rt->src, "Rotten") ? RGB(0xe5, 0x48, 0x36) : strstr(rt->src, "Meta") ? RGB(0x66, 0xcc, 0x33) : strstr(rt->src, "Trakt") ? RGB(0xed, 0x3a, 0x40) : strstr(rt->src, "TMDB") ? RGB(0x2e, 0xb8, 0xe0) : WHITE_A(185);
         if (isImdb) {
-          float bw = 48.0f, bh = 22.0f, vw = text_width(rt->val, 21, 700, 0), itemW = bw + 8.0f + vw;
-          if (used + itemW > PAN_IN && i > 0) break;
+          float bw = 58.0f, bh = 28.0f, vw = text_width(rt->val, 25, 700, 0), itemW = bw + 10.0f + vw;
+          if (used + itemW > PAN_IN && k > 0) break;
           float cx0 = rtl ? rx - itemW : rx;
-          gfx_rrect(cx0, y + (ratRowH - bh) * 0.5f, bw, bh, 4.0f, RGB(0xf5, 0xc5, 0x18));
-          text_draw("IMDb", cx0 + bw * 0.5f, y + (ratRowH - text_line_height(14)) * 0.5f, 14, 800, RGB(12, 12, 14), -0.3f, 0, ALIGN_CENTER);
-          text_draw(rt->val, cx0 + bw + 8.0f, y + (ratRowH - text_line_height(21)) * 0.5f, 21, 700, DS_TEXT_1, 0, 0, ALIGN_LEFT);
-          rx += (rtl ? -1.0f : 1.0f) * (itemW + 22.0f); used += itemW + 22.0f;
+          gfx_rrect(cx0, y + (ratRowH - bh) * 0.5f, bw, bh, 5.0f, RGB(0xf5, 0xc5, 0x18));
+          text_draw("IMDb", cx0 + bw * 0.5f, y + (ratRowH - text_line_height(17)) * 0.5f, 17, 800, RGB(12, 12, 14), -0.3f, 0, ALIGN_CENTER);
+          text_draw(rt->val, cx0 + bw + 10.0f, y + (ratRowH - text_line_height(25)) * 0.5f, 25, 700, WHITE_A(252), 0, 0, ALIGN_LEFT);
+          rx += (rtl ? -1.0f : 1.0f) * (itemW + 26.0f); used += itemW + 26.0f;
         } else {
-          float sw = text_width(sn, 18, 500, 0), vw = text_width(rt->val, 20, 700, 0);
-          float itemW = 14.0f + sw + 6.0f + vw;
-          if (used + itemW > PAN_IN && i > 0) break;
+          float sw = text_width(sn, 21, 400, 0), vw = text_width(rt->val, 24, 600, 0);
+          float itemW = 18.0f + sw + 7.0f + vw;
+          if (used + itemW > PAN_IN && k > 0) break;
           float cx0 = rtl ? rx - itemW : rx;
-          gfx_circle(cx0 + 4.5f, y + ratRowH * 0.5f, 4.5f, dot);
-          text_draw(sn, cx0 + 14.0f, y + (ratRowH - text_line_height(18)) * 0.5f, 18, 500, DS_TEXT_2, 0, 0, ALIGN_LEFT);
-          text_draw(rt->val, cx0 + 14.0f + sw + 6.0f, y + (ratRowH - text_line_height(20)) * 0.5f, 20, 700, DS_TEXT_1, 0, 0, ALIGN_LEFT);
-          rx += (rtl ? -1.0f : 1.0f) * (itemW + 22.0f); used += itemW + 22.0f;
+          gfx_circle(cx0 + 6.0f, y + ratRowH * 0.5f, 6.0f, dot);
+          text_draw(sn, cx0 + 18.0f, y + (ratRowH - text_line_height(21)) * 0.5f, 21, 400, WHITE_A(198), 0, 0, ALIGN_LEFT);
+          text_draw(rt->val, cx0 + 18.0f + sw + 7.0f, y + (ratRowH - text_line_height(24)) * 0.5f, 24, 600, WHITE_A(250), 0, 0, ALIGN_LEFT);
+          rx += (rtl ? -1.0f : 1.0f) * (itemW + 26.0f); used += itemW + 26.0f;
         }
       }
       y += ratRowH;
     }
-    /* 5. Concise 3-line Synopsis */
+    /* 5. Generous 3-line Regular (400) Synopsis (26px couch scale) */
     if (descH > 0) {
-      y += 12.0f;
-      if (D.moreWait) ph_text(lx, y, PAN_IN, 2, 22, DESC_LH, al);
+      y += 14.0f;
+      if (D.moreWait) ph_text(lx, y, PAN_IN, 2, 26, DESC_LH, al);
       else if (*DC.desc) {
         float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;
         gfx_opacity_push(mk);
-        text_draw_wrapped(DC.desc, lx, y, PAN_IN, 3, 22, 500, WHITE_A(232), 0, al, DESC_LH);
+        text_draw_wrapped(DC.desc, lx, y, PAN_IN, 3, 26, 400, WHITE_A(236), 0, al, DESC_LH);
         gfx_opacity_pop();
       }
       y += descH;
     }
-    /* 6. Pre-play Content Advisory bar (Profanity prioritized first, subtle dark pill bar) */
+    /* 6. Shrink-wrapped soft translucent Content Advisory pill (19px couch scale, Profanity first) */
     if (advBarH > 0) {
-      y += 12.0f;
+      y += 14.0f;
       int ord[5], no = 0, anyAdv = 0, profIdx = -1;
       for (int i = 0; i < D.pg.n; i++) {
         if (D.pg.c[i].cat == PG_PROFANITY) profIdx = i;
@@ -1151,54 +1240,69 @@ static void draw(void) {
       for (int lv = PG_SEVERE; lv >= PG_MILD; lv--)
         for (int i = 0; i < D.pg.n && no < 4; i++)
           if (i != profIdx && D.pg.c[i].lvl == lv) ord[no++] = i;
-      float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, advBarH, 10.0f, RGBA(255, 255, 255, 11));
-      gfx_ring(boxX, y, PAN_IN, advBarH, 10.0f, 1.0f, DS_HAIRLINE);
-      float ax = rtl ? boxX + PAN_IN - 14.0f : boxX + 14.0f, maxSpan = PAN_IN - 28.0f;
+      float maxSpan = PAN_IN - 32.0f, contentW = 0.0f;
+      char items[4][96]; float itemWs[4]; int nShow = 0;
       if (!anyAdv) {
-        char txt[96]; snprintf(txt, sizeof txt, "%s", T("No content advisories"));
-        float cw = text_width(txt, 17, 500, 0) + 14.0f, cx0 = rtl ? ax - cw : ax;
-        gfx_circle(cx0 + 3.5f, y + advBarH * 0.5f, 3.5f, RGB(74, 198, 138));
-        text_draw(txt, cx0 + 13.0f, y + (advBarH - text_line_height(17)) * 0.5f, 17, 500, DS_TEXT_2, 0, 0, ALIGN_LEFT);
+        snprintf(items[0], sizeof items[0], "%s", T("No content advisories"));
+        itemWs[0] = 15.0f + text_width(items[0], 19, 400, 0);
+        contentW = itemWs[0]; nShow = 1;
       } else {
-        float used = 0.0f;
-        for (int k = 0; k < no; k++) {
+        for (int k = 0; k < no && nShow < 4; k++) {
           const ParCat *pc = &D.pg.c[ord[k]];
-          char txt[96]; snprintf(txt, sizeof txt, "%s: %s", T(parental_cat_name(pc->cat)), T(parental_level_name(pc->lvl)));
-          float tw = text_width(txt, 17, 500, 0), itemW = 13.0f + tw;
-          if (used + itemW > maxSpan && k > 0) break;
+          snprintf(items[nShow], sizeof items[nShow], "%s: %s", T(parental_cat_name(pc->cat)), T(parental_level_name(pc->lvl)));
+          float iw = 15.0f + text_width(items[nShow], 19, pc->lvl >= PG_MODERATE ? 600 : 400, 0);
+          float add = (nShow > 0 ? 20.0f : 0.0f) + iw;
+          if (contentW + add > maxSpan && nShow > 0) break;
+          itemWs[nShow] = iw; contentW += add; nShow++;
+        }
+      }
+      float pillW = contentW + 32.0f; if (pillW > PAN_IN) pillW = PAN_IN;
+      float pillX = rtl ? lx - pillW : lx;
+      gfx_rrect(pillX, y, pillW, advBarH, 11.0f, BLACK_A(78));
+      gfx_ring(pillX, y, pillW, advBarH, 11.0f, 1.0f, WHITE_A(22));
+      float ax = rtl ? pillX + pillW - 16.0f : pillX + 16.0f;
+      if (!anyAdv) {
+        float cx0 = rtl ? ax - itemWs[0] : ax;
+        gfx_circle(cx0 + 4.0f, y + advBarH * 0.5f, 4.0f, RGB(74, 198, 138));
+        text_draw(items[0], cx0 + 15.0f, y + (advBarH - text_line_height(19)) * 0.5f, 19, 400, WHITE_A(218), 0, 0, ALIGN_LEFT);
+      } else {
+        for (int k = 0; k < nShow; k++) {
+          const ParCat *pc = &D.pg.c[ord[k]];
           uint32_t dot = pc->lvl == PG_SEVERE ? RGB(239, 88, 92) : pc->lvl == PG_MODERATE ? RGB(234, 179, 58) : pc->lvl == PG_MILD ? RGB(114, 198, 152) : RGB(88, 192, 138);
-          uint32_t tc = pc->lvl == PG_SEVERE ? RGB(248, 200, 202) : pc->lvl == PG_MODERATE ? RGB(244, 224, 176) : DS_TEXT_1;
-          float cx0 = rtl ? ax - itemW : ax;
-          gfx_circle(cx0 + 3.5f, y + advBarH * 0.5f, 3.5f, dot);
-          text_draw(txt, cx0 + 13.0f, y + (advBarH - text_line_height(17)) * 0.5f, 17, pc->lvl >= PG_MODERATE ? 600 : 500, tc, 0, 0, ALIGN_LEFT);
-          ax += (rtl ? -1.0f : 1.0f) * (itemW + 20.0f); used += itemW + 20.0f;
+          uint32_t tc = pc->lvl == PG_SEVERE ? RGB(252, 206, 208) : pc->lvl == PG_MODERATE ? RGB(248, 228, 180) : WHITE_A(228);
+          float cx0 = rtl ? ax - itemWs[k] : ax;
+          gfx_circle(cx0 + 4.0f, y + advBarH * 0.5f, 4.0f, dot);
+          text_draw(items[k], cx0 + 15.0f, y + (advBarH - text_line_height(19)) * 0.5f, 19, pc->lvl >= PG_MODERATE ? 600 : 400, tc, 0, 0, ALIGN_LEFT);
+          ax += (rtl ? -1.0f : 1.0f) * (itemWs[k] + 20.0f);
         }
       }
       y += advBarH;
     }
-    /* 7. Quiet facts line (Awards in gold, Country, Collection) */
+    /* 7. Quiet facts line (Awards in gold & Collection only; Country lives on the meta line) */
     if (factsH > 0) {
       y += 10.0f; float fx = lx, fy = y, used = 0.0f;
-      for (int i = 0; i < 3; i++) { if (!D.facts[i][0]) continue; uint32_t c = i == 0 ? RGB(0xf5, 0xc5, 0x18) : WHITE_A(188); float iw = 19.0f + 7.0f;
-        float tw = text_width(D.facts[i], 19, i == 0 ? 600 : 400, 0);
+      for (int i = 0; i < 3; i++) {
+        if (i == 1 || !D.facts[i][0]) continue;
+        uint32_t c = i == 0 ? RGB(0xf5, 0xc5, 0x18) : WHITE_A(205); float iw = 20.0f + 8.0f;
+        float tw = text_width(D.facts[i], 21, i == 0 ? 600 : 400, 0);
         if (used + iw + tw > PAN_IN && used > 0) break;
-        icon_draw(i == 0 ? "d_award" : i == 1 ? "d_country" : "collection", rtl ? fx - 19.0f : fx, fy + factsH * 0.5f - 9.5f, 19.0f, i == 0 ? c : WHITE_A(148));
-        text_draw(D.facts[i], rtl ? fx - iw : fx + iw, fy, 19, i == 0 ? 600 : 400, c, 0, 0, al);
-        fx += (rtl ? -1.0f : 1.0f) * (iw + tw + 22.0f); used += iw + tw + 22.0f; }
+        icon_draw(i == 0 ? "d_award" : "collection", rtl ? fx - 20.0f : fx, fy + factsH * 0.5f - 10.0f, 20.0f, i == 0 ? c : WHITE_A(168));
+        text_draw(D.facts[i], rtl ? fx - iw : fx + iw, fy, 21, i == 0 ? 600 : 400, c, 0, 0, al);
+        fx += (rtl ? -1.0f : 1.0f) * (iw + tw + 24.0f); used += iw + tw + 24.0f;
+      }
       y += factsH;
     }
     /* 8. Space reserved for Action Buttons (drawn separately below so they glide seamlessly on series scroll & PK reviews) */
     y += 18.0f + BD;
-    /* 9. Cast & Crew sub-container (5 circular 92px headshots, actor name + character role, clipped cleanly inside PAN_IN) */
+    /* 9. Cast & Crew frosted sub-card (5 big circular 108px headshots, 20px name + 17px Regular role) */
     if (D.nppl > 0) {
       y += 18.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, castBoxH, 16.0f, RGBA(255, 255, 255, 8));
-      gfx_ring(boxX, y, PAN_IN, castBoxH, 16.0f, 1.0f, DS_HAIRLINE);
+      gfx_rrect(boxX, y, PAN_IN, castBoxH, 20.0f, WHITE_A(16));
+      gfx_ring(boxX, y, PAN_IN, castBoxH, 20.0f, 1.0f, WHITE_A(26));
       static char cHead[64]; static unsigned chLg; if (chLg != i18n_gen() || !cHead[0]) { chLg = i18n_gen(); snprintf(cHead, sizeof cHead, "%s", T("Cast & Crew")); text_upper(cHead, sizeof cHead); }
-      text_draw(cHead, rtl ? boxX + PAN_IN - 20.0f : boxX + 20.0f, y + 14.0f, 12, 700, WHITE_A(142), 1.4f, 0, al);
-      float py = y + 14.0f + 18.0f + 12.0f;
+      text_draw(cHead, rtl ? boxX + PAN_IN - 22.0f : boxX + 22.0f, y + 14.0f, 14, 600, WHITE_A(170), 1.4f, 0, al);
+      float py = y + 14.0f + 20.0f + 12.0f;
       D.pplY = py + D.moreY.v;
       if (!D.facesShown) { D.facesShown = 1; timer_start(&D.faceIn, 0.5f); }
       int nv = D.nppl < 5 ? D.nppl : 5;
@@ -1211,7 +1315,7 @@ static void draw(void) {
       float nx = nudge_x(&D.nudge), ny = nudge_y(&D.nudge);
       float innerX0 = rtl ? boxX + PAN_IN - CAST_PAD : boxX + CAST_PAD;
       D.pplX0 = innerX0;
-      gfx_clip_push(boxX + 12.0f, py - 24.0f, PAN_IN - 24.0f, FACE_D + 8.0f + DC.namesH + 40.0f);
+      gfx_clip_push(boxX + 12.0f, py - 24.0f, PAN_IN - 24.0f, FACE_D + 10.0f + DC.namesH + 40.0f);
       #define PX(i) ((rtl ? innerX0 - (i) * PP_STEP - PP_COL + D.pScroll.v : innerX0 + (i) * PP_STEP - D.pScroll.v) + (rtl ? 1 : -1) * 28 * (1 - FK[i]))
       #define NX(i) (D.zone == 3 && (i) == D.pIdx ? nx : 0)
       #define NY(i) (D.zone == 3 && (i) == D.pIdx ? ny : 0)
@@ -1228,15 +1332,15 @@ static void draw(void) {
         if (p->settled && (!p->img[0] || failed)) face_none(fx, fy);
         else if (p->a.v < 0.999f || !t || ph_hold()) face_wait(fx + FACE_R, fy + FACE_R);
         if (t && !ph_hold()) { if (!p->a.on && p->a.to < 1) tween_to(&p->a, 1, 0.3f, EASE_IN_OUT); gfx_image(t, fx, fy, FACE_D, FACE_D, 0, WHITE_A((int)(255 * p->a.v)), 0, 0, 1, 1); }
-        gfx_ring(fx, fy, FACE_D, FACE_D, FACE_R, pass ? 2.5f : 1.0f, pass ? DS_FOCUS_RING : DS_HAIRLINE_STRONG);
+        gfx_ring(fx, fy, FACE_D, FACE_D, FACE_R, pass ? 2.5f : 1.0f, pass ? DS_FOCUS_RING : WHITE_A(64));
         lift_end(lk, fx, fy, FACE_D, FACE_D, FACE_R);
         if (FK[i] < 0.999f) gfx_opacity_pop();
-        if (D.col == 0) hit_add(PX(i), py, PP_COL, FACE_D + 8.0f + DC.namesH, ppl_focus, NULL, i, 0);
+        if (D.col == 0) hit_add(PX(i), py, PP_COL, FACE_D + 10.0f + DC.namesH, ppl_focus, NULL, i, 0);
       }
       for (int i = 0; i < D.nppl; i++) {
         float x0 = PX(i); if (x0 > boxX + PAN_IN || x0 + PP_COL < boxX) continue;
-        int nl = text_draw_wrapped(D.ppl[i].name, x0 + PP_COL * 0.5f + NX(i), py + FACE_D + 8.0f + NY(i), PP_COL, 2, 18, 600, i == pf ? WHITE_A((int)(255 * FK[i])) : WHITE_A((int)(236 * FK[i])), 0, ALIGN_CENTER, 22.0f);
-        if (D.ppl[i].role[0]) text_draw(D.ppl[i].role, x0 + PP_COL * 0.5f + NX(i), py + FACE_D + 8.0f + NY(i) + (nl > 1 ? 44.0f : 22.0f) + 3.0f, 15, 400, i == pf ? col_alpha(ACC2 | 0xff000000u, FK[i]) : WHITE_A((int)(172 * FK[i])), 0, PP_COL, ALIGN_CENTER);
+        int nl = text_draw_wrapped(D.ppl[i].name, x0 + PP_COL * 0.5f + NX(i), py + FACE_D + 10.0f + NY(i), PP_COL, 2, 20, 600, i == pf ? WHITE_A((int)(255 * FK[i])) : WHITE_A((int)(244 * FK[i])), 0, ALIGN_CENTER, 24.0f);
+        if (D.ppl[i].role[0]) text_draw(D.ppl[i].role, x0 + PP_COL * 0.5f + NX(i), py + FACE_D + 10.0f + NY(i) + (nl > 1 ? 48.0f : 24.0f) + 4.0f, 17, 400, i == pf ? col_alpha(ACC2 | 0xff000000u, FK[i]) : WHITE_A((int)(186 * FK[i])), 0, PP_COL, ALIGN_CENTER);
       }
       gfx_clip_pop();
       #undef PX
