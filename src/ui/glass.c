@@ -22,6 +22,7 @@ void sglass_free(SGlass *g) { if (g->t.fbo) gfx_target_free(&g->t); memset(g, 0,
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 void sglass_bake(SGlass *g, float x, float y, float w, float h) {
+  if (w < 1.0f || h < 1.0f) return;
   Uint32 tb0 = SDL_GetTicks();
   int W = (int)ceilf(w / 4), H = (int)ceilf(h / 4); /* the blur works from a quarter of the sheet in each direction */
   int FW = (int)ceilf(w / 2), FH = (int)ceilf(h / 2); if (FW > 1024) { FH = FH * 1024 / FW; FW = 1024; } /* the glass kept at half: smooth when stretched, the grain fine */

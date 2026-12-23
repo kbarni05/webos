@@ -382,7 +382,7 @@ static void face_focus(int i, int b);
 static void face_act(int i, int b);
 static void lg_squish(float *x, float *y, float *w, float *h, float nx, float ny);
 void app_clock_draw(float right, float y, float alpha) {
-  static float W; static int w12 = -1; if (W <= 0 || w12 != app_clock_12()) { w12 = app_clock_12(); W = text_width(w12 ? "00:00 PM" : "00:00", CLOCK_PX, 600, -0.6f); } /* (the pill as wide as the format's longest time) */ float x0 = right - W; if (alpha < 1) gfx_opacity_push(alpha);
+  static float W; static int w12 = -1; static unsigned wFg; if (W <= 0 || w12 != app_clock_12() || wFg != text_font_gen()) { w12 = app_clock_12(); wFg = text_font_gen(); W = text_width(w12 ? "00:00 PM" : "00:00", CLOCK_PX, 600, -0.6f); } /* (the pill as wide as the format's longest time) */ float x0 = right - W; if (alpha < 1) gfx_opacity_push(alpha);
   int wf = clock_face_on(), bar = clockLiquid; clockFaceAsk = 0; static Tween ff; tween_to(&ff, wf && bar && topNav.active && topNav.idx == NAV_FACE ? 1 : 0, 0.22f, EASE_CSS_EASE); if (wf && bar) tween_tick(&ff, DT); /* (the player's pill: the face, never focused) */
   /* focused, the whole glass lights as Settings' and Search's do and opens for the name between the face and the time */
   char nm[64] = ""; float nmW = 0; if (wf) { const Profile *ap = profiles_get(profiles_active()); if (ap) profiles_short(ap->name, nm, sizeof nm); nmW = nm[0] ? text_width(nm, 28, 700, 0) + 14 : 0; }
@@ -1327,7 +1327,7 @@ static void lg_layer(BgLayer *l, float a) {
 /* a backdrop layer over the whole page as it shows (its shaded copy, or the picture and its shading drawn): never a bake here */
 static void lg_full_layer(BgLayer *l, float a) {
   if (a <= 0.002f || !l->url[0]) return;
-  if (SCR == SCR_DETAIL && l->tex && l->aspect > 0) { bg_picture(l, a); return; } /* Detail frosted glass refracts the luminous unshaded artwork */
+  if ((SCR == SCR_DETAIL || (SCR == SCR_HOME && board_spatial_glass())) && l->tex && l->aspect > 0) { bg_picture(l, a); return; } /* Frosted glass refracts luminous unshaded artwork */
   if (l->bakedOk && !strcmp(l->bakedUrl, l->url)) { gfx_image(l->baked.tex, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * a + 0.5f)), 0, 1, 1, 0); return; }
   if (l->tex) { bg_picture(l, a); bg_shading(l->mode, a); } }
 static void lg_bake(void) {
@@ -1347,7 +1347,8 @@ static void lg_bake(void) {
   gfx_blur_pass(&lgS[2], lgS[1].tex, bw, bh, 0, 1.0f); gfx_blur_pass(&lgS[1], lgS[2].tex, bw, bh, 1, 1.0f);
   lgOk = 1; lgAt = NOW;
   if (lgFWant) { /* the whole page, for the studio's glass: the same layers at a quarter of the screen, blurred at an eighth */
-    if (!lgF[0].fbo && (!gfx_target_create(&lgF[0], 480, 270) || !gfx_target_create(&lgF[1], 240, 135) || !gfx_target_create(&lgF[2], 240, 135))) { lgFOk = 0; return; }
+    static const int lw[3] = { 480, 240, 240 }, lh[3] = { 270, 135, 135 };
+    for (int i = 0; i < 3; i++) if (!lgF[i].fbo && !gfx_target_create(&lgF[i], lw[i], lh[i])) { lgFOk = 0; return; }
     gfx_target_begin(&lgF[0], PAGE);
     if (fc.flat >> 24) gfx_rect(0, 0, SB_W, SB_H, col_alpha(fc.flat | 0xff000000u, (float)(fc.flat >> 24) / 255.0f));
     if (bgFadingIn && bgFade.on) { lg_full_layer(&bgL[!bgTop], rv); lg_full_layer(&bgL[bgTop], k * rv); }
@@ -1355,8 +1356,8 @@ static void lg_bake(void) {
     else lg_full_layer(&bgL[bgTop], rv);
     board_glass_under(); gfx_target_end();
     gfx_target_begin(&lgF[1], PAGE); gfx_image(lgF[0].tex, 0, 0, SB_W, SB_H, 0, WHITE_A(255), 0, 1, 1, 0); gfx_target_end();
-    if (SCR == SCR_DETAIL) {
-      /* Silky 3-pass frosted glass blur for the Detail left panel */
+    if (SCR == SCR_DETAIL || (SCR == SCR_HOME && board_spatial_glass())) {
+      /* Silky 3-pass frosted glass blur shared by Detail & all frosted Home presets */
       static const float sp[3] = { 1.0f, 1.8f, 2.8f };
       for (int i = 0; i < 3; i++) {
         gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, sp[i]);
@@ -1395,7 +1396,7 @@ int app_snapshot_ready(void) { return (pgSnapReady && *pgSnapReady && drawN != p
 static void page_draw(void) {
   if (welcome_covers() && app_overlay && app_overlay->draw) { app_overlay->draw(); return; } /* the guide's page hides all of it */
   { extern int supportcard_covers(void), crashcard_covers(void); if ((supportcard_covers() || crashcard_covers()) && app_overlay && app_overlay->draw) { app_overlay->draw(); return; } }
-  { extern int pstudio_covers(void); if (pstudio_covers() && app_overlay->draw) { app_overlay->draw(); return; } } /* the Player studio's still hides all of it */
+  { extern int pstudio_covers(void); if (pstudio_covers() && app_overlay && app_overlay->draw) { app_overlay->draw(); return; } } /* the Player studio's still hides all of it */
   if (whos_covers() && app_overlay && app_overlay->draw) { app_overlay->draw(); return; } /* Who's watching's own page hides all of it */ /* the support card's frosted picture hides all of it */
   if (app_overlay && app_overlay->draw && hub_covers_page()) { /* All channels covers it all: only it, and what closes over it */
     for (int k = 0; k < nseenOv; k++) if (seenOv[k] != app_overlay && seenOv[k]->draw && !(ovOpener[k] == app_overlay)) seenOv[k]->draw();
@@ -1438,22 +1439,29 @@ static void handoff_banner_draw(void) {
   snprintf(line, sizeof line, "%s: %s · %d:%02d", hf.fromPhone ? T("Continue from Phone") : T("Continue from TV"), hf.title[0] ? hf.title : hf.id, mm, ss);
   float tw = fminf(text_width(line, 21, 700, 0), 540.0f);
   float h = 50.0f, w = 16 + 26 + 10 + tw + 14 + 28 + 10 + 30 + 10;
-  float x = app_rtl() ? 64.0f : SB_W - 64.0f - w, y = 112.0f;
+  int rtl = app_rtl();
+  float x = rtl ? 64.0f : SB_W - 64.0f - w, y = 112.0f;
   gfx_shadow(x, y + 6, w, h, h / 2, 24, BLACK_A(125));
   lglass_shell(x, y, w, h, h / 2, RGBA(14, 16, 26, 220), 1.0f);
   gfx_ring(x, y, w, h, h / 2, 1.4f, col_alpha(ACC2 | 0xff000000u, 0.78f));
-  gfx_circle(x + 28, y + h / 2, 14, ACC | 0xff000000u);
-  icon_draw("play", x + 28 - 9, y + h / 2 - 9, 18, ACC_FG);
-  text_draw(line, x + 52, y + (h - text_line_height(21)) / 2, 21, 700, WHITE_A(248), 0, tw + 2, ALIGN_LEFT);
+  float pcx = rtl ? x + w - 28 : x + 28;
+  gfx_circle(pcx, y + h / 2, 14, ACC | 0xff000000u);
+  icon_draw("play", pcx - 9, y + h / 2 - 9, 18, ACC_FG);
+  text_draw(line, rtl ? x + w - 52 : x + 52, y + (h - text_line_height(21)) / 2, 21, 700, WHITE_A(248), 0, tw + 2, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   /* blue key dot indicator */
-  float bx = x + 52 + tw + 18;
+  float bx = rtl ? x + w - 52 - tw - 18 : x + 52 + tw + 18;
   gfx_circle(bx, y + h / 2, 7.5f, RGB(0x3b, 0x82, 0xf6));
   gfx_ring(bx - 7.5f, y + h / 2 - 7.5f, 15, 15, 7.5f, 1.2f, WHITE_A(180));
   /* close X */
-  float cx = x + w - 26;
+  float cx = rtl ? x + 26 : x + w - 26;
   icon_draw("close", cx - 9, y + h / 2 - 9, 18, WHITE_A(170));
-  hit_add(x, y, w - 42, h, NULL, handoff_go_act, 0, 0);
-  hit_add(x + w - 42, y, 42, h, NULL, handoff_dismiss_act, 0, 0);
+  if (rtl) {
+    hit_add(x + 42, y, w - 42, h, NULL, handoff_go_act, 0, 0);
+    hit_add(x, y, 42, h, NULL, handoff_dismiss_act, 0, 0);
+  } else {
+    hit_add(x, y, w - 42, h, NULL, handoff_go_act, 0, 0);
+    hit_add(x + w - 42, y, 42, h, NULL, handoff_dismiss_act, 0, 0);
+  }
 }
 void app_draw(void) {
   occOn = occNOn && !btr_under(); occX = occNX; occY = occNY; occW = occNW; occH = occNH; occNOn = 0; /* (last frame's still panel; never over the trailer's zoom) */

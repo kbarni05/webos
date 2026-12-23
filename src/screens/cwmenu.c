@@ -167,7 +167,7 @@ static int key(int k) {
   if (k == K_DOWN) M.idx = M.idx + 1 < M.n ? M.idx + 1 : M.idx;
   else if (k == K_UP) M.idx = M.idx > 0 ? M.idx - 1 : 0;
   else if (k == K_OK) { act(M.acts[M.idx]); return 1; }
-  else if ((k == K_LEFT || k == K_RIGHT) && M.idx < M.n && M.acts[M.idx] == A_MARK) { int d = app_mirror_key(k) == K_RIGHT ? 1 : -1; /* the marks' row: along its three; before the first, the menu closes as Left does */
+  else if ((k == K_LEFT || k == K_RIGHT) && M.idx < M.n && M.acts[M.idx] == A_MARK) { int d = k == K_RIGHT ? 1 : -1; /* the marks' row: along its three; before the first, the menu closes as Left does */
     if (M.mk + d >= 0 && M.mk + d < 3) { M.mk += d; sound_focus(); return 1; } if (d < 0) { close(); return 1; } nudge_start(&M.nudge, k); return 1; }
   else if (k == K_LEFT || k == K_BACK) { close(); return 1; }
   if (M.idx == i0) nudge_start(&M.nudge, k);

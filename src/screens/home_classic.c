@@ -1,5 +1,5 @@
-/* Classic Home layout module — Apple TV / Infuse restraint:
- * pure photography, neutral obsidian scrim, plain typographic eyebrow, zero pill clutter. */
+/* Classic Home layout module — Apple TV+ / Infuse full-bleed hero:
+ * luminous photography, balanced left scrim, crisp Regular (400) body, cohesive 10-foot TV scale. */
 #include "screens/home_layouts.h"
 #include "core/i18n.h"
 #include "core/live.h"
@@ -15,8 +15,8 @@
 #include <string.h>
 #include <time.h>
 
-#define CL_HERO_Y 114.0f
-#define CL_META_PX 23
+#define CL_HERO_Y 116.0f
+#define CL_META_PX 24
 
 void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOffset) {
   const LayoutTokens *tok = home_tokens(LY_CLASSIC);
@@ -24,7 +24,7 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   float x = rtl ? SB_W - tok->heroPadX : tok->heroPadX;
   float y = CL_HERO_Y;
   float nameW = tok->heroMaxW;
-  int namePx = DS_T_DISPLAY, nameN = 2;
+  int namePx = 66, nameN = 2;
   float lw, lh; GLuint lt;
 
   gfx_opacity_push(h->alpha);
@@ -45,22 +45,22 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
     snprintf(cb, sizeof cb, "%d", nc);
     snprintf(line, sizeof line, "%s  \xc2\xb7  %s", T1("{n} channels", "n", nb), nc == 1 ? T("1 catalog") : T1("{n} catalogs", "n", cb));
     text_draw(tot ? line : T("Loading channels\xe2\x80\xa6"), rtl ? lx - lww - 18 : lx + lww + 18,
-              y + lh0 * 0.5f - text_line_height(22) * 0.5f, 22, 500, DS_TEXT_2, 0.2f, nameW, align);
+              y + lh0 * 0.5f - text_line_height(22) * 0.5f, 22, 400, DS_TEXT_2, 0.2f, nameW, align);
     y += lh0 + 16;
-    y += livewall_word(x, y, 102, nameW, align) + 18;
+    y += livewall_word(x, y, 108, nameW, align) + 18;
     if (y + tok->heroDescLh <= ops->rows_top(ops->board) - 10)
-      text_draw(T("All your live add-ons, in one place."), x, y, (int)tok->heroDescPx, 400, DS_TEXT_2, 0, nameW, align);
+      text_draw(T("All your live add-ons, in one place."), x, y, (int)tok->heroDescPx, 400, WHITE_A(224), 0, nameW, align);
     gfx_offset_pop();
     gfx_opacity_pop();
     return;
   }
 
   int chan = live_type(h->type);
-  float metaH = text_line_height(CL_META_PX) > 32 ? text_line_height(CL_META_PX) : 32;
+  float metaH = text_line_height(CL_META_PX) > 34 ? text_line_height(CL_META_PX) : 34;
   float artH = tok->heroMaxLogoH, artTop = y;
-  if (!chan && h->homeName > 1) namePx = 54;
+  if (!chan && h->homeName > 1) namePx = 56;
 
-  /* Quiet plain typographic eyebrow above hero — zero bordered pill clutter */
+  /* Crisp eyebrow with subtle accent resume dot + cached "Ends at HH:MM" */
   if (!chan) {
     char eb[160] = "";
     int isRes = (h->vEp && h->vEp[0]);
@@ -95,14 +95,20 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
       else snprintf(eb, sizeof eb, "%s", h->vEp);
     } else {
       time_t now = time(NULL);
-      struct tm *tmv = localtime(&now);
+      struct tm tmb, *tmv = localtime_r(&now, &tmb);
       int hr = tmv ? tmv->tm_hour : 19;
       const char *gk = (hr >= 5 && hr < 12) ? "Good morning" : (hr >= 12 && hr < 18) ? "Good afternoon" : (hr >= 18 && hr < 23) ? "Good evening" : "Good night";
       if (endS[0]) snprintf(eb, sizeof eb, "%s  \xc2\xb7  %s", T(gk), endS);
       else snprintf(eb, sizeof eb, "%s", T(gk));
     }
     if (eb[0]) {
-      text_draw(eb, x, 86.0f, DS_T_MICRO, 600, isRes ? DS_TEXT_1 : DS_TEXT_3, 0.8f, nameW, align);
+      float ey = 84.0f, elh = text_line_height(16);
+      float ex = x;
+      if (isRes) {
+        gfx_circle(rtl ? ex - 5.0f : ex + 5.0f, ey + elh * 0.5f, 4.5f, ACC2 | 0xff000000u);
+        ex += rtl ? -16.0f : 16.0f;
+      }
+      text_draw(eb, ex, ey, 16, isRes ? 600 : 500, isRes ? WHITE_A(242) : WHITE_A(176), 0.7f, nameW, align);
     }
   }
 
@@ -110,8 +116,7 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   {
     int hasLogo = ops->logo_fit(h->logo, tok->heroMaxLogoW, artH, &lw, &lh, &lt);
     if (hasLogo) {
-      float top = ops->head_draw(ops->board, x, chan ? y + lh : artTop + artH, tok->heroMaxLogoW, artH, namePx, nameN, 1.0f);
-      (void)top;
+      ops->head_draw(ops->board, x, chan ? y + lh : artTop + artH, tok->heroMaxLogoW, artH, namePx, nameN, 1.0f);
       y = chan ? y + lh : artTop + artH;
     } else {
       float bot = chan ? y + (h->homeName > 1 ? 2 : 1) * namePx * 1.04f : artTop + artH;
@@ -126,32 +131,38 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
     y += 26;
     float cw = ops->chan_mark(h, x, y, 1.18f, 0, 0), ch = 36 * 1.18f, cx0 = rtl ? x - cw : x;
     char cb[96]; ops->chan_cat(h->id, cb, sizeof cb);
-    if (cb[0]) text_draw(cb, rtl ? cx0 - 20 : cx0 + cw + 20, y + ch / 2 - text_line_height(24) / 2, 24, 500, DS_TEXT_2, 0.2f, nameW - cw - 20, align);
+    if (cb[0]) text_draw(cb, rtl ? cx0 - 20 : cx0 + cw + 20, y + ch / 2 - text_line_height(24) / 2, 24, 400, WHITE_A(218), 0.2f, nameW - cw - 20, align);
     gfx_opacity_pop();
-    ops->play_line(ops->board, h->it, x, ops->rows_top(ops->board) - 18 - ops->play_h(24), 24, h->titleA, align);
+    ops->play_line(ops->board, h->it, x, ops->rows_top(ops->board) - 22 - ops->play_h(24), 24, h->titleA, align);
     gfx_offset_pop();
     gfx_opacity_pop();
     return;
   }
 
   int pl = ops->play_pill(ops->board);
-  float pTop = ops->rows_top(ops->board) - 18 - ops->play_h(24);
+  float pTop = ops->rows_top(ops->board) - 22 - ops->play_h(24);
   y += 14;
-  meta_draw_p(h->mp, x, y, DS_TEXT_2, align);
+  meta_draw_p(h->mp, x, y, WHITE_A(222), align);
   y += metaH;
   float castH = 0;
   if (h->castLine && h->castLine[0]) {
     char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), h->castLine);
-    text_draw(cl, x, y + 2.0f, 19, 400, DS_TEXT_3, 0, nameW, align);
-    castH = text_line_height(19) + 10.0f;
+    text_draw(cl, x, y + 3.0f, 20, 400, WHITE_A(182), 0, nameW, align);
+    castH = text_line_height(20) + 10.0f;
     y += castH;
   }
   y += 6;
   {
     int px, n; float lh2; const char *dt;
-    float room = ops->cl_desc_room(ops->board) - castH;
-    ops->cl_desc_fit(h->desc, room > 32.0f ? room : 32.0f, &px, &lh2, &n, &dt);
-    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px > 24 ? 24 : px, 400, DS_TEXT_1, 0, align, lh2);
+    float room = (pTop - 18.0f) - y;
+    if (room < 0.0f) room = 0.0f;
+    ops->cl_desc_fit(h->desc, room, &px, &lh2, &n, &dt);
+    if (px > 24) px = 24;
+    if (lh2 > 34.0f) lh2 = 34.0f;
+    int maxFit = (int)(room / lh2);
+    if (n > maxFit) n = maxFit;
+    if (n > 2 && castH > 0.0f) n = 2; /* Keep generous breathing gap between Cast, Synopsis & Play pill */
+    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(234), 0, align, lh2);
   }
   if (pl) {
     gfx_opacity_pop();

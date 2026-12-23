@@ -271,8 +271,12 @@ void home_marquee_top10_num(int idx, float x, float y, float cw, float ch, uint3
 void home_gallery_wide_card(const HomeHostOps *ops, const Item *it, const CardPrep *cp, float x, float y, float cw, float ch, int bold, uint32_t accent);
 void home_gallery_poster_footer(const Item *it, float x, float y, float cw, float ch, int bold);
 
-/* Spatial real frosted liquid-glass panel primitive (reuses core/app.c lgF FBO). */
-void home_spatial_glass_panel(float x, float y, float w, float h, float r, float a, int seed);
+/* Shared reactive Liquid Glass panel & 10-foot TV pill CTA (reuses core/app.c 3-pass Gaussian lgF FBO). */
+void  home_glass_panel_rx(float x, float y, float w, float h, float r, int glazeAlpha, float a,
+                          float focusU, float focusK, int seed);
+void  home_glass_panel(float x, float y, float w, float h, float r, int glazeAlpha, float a);
+float home_cta_button(float x, float y, float h, const char *label, const char *icon, int primary, int focused, int rtl);
+void  home_spatial_glass_panel(float x, float y, float w, float h, float r, float a, int seed);
 #endif
 
 #endif

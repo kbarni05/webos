@@ -1,5 +1,5 @@
-/* Editorial Home layout module (stored ID "6") — MUBI / Criterion calm charcoal gallery:
- * zero purple radial halo, zero floor glow, pure artwork + crisp typography below. */
+/* Editorial Home layout module (stored ID "6") — Atmospheric MUBI / Criterion Coverflow gallery.
+ * Luminous cinema artwork glow behind a frosted segmented row switcher & kinetic poster stage. */
 #include "screens/home_layouts.h"
 #include "core/i18n.h"
 #include "core/live.h"
@@ -18,8 +18,8 @@ void home_gallery_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_GALLERY);
   float m = 1.0f - 0.78f * btr_melt();
-  /* Pure matte charcoal canvas — zero purple glow or glowing floor reflection */
-  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.90f * a * m));
+  /* Atmospheric charcoal wash — lets artwork colors breathe behind Coverflow */
+  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.48f * a * m));
   ds_scrim_neutral_top(tok->scrimTopH, tok->scrimTopAlpha * a);
   ds_scrim_neutral_bot(tok->scrimBotY, SB_H - tok->scrimBotY, tok->scrimBotAlpha * a * m);
 }
@@ -33,25 +33,27 @@ void home_gallery_wide_card(const HomeHostOps *ops, const Item *it, const CardPr
   (void)accent;
   int rtl = app_rtl();
   char bu[512]; const char *art = (cp && cp->art[0]) ? cp->art : sb_bg_mid(it, bu, sizeof bu);
-  GLuint t = art[0] && !img_shaped_failed(art, (int)cw, (int)ch, 14, 1) ? img_get_shaped(art, (int)cw, (int)ch, 14, 1) : 0;
-  if (t) ph_picture(t, x, y, cw, ch, 14, WHITE_A(255));
-  else card_standin(it, x, y, cw, ch, 14, 1, 0);
+  GLuint t = art[0] && !img_shaped_failed(art, (int)cw, (int)ch, 16, 1) ? img_get_shaped(art, (int)cw, (int)ch, 16, 1) : 0;
+  if (t) ph_picture(t, x, y, cw, ch, 16, WHITE_A(255));
+  else card_standin(it, x, y, cw, ch, 16, 1, 0);
   if (cp && cp->left[0]) {
-    float lw0 = text_width(cp->left, 16, 600, 0.1f) + 20, lh0 = 28, bx = rtl ? x + 12 : x + cw - 12 - lw0;
-    gfx_rrect(bx, y + 12, lw0, lh0, 6.0f, 0xCC09090Bu);
+    float lw0 = text_width(cp->left, 16, 600, 0.1f) + 22, lh0 = 30, bx = rtl ? x + 12 : x + cw - 12 - lw0;
+    gfx_rrect(bx, y + 12, lw0, lh0, 8.0f, 0xCC09090Bu);
+    gfx_ring(bx, y + 12, lw0, lh0, 8.0f, 1.0f, WHITE_A(44));
     text_draw(cp->left, bx + lw0 * 0.5f, y + 12 + lh0 * 0.5f - text_line_height(16) * 0.5f, 16, 600, DS_TEXT_1, 0.1f, 0, ALIGN_CENTER);
   }
   if (it->progress > 0) {
-    ds_progress(x + 14, y + ch - 16, cw - 28.0f, 4.0f, it->progress, DS_TEXT_1);
+    ds_progress(x + 16, y + ch - 18, cw - 32.0f, 4.0f, it->progress, ACC2 | 0xff000000u);
   }
   if (bold) {
     char ep[24] = "";
     ops->ep_tag(it, ep, sizeof ep);
     if (ep[0]) {
-      float ew = text_width(ep, 14, 700, 0.6f) + 18;
+      float ew = text_width(ep, 14, 700, 0.6f) + 20;
       float ex = rtl ? x + cw - 12 - ew : x + 12;
-      gfx_rrect(ex, y + 12, ew, 26, 6.0f, 0xCC09090Bu);
-      text_draw(ep, ex + ew * 0.5f, y + 25 - text_line_height(14) * 0.5f, 14, 700, DS_TEXT_1, 0.6f, 0, ALIGN_CENTER);
+      gfx_rrect(ex, y + 12, ew, 28, 7.0f, 0xCC09090Bu);
+      gfx_ring(ex, y + 12, ew, 28, 7.0f, 1.0f, WHITE_A(44));
+      text_draw(ep, ex + ew * 0.5f, y + 26 - text_line_height(14) * 0.5f, 14, 700, DS_TEXT_1, 0.6f, 0, ALIGN_CENTER);
     }
   }
 }

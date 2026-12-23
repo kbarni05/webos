@@ -25,7 +25,7 @@ static void close_it(void) { if (!O.open) return; O.open = 0; tween_to(&O.a, 0, 
 static void choose(int j) { if (j < 0 || j > 2) return; sound_play(SND_TOGGLE); taste_set_mark(O.it.id, O.it.type, MK[j]); toast(taste_mark_name(MK[j]), 1600, NULL); close_it(); app_refresh_boards(); }
 static int key(int k) {
   O.lastKey = app_now();
-  if (k == K_LEFT || k == K_RIGHT) { int d = app_mirror_key(k) == K_RIGHT ? 1 : -1; if (O.sel + d >= 0 && O.sel + d < 3) { O.sel += d; sound_focus(); } return 1; }
+  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1; if (O.sel + d >= 0 && O.sel + d < 3) { O.sel += d; sound_focus(); } return 1; }
   if (k == K_OK) { choose(O.sel); return 1; }
   close_it(); return k == K_BACK ? 1 : 0; } /* (any other key: it goes, and the key goes on to the page) */
 static void tick(float dt) { tween_tick(&O.a, dt); if (O.open && app_now() - O.lastKey > 9) close_it(); }

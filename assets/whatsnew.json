@@ -1,20 +1,20 @@
 {
-  "version": "1.2.73",
+  "version": "1.2.74",
   "items": [
     {
       "icon": "st_layout",
-      "title": "Real Frosted Glass Detail Panel",
-      "text": "The Detail left panel now refracts a 3-pass GPU Gaussian-blurred unshaded backdrop with softened vignettes, clean top specular sheen, and shrink-wrapped advisory pills."
-    },
-    {
-      "icon": "collection",
-      "title": "10-Foot TV Scale & Always-Labeled Action Pills",
-      "text": "Enlarged panel width (944px), typography, ratings, 108px cast portraits, and 66px buttons for living-room readability. Play, Library, and Trailer always stay labeled pills, with crisp Regular (400) body text."
+      "title": "Reactive Liquid Glass Across Home & Detail",
+      "text": "All 5 Home presets (Classic, Spatial, Compact, Split, Editorial) and the Detail left panel now share a zero-extra-VRAM 3-pass Gaussian blur FBO with edge refraction, moving optical spot, prism rim, and live focus-tracking glints."
     },
     {
       "icon": "g_spark",
-      "title": "IMDb-First Ratings, Lead Cast Priority & Provider Refresh",
-      "text": "Ratings always lead with IMDb, lead actors appear immediately after the director, and provider boxes refresh when full metadata with moviedb_id arrives."
+      "title": "Open Sans Default & Crisp FreeType Text",
+      "text": "Switched the default UI typeface to Open Sans (all 4 fonts remain selectable), enabled FT_LOAD_TARGET_LIGHT hinting, and fixed variable optical size (opsz=16) for calm, razor-sharp 10-foot TV readability."
+    },
+    {
+      "icon": "collection",
+      "title": "Official Streaming Provider Logos & App Fixes",
+      "text": "Fetches TMDB watch/providers in a single call to display official rounded-square streaming icons (Netflix, Prime Video, Disney+, Max, Apple TV+, SkyShowtime). Also fixes RTL double-mirroring, clock format/width caching, Detail focus/credits bugs, and Spatial navigation."
     },
     "And much more."
   ],

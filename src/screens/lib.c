@@ -358,8 +358,9 @@ static int key(int k) {
     L.idx = 0; render(); paint();
     if (lib_quick_f >= 3) {
       int mins = lib_quick_f == 3 ? 90 : lib_quick_f == 4 ? 120 : 150;
-      time_t et = time(NULL) + mins * 60; struct tm *lt = localtime(&et);
-      char msg[120]; snprintf(msg, sizeof msg, "%s  \xc2\xb7  %s %02d:%02d", T(QL[lib_quick_f]), T("Ends by"), lt ? lt->tm_hour : 0, lt ? lt->tm_min : 0);
+      time_t et = time(NULL) + mins * 60; struct tm ltb, *lt = localtime_r(&et, &ltb); char hm[16] = "--:--";
+      if (lt) app_fmt_hm(lt->tm_hour, lt->tm_min, hm, sizeof hm);
+      char msg[120]; snprintf(msg, sizeof msg, "%s  \xc2\xb7  %s %s", T(QL[lib_quick_f]), T("Ends by"), hm);
       toast(msg, 2400, NULL);
     } else toast(T(QL[lib_quick_f]), 2000, NULL);
     return 1; }

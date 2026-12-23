@@ -129,6 +129,27 @@ int main(void) {
     CHECK(tmdb_providers("movie", "tt5555555", 999, out) == -1 && g_nreq == 2, "retries cleanly after 60s cooldown");
   }
 
+  /* 6. watch/providers official square streaming icons take priority, normalize names, skip ad/channel variants */
+  {
+    g_nreq = 0; g_last_path[0] = 0;
+    int r = tmdb_providers("movie", "tt8888888", 77777, out);
+    CHECK(r == -1 && strstr(g_last_path, "append_to_response=watch/providers") != NULL, "requests watch/providers in single call");
+    const char *body =
+      "{\"production_companies\":[{\"name\":\"Prime Video\",\"logo_path\":\"/pv_word.png\"},{\"name\":\"MGM\",\"logo_path\":\"/mgm.png\"}],"
+      "\"watch/providers\":{\"results\":{\"HU\":{\"flatrate\":["
+      "{\"provider_name\":\"Amazon Prime Video\",\"logo_path\":\"/pv_icon.jpg\"},"
+      "{\"provider_name\":\"Netflix Standard with Ads\",\"logo_path\":\"/nfx_ads.jpg\"},"
+      "{\"provider_name\":\"HBO Max Amazon Channel\",\"logo_path\":\"/hbo_ch.jpg\"},"
+      "{\"provider_name\":\"SkyShowtime\",\"logo_path\":\"/sky.png\"}"
+      "]}}}}";
+    g_last_cb(200, (const unsigned char *)body, strlen(body), g_last_ud);
+    int n = tmdb_providers("movie", "tt8888888", 77777, out);
+    CHECK(n == 3, "returns 3 deduped providers (Prime Video icon, SkyShowtime icon, MGM wordmark)");
+    CHECK(!strcmp(out[0].name, "Prime Video") && out[0].kind == PROV_STREAM && out[0].isIcon == 1 && strstr(out[0].logo, "/w185/pv_icon.jpg") != NULL, "Prime Video official w185 square icon prioritized & normalized");
+    CHECK(!strcmp(out[1].name, "SkyShowtime") && out[1].kind == PROV_STREAM && out[1].isIcon == 1 && strstr(out[1].logo, "/w185/sky.png") != NULL, "SkyShowtime official icon included, ad/channel variants skipped");
+    CHECK(!strcmp(out[2].name, "MGM") && out[2].kind == PROV_STUDIO && out[2].isIcon == 0, "MGM studio kept as wordmark");
+  }
+
   printf("tmdb_providers tests: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

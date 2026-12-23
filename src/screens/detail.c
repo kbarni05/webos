@@ -23,6 +23,7 @@
 #include "ui/widgets.h"
 #include "ui/glass.h"
 #include "ui/ds.h"
+#include "screens/home_layouts.h"
 #include "ui/sound.h"
 #include "core/store.h"
 #include "screens/revpanel.h"
@@ -81,7 +82,7 @@ typedef struct { char name[128], id[16], img[600], role[96]; int settled, tid; T
 typedef struct { int kind; QT x; Tween la, fb; double fAt; int f; } Btn;
 static struct {
   DetailParams p; cJSON *meta, *pend; int zone; /* 0 btns, 1 seasons, 2 eps, 3 the people */
-  Person ppl[MAXPPL]; int nppl, pIdx; Tween pScroll; unsigned credGen; Timer1 pRingPop; Tween pRingA, pRingX; int pRingOn, pRingEnter; /* enter: the ring's pop as the row takes the focus (it fades up); a move only scales */ float pplY, btnsY0; char facts[3][160]; int nfacts; int collN, collIx; char collKey[24], collName[160]; unsigned collVer; /* facts[2]: its place in a collection */
+  Person ppl[MAXPPL]; int nppl, pIdx; Tween pScroll; unsigned credGen; int credWaited; Timer1 pRingPop; Tween pRingA, pRingX; int pRingOn, pRingEnter; /* enter: the ring's pop as the row takes the focus (it fades up); a move only scales */ float pplY, btnsY0; char facts[3][160]; int nfacts; int collN, collIx; char collKey[24], collName[160]; unsigned collVer; /* facts[2]: its place in a collection */
   Btn btn[MAXBTN]; int btnIdx, nbtn, mkSel; FPill pill; Nudge nudge;
   Season seasons[MAXSEASON]; int nseasons, seasonIdx, epIdx; const cJSON **eps; int neps; int *watched; char resVid[SB_VID]; float resPct;
   double sT; int sPending; QT seasonsX; FPill sPill; int sPillOn; /* the season highlight glides between the pills, as the sheets' does */ Tween epsX; Timer1 epsIn; int epsStale; Tween epRingX, epRingA; Timer1 epRingPop; int epRingOn;
@@ -545,7 +546,7 @@ static void enter(const void *pp) { mkPopJ = -1; mkPopAt = -10; for (int j = 0; 
   spoil_forget();
   if (pp) D.p = *(const DetailParams *)pp;
   if (pp && !strncmp(D.p.it.id, "tt", 2)) { taste_quiet(D.p.it.id, D.p.it.type, TQ_PAGE); taste_row_opened(D.p.it.id); } /* (a page opened again and again without playing: a little interest) */
-  D.gen++; D.ver++; D.openAt = app_now(); D.zone = 0; D.btnIdx = 0; D.nbtn = 0; D.nppl = 0; D.pIdx = 0; D.nfacts = 0; D.collKey[0] = 0; D.collN = 0; D.collIx = -1; D.collName[0] = 0; D.facts[2][0] = 0; D.collVer = 0; D.hadPpl = 0; faces_cancel();
+  D.gen++; D.ver++; D.openAt = app_now(); D.credWaited = 0; D.zone = 0; D.btnIdx = 0; D.nbtn = 0; D.nppl = 0; D.pIdx = 0; D.nfacts = 0; D.collKey[0] = 0; D.collN = 0; D.collIx = -1; D.collName[0] = 0; D.facts[2][0] = 0; D.collVer = 0; D.hadPpl = 0; faces_cancel();
   memset(&D.pg, 0, sizeof D.pg); D.pgGot = 0; D.cert[0] = 0;
   memset(D.prov, 0, sizeof D.prov); D.nprov = 0; D.provDone = 0; D.provGen = 0;
   if (!strncmp(D.p.it.id, "tt", 2)) { parental_get(D.p.it.id, on_parental, (void *)(uintptr_t)D.gen); rating_get(D.p.it.type, D.p.it.id, on_rating, (void *)(uintptr_t)D.gen); } /* pre-play Parents Guide / Profanity & age certification */
@@ -686,6 +687,7 @@ static void prov_add_meta_item(const cJSON *x, int kind) {
     else if (!svg && lp[0] == '/') snprintf(p->logo, sizeof p->logo, "https://image.tmdb.org/t/p/w500%s", lp);
   }
   p->kind = kind;
+  p->isIcon = 0;
 }
 static void prov_from_meta(void) {
   if (!D.meta) return;
@@ -720,7 +722,7 @@ static void tick(float dt) {
   if (homePlay) { if (player_open() && !player_closing()) homePlay = 2; else if (homePlay == 2) { homePlay = 0; fprintf(stderr, "[detail] Play from Home: the player closing, back to Home\n"); D.zone = 0; app_back(); return; } } /* (the buttons' place first: Back from there leaves the page, never steps inside it) */
   coll_check();
   prov_check();
-  { static int waited; if (D.meta && (credits_gen() != D.credGen || (!D.nppl && !waited && app_now() - D.openAt >= 2.0))) { waited = app_now() - D.openAt >= 2.0; D.credGen = credits_gen(); unsigned n0 = D.nppl; ppl_build(); DC.ok = 0; D.ver++; if (!n0 && D.nppl && !D.hadPpl && !D.moreWait) { timer_start(&D.pplIn, 0.42f); D.hadPpl = 1; } } /* (late faces & character roles update layout cleanly) */ if (app_now() - D.openAt < 0.1) waited = 0; }
+  { if (D.meta && (credits_gen() != D.credGen || (!D.nppl && !D.credWaited && app_now() - D.openAt >= 2.0))) { D.credWaited = app_now() - D.openAt >= 2.0; D.credGen = credits_gen(); unsigned n0 = D.nppl; ppl_build(); DC.ok = 0; D.ver++; if (!n0 && D.nppl && !D.hadPpl && !D.moreWait) { timer_start(&D.pplIn, 0.42f); D.hadPpl = 1; } } /* (late faces & character roles update layout cleanly) */ }
   { float vis = CAST_INNER, tot = D.nppl > 0 ? (D.nppl - 1) * PP_STEP + PP_COL : 0.0f, maxS = tot - vis; if (maxS < 0) maxS = 0;
     float wantS = D.zone == 3 ? (float)D.pIdx * PP_STEP + PP_COL * 0.5f - vis * 0.5f : 0;
     if (wantS < 0) wantS = 0; if (wantS > maxS) wantS = maxS;
@@ -789,7 +791,7 @@ static void season_toggle_watched(void) {
   toast(T(on ? "Season marked as watched" : "Season marked as unwatched"), 2200, NULL);
 }
 static void season_toggle_act(int a, int b) { (void)a; (void)b; season_toggle_watched(); paint(); }
-static void season_focus(int i, int b) { (void)b; ptr_off(); if (D.zone != 1 || D.seasonIdx != i) { D.zone = 1; paint(); } (void)i; }
+static void season_focus(int i, int b) { (void)b; ptr_off(); if (D.zone != 1 || D.seasonIdx != i) { D.zone = 1; if (i != D.seasonIdx && i >= 0 && i < D.nseasons) { D.seasonIdx = i; queue_season(); } paint(); } }
 static void season_act(int i, int b) { (void)b; ptr_off(); D.zone = 1; if (i != D.seasonIdx) { flush_season(); D.seasonIdx = i; build_eps(); } paint(); }
 static void ep_focus(int i, int b) { (void)b; ptr_off(); if (D.zone != 2 || D.epIdx != i) { D.zone = 2; D.epIdx = i; paint(); } }
 static float bx_of(int i, int rtl, float lx) { return rtl ? lx - D.btn[i].x.v - BD : lx + D.btn[i].x.v; }
@@ -1074,25 +1076,21 @@ static void draw(void) {
   float btnsRelY = relY + 18.0f;
   D.btnsRestY = PAN_Y + btnsRelY;
   float panH = btnsRelY + BD + (castBoxH > 0 ? 18.0f + castBoxH : 0.0f) + PAN_PADB;
-  /* ---- Left Frosted Liquid Glass Panel (real blurred backdrop refraction, NO right-side poster) ---- */
+  /* ---- Left Reactive Liquid Glass Panel (real GPU refraction + focus-tracking specular glint, NO right-side poster) ---- */
   if (D.moreA.v > 0.001f) {
     float pFade = D.moreA.v * (OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : 1.0f);
     gfx_opacity_push(pFade);
     gfx_offset_push(0, D.moreY.v);
-    gfx_shadow(panX0, PAN_Y + 14.0f, PAN_W, panH, PAN_R, 44, BLACK_A(118));
-    GLuint gt = ui_solid_glass() ? 0 : app_detail_glass_tex();
-    if (gt) {
-      float py0 = PAN_Y + D.moreY.v;
-      float u0 = clampf(panX0 / SB_W, 0.0f, 1.0f), u1 = clampf((panX0 + PAN_W) / SB_W, 0.0f, 1.0f);
-      float v0 = clampf(1.0f - py0 / SB_H, 0.0f, 1.0f), v1 = clampf(1.0f - (py0 + panH) / SB_H, 0.0f, 1.0f);
-      gfx_image(gt, panX0, PAN_Y, PAN_W, panH, PAN_R, WHITE_A(255), u0, v0, u1, v1);
-      gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, RGBA(14, 15, 20, 128)); /* warm translucent charcoal readability glaze */
-      gfx_rrect_v(panX0, PAN_Y, PAN_W, panH * 0.38f, PAN_R, WHITE_A(24), WHITE_A(0)); /* subtle top optical sheen */
-    } else {
-      gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, RGBA(15, 16, 21, 224));
+    float dfu = 0.35f;
+    float dfk = (D.zone == 0 || D.zone == 3) && !topNav.active ? 0.85f : 0.25f;
+    if (D.zone == 3 && D.nppl > 1) {
+      int visP = D.nppl < 5 ? D.nppl : 5;
+      dfu = visP > 1 ? clampf((float)(D.pIdx % visP) / (float)(visP - 1), 0.12f, 0.88f) : 0.5f;
+    } else if (D.zone == 0 && D.nbtn > 1) {
+      dfu = clampf((float)D.btnIdx / (float)(D.nbtn - 1) * 0.72f + 0.14f, 0.12f, 0.88f);
     }
-    gfx_ring(panX0, PAN_Y, PAN_W, panH, PAN_R, 1.0f, WHITE_A(52));
-    { gfx_clip_push(panX0, PAN_Y, PAN_W, PAN_R + 6.0f); gfx_ring(panX0, PAN_Y, PAN_W, panH, PAN_R, 1.2f, WHITE_A(86)); gfx_clip_pop(); }
+    if (rtl) dfu = 1.0f - dfu;
+    home_glass_panel_rx(panX0, PAN_Y, PAN_W, panH, PAN_R, 118, 1.0f, dfu, dfk, 1);
     float y = PAN_Y + PAN_PADT;
     /* 1. Clearlogo or bold clean title */
     if (drewLogo) {
@@ -1154,13 +1152,26 @@ static void draw(void) {
       for (int i = 0; i < D.nprov && i < TMDB_PROV_MAX; i++) {
         const TmdbProv *pv = &D.prov[i];
         float asp = 0.0f;
-        GLuint lt = (pv->logo[0] && !img_failed(pv->logo)) ? img_get(pv->logo, 160, 32, &asp) : 0;
+        GLuint lt = (pv->logo[0] && !img_failed(pv->logo)) ? img_get(pv->logo, pv->isIcon ? 96 : 176, pv->isIcon ? 96 : 36, &asp) : 0;
         const char *kName = T(pv->kind == PROV_NETWORK ? "Network" : pv->kind == PROV_STREAM ? "Streaming" : "Studio");
         float nw = text_width(pv->name, 20, 600, 0), kw = text_width(kName, 15, 400, 0);
         float textW = nw > kw ? nw : kw;
         float sepW = i > 0 ? 32.0f : 0.0f;
-        if (lt && asp > 0.01f) {
-          float lh = 22.0f, lw = lh * asp; if (lw > 72.0f) { lw = 72.0f; lh = lw / asp; }
+        if (lt && asp > 0.01f && pv->isIcon) {
+          /* Official full-bleed square streaming icon (Netflix, Prime Video, Disney+, Max, Apple TV+, SkyShowtime...) */
+          float sz = 36.0f, itemW = sz + 12.0f + textW;
+          if (used + sepW + itemW > maxSpan && i > 0) break;
+          if (i > 0) { float dx = rtl ? px - 16.0f : px + 16.0f; gfx_rect(dx, rowY + 4.0f, 1.0f, rowH - 8.0f, WHITE_A(30)); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
+          float cx0 = rtl ? px - sz : px, cy0 = rowY + (rowH - sz) * 0.5f;
+          gfx_shadow(cx0, cy0 + 2.0f, sz, sz, 9.0f, 10.0f, BLACK_A(78));
+          gfx_image(lt, cx0, cy0, sz, sz, 9.0f, WHITE_A(255), 0, 0, 1, 1);
+          gfx_ring(cx0, cy0, sz, sz, 9.0f, 1.0f, WHITE_A(44));
+          float tx = rtl ? cx0 - 12.0f : cx0 + sz + 12.0f;
+          text_draw(pv->name, tx, rowY - 1.0f, 20, 600, WHITE_A(250), 0, 0, al);
+          text_draw(kName, tx, rowY + 20.0f, 15, 400, WHITE_A(162), 0, 0, al);
+          px += (rtl ? -1.0f : 1.0f) * itemW; used += itemW;
+        } else if (lt && asp > 0.01f) {
+          float lh = 24.0f, lw = lh * asp; if (lw > 88.0f) { lw = 88.0f; lh = lw / asp; }
           float plateW = lw + 18.0f, itemW = plateW + 12.0f + textW;
           if (used + sepW + itemW > maxSpan && i > 0) break;
           if (i > 0) { float dx = rtl ? px - 16.0f : px + 16.0f; gfx_rect(dx, rowY + 4.0f, 1.0f, rowH - 8.0f, WHITE_A(30)); px += (rtl ? -1.0f : 1.0f) * sepW; used += sepW; }
@@ -1357,7 +1368,7 @@ static void draw(void) {
   D.btnsY0 = btnsScreenY;
   gfx_offset_push(0, btnsScreenY);
   pbY = btnsScreenY + D.btnsY.v - 220 * PK;
-  if (D.btnsA.v > 0.001f && (PK <= 0.001f || D.pageZone == 2)) {
+  if (D.btnsA.v > 0.001f && PK <= 0.001f) {
     gfx_opacity_push(D.btnsA.v);
     gfx_offset_push(0, D.btnsY.v);
     draw_btns(blx, rtl, bMaxW);

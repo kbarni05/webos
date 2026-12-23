@@ -497,29 +497,94 @@ static int prov_is_raster(const char *fp) {
 static int prov_is_streaming(const char *name) {
   /* Exact case-insensitive match so e.g. "Max" never matches "IMAX" */
   static const char *const S[] = {
-    "Netflix", "Hulu", "Apple TV+", "Apple TV", "Apple Studios", "Apple Original Films",
-    "Disney+", "Prime Video", "Amazon Studios", "Amazon MGM Studios",
-    "Max", "HBO", "HBO Max", "Paramount+", "Peacock", "Crunchyroll",
+    "Netflix", "Hulu", "Apple TV+", "Apple TV", "Apple TV Plus", "Apple Studios", "Apple Original Films",
+    "Disney+", "Disney Plus", "Prime Video", "Amazon Prime Video", "Amazon Studios", "Amazon MGM Studios",
+    "Max", "HBO", "HBO Max", "Paramount+", "Paramount Plus", "Peacock", "Crunchyroll",
     "SkyShowtime", "MUBI", "Showtime", "Starz", "AMC+", "Discovery+",
-    "Shudder", "Criterion Channel", "FX Networks", NULL
+    "Shudder", "Criterion Channel", "FX Networks", "RTL+", "Canal+", "Rakuten TV",
+    "FilmBox+", "Cinego", "BBC iPlayer", "ITVX", "BFI Player", "Viki", "HIDIVE",
+    "Stan", "Crave", "Viaplay", NULL
   };
   if (!name || !*name) return 0;
   for (int i = 0; S[i]; i++) if (!strcasecmp(name, S[i])) return 1;
   return 0;
 }
-static int prov_has_name(const TmdbProv *arr, int n, const char *name) {
-  for (int i = 0; i < n; i++) if (!strcasecmp(arr[i].name, name)) return 1;
+static const char *prov_norm_name(const char *name) {
+  if (!name || !*name) return "";
+  if (!strcasecmp(name, "Amazon Prime Video")) return "Prime Video";
+  if (!strcasecmp(name, "Apple TV Plus")) return "Apple TV+";
+  if (!strcasecmp(name, "Disney Plus")) return "Disney+";
+  if (!strcasecmp(name, "Paramount Plus")) return "Paramount+";
+  if (!strcasecmp(name, "HBO Max")) return "Max";
+  return name;
+}
+static int pv_icontains(const char *hay, const char *needle) {
+  if (!hay || !needle || !*needle) return 0;
+  size_t nl = strlen(needle);
+  for (const char *p = hay; *p; p++) {
+    size_t i = 0;
+    while (i < nl && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) i++;
+    if (i == nl) return 1;
+  }
   return 0;
 }
-static void prov_push(TmdbProv *arr, int *n, const char *name, const char *fp, int kind) {
-  if (*n >= TMDB_PROV_MAX || !name || !*name || prov_has_name(arr, *n, name)) return;
+static int prov_is_variant(const char *name) {
+  if (!name) return 1;
+  if (pv_icontains(name, "with Ads") || pv_icontains(name, "Amazon Channel") ||
+      pv_icontains(name, "Apple TV Channel") || pv_icontains(name, "Roku Premium")) return 1;
+  return 0;
+}
+static const char *pv_region(void) {
+  const char *l = i18n_lang();
+  if (!l || !*l) return "US";
+  if (!strcasecmp(l, "hu")) return "HU";
+  if (!strcasecmp(l, "de")) return "DE";
+  if (!strcasecmp(l, "fr")) return "FR";
+  if (!strcasecmp(l, "es")) return "ES";
+  if (!strcasecmp(l, "it")) return "IT";
+  if (!strcasecmp(l, "pt-BR")) return "BR";
+  if (!strcasecmp(l, "pt")) return "PT";
+  if (!strcasecmp(l, "nl")) return "NL";
+  if (!strcasecmp(l, "pl")) return "PL";
+  if (!strcasecmp(l, "ro")) return "RO";
+  if (!strcasecmp(l, "cs")) return "CZ";
+  if (!strcasecmp(l, "sk")) return "SK";
+  if (!strcasecmp(l, "hr")) return "HR";
+  if (!strcasecmp(l, "sr")) return "RS";
+  if (!strcasecmp(l, "sv")) return "SE";
+  if (!strcasecmp(l, "da")) return "DK";
+  if (!strcasecmp(l, "no")) return "NO";
+  if (!strcasecmp(l, "fi")) return "FI";
+  if (!strcasecmp(l, "tr")) return "TR";
+  if (!strcasecmp(l, "id")) return "ID";
+  if (!strcasecmp(l, "vi")) return "VN";
+  if (!strcasecmp(l, "ru")) return "RU";
+  if (!strcasecmp(l, "uk")) return "UA";
+  if (!strcasecmp(l, "bg")) return "BG";
+  if (!strcasecmp(l, "el")) return "GR";
+  if (!strcasecmp(l, "ar")) return "AE";
+  if (!strcasecmp(l, "fa")) return "IR";
+  return "US";
+}
+static int prov_has_name(const TmdbProv *arr, int n, const char *name) {
+  const char *nn = prov_norm_name(name);
+  for (int i = 0; i < n; i++) if (!strcasecmp(prov_norm_name(arr[i].name), nn)) return 1;
+  return 0;
+}
+static void prov_push_ex(TmdbProv *arr, int *n, const char *name, const char *fp, int kind, int isIcon) {
+  const char *nn = prov_norm_name(name);
+  if (*n >= TMDB_PROV_MAX || !nn || !*nn || prov_has_name(arr, *n, nn)) return;
   TmdbProv *p = &arr[(*n)++];
-  snprintf(p->name, sizeof p->name, "%s", name);
+  snprintf(p->name, sizeof p->name, "%s", nn);
   if (prov_is_raster(fp)) {
     if (!strncmp(fp, "http://", 7) || !strncmp(fp, "https://", 8)) snprintf(p->logo, sizeof p->logo, "%s", fp);
-    else snprintf(p->logo, sizeof p->logo, "%s%s", IMG, fp);
+    else snprintf(p->logo, sizeof p->logo, "%s%s", isIcon ? "https://image.tmdb.org/t/p/w185" : IMG, fp);
   } else p->logo[0] = 0;
   p->kind = kind;
+  p->isIcon = isIcon && p->logo[0] != 0;
+}
+static void prov_push(TmdbProv *arr, int *n, const char *name, const char *fp, int kind) {
+  prov_push_ex(arr, n, name, fp, kind, 0);
 }
 static ProvEnt *pv_find(const char *k) {
   for (int i = 0; i < PROV_CACHE_N; i++) if (!strcmp(PV[i].key, k)) { PV[i].use = ++pvUse; return &PV[i]; }
@@ -537,9 +602,32 @@ static ProvEnt *pv_slot(const char *k) {
   PV[best].use = ++pvUse;
   return &PV[best];
 }
+static void pv_watch_flatrate(const cJSON *j, TmdbProv out[TMDB_PROV_MAX], int *outN) {
+  const cJSON *wp = js_obj(j, "watch/providers");
+  const cJSON *res = wp ? js_obj(wp, "results") : NULL;
+  if (!res) return;
+  const char *reg = pv_region();
+  const cJSON *rg = js_obj(res, reg);
+  const cJSON *fl = rg ? js_arr(rg, "flatrate") : NULL;
+  if (!fl || cJSON_GetArraySize(fl) <= 0) {
+    rg = strcmp(reg, "US") ? js_obj(res, "US") : NULL;
+    fl = rg ? js_arr(rg, "flatrate") : NULL;
+  }
+  if (!fl) return;
+  const cJSON *x;
+  cJSON_ArrayForEach(x, fl) {
+    const char *nm = js_str(x, "provider_name", ""), *fp = js_str(x, "logo_path", "");
+    if (!nm[0] || !prov_is_raster(fp) || prov_is_variant(nm)) continue;
+    prov_push_ex(out, outN, nm, fp, PROV_STREAM, 1);
+    if (*outN >= TMDB_PROV_MAX) return;
+  }
+}
 static void pv_parse(const cJSON *j, int isTv, TmdbProv out[TMDB_PROV_MAX], int *outN) {
   *outN = 0;
   if (!j) return;
+  /* Official streaming platform icons first (single watch/providers append_to_response call) */
+  pv_watch_flatrate(j, out, outN);
+  if (*outN >= TMDB_PROV_MAX) return;
   if (isTv) {
     const cJSON *nets = js_arr(j, "networks");
     const cJSON *arr = (nets && cJSON_GetArraySize(nets) > 0) ? nets : js_arr(j, "production_companies");
@@ -608,7 +696,7 @@ static void on_pv_find(int st, const unsigned char *b, size_t n, void *ud) {
   if (tid > 0) {
     snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", kind);
     PVJ[slot].tid = tid;
-    char p[96]; snprintf(p, sizeof p, "/%s/%d", kind, tid);
+    char p[128]; snprintf(p, sizeof p, "/%s/%d?append_to_response=watch/providers", kind, tid);
     if (!tmdb_request(p, on_pv_detail, (void *)(intptr_t)slot)) {
       ProvEnt *e = pv_slot(PVJ[slot].key); e->n = 0; e->failAt = app_now(); PVJ[slot].busy = 0;
     }
@@ -647,9 +735,9 @@ int tmdb_providers(const char *type, const char *imdbId, int tmdbIdHint, TmdbPro
   snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", isTv ? "tv" : "movie");
   PVJ[slot].tid = tmdbIdHint > 0 ? tmdbIdHint : 0;
   PVJ[slot].busy = 1;
-  char p[96];
+  char p[128];
   if (tmdbIdHint > 0) {
-    snprintf(p, sizeof p, "/%s/%d", isTv ? "tv" : "movie", tmdbIdHint);
+    snprintf(p, sizeof p, "/%s/%d?append_to_response=watch/providers", isTv ? "tv" : "movie", tmdbIdHint);
     if (!tmdb_request(p, on_pv_detail, (void *)(intptr_t)slot)) { PVJ[slot].busy = 0; return 0; }
   } else {
     snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", id);

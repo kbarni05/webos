@@ -1,5 +1,23 @@
 # Changelog (recent releases)
 
+## v1.2.74
+- **Reactive Liquid Glass Across All 5 Home Presets & Detail (`src/core/app.c`, `src/screens/home_layouts.h`, `home_tokens.c`, `home_spatial.c`, `home_classic.c`, `home_marquee.c`, `home_cinema.c`, `home_gallery.c`, `board.c`, `detail.c`):**
+  - Extended the shared 3-pass GPU Gaussian blur FBO (`lgF`, ~777 KB VRAM) to `SCR_HOME && board_spatial_glass()` (`Spatial`, `Compact`, `Split`, `Editorial`) with zero extra VRAM overhead.
+  - Added `home_glass_panel_rx()` (real GLES `gfx_liquid_spot` + `gfx_liquid` refraction, dynamic `ACC` tint wash, top specular sheen, warm bottom caustic, cyan Fresnel prism bounce, focus-reactive `lglass_light()` / `lglass_rim()` top glint, and `ui_solid_glass()` fallback) plus glossy `home_cta_button()` pills with live `gfx_glare_at` sweep.
+  - Wired live `focusU` / `focusK` reactivity across Detail left panel, Spatial Bento panes (+ Liquid Glass Continue Watching focus lens), Compact floating dock, Split hero viewport & `< 01 / 20 >` capsule, and Editorial top segmented switcher + `< / >` arrows.
+  - Refined 10-foot TV scale across all 5 presets and clamped Classic synopsis to `<= 2` lines with no button overlap; removed dead `sp_glass_panel()`.
+- **Open Sans Default UI Font & FreeType Sharpness (`src/ui/text.c`, `text.h`, `main.c`, `settings.c`, `board.c`, `assets/i18n/hu.v123.json`):**
+  - Switched the default UI typeface to **`Open Sans`** (`wght 300–800`, `wdth 100`, full Hungarian coverage, ~530 KB less RAM on default boot; `IBM Plex Sans`, `Source Sans 3`, and `Inter` remain selectable).
+  - Enabled `FT_LOAD_TARGET_LIGHT` vertical auto-hinting (replacing blurry `FT_LOAD_NO_HINTING`) and fixed variable optical size from hardcoded display-thin `opsz=28` to comfortable UI `opsz=16`.
+- **Official Streaming Provider Logos (`src/core/tmdb.h`, `tmdb.c`, `src/screens/detail.c`, `tests/tmdb_providers/test_tmdb_providers.c`):**
+  - Appended `?append_to_response=watch/providers` to existing movie/TV TMDB requests (zero extra HTTP calls), with UI-language region mapping (`HU`→`HU`, `US` fallback), normalized names (`Amazon Prime Video`→`Prime Video`, `HBO Max`→`Max`, etc.), variant filtering (`with Ads`, `Amazon Channel`, `Apple TV Channel`, `Roku Premium`), expanded EU/global streaming list, and compact `w185` icons decoded at `96×96`.
+  - Rendered official full-bleed square streaming icons (`isIcon == 1`) as clean **`36×36` rounded (`r=9px`)** borderless badges while keeping transparent studio/network wordmarks on light backing plates (`24px` tall, max `88px` wide).
+- **App-Wide Bugfixes & QoL (`src/core/app.c`, `src/screens/settings.c`, `board.c`, `cwmenu.c`, `tasteoffer.c`, `lib.c`, `detail.c`, `home_classic.c`, `src/ui/text.c`, `glass.c`):**
+  - Fixed double-mirrored RTL Left/Right navigation in `settings.c`, `board.c` (`sp_key`), `cwmenu.c`, and `tasteoffer.c`, plus mirrored the handoff banner inner layout/hitboxes in RTL.
+  - Updated clock pill width cache on `text_font_gen()` changes, fixed partial `lgF` FBO retry loop, and added `app_overlay` null guard.
+  - Fixed Detail `D.credWaited` state reset across opens, Magic Remote season hover switching (`season_focus`), and duplicate button rendering/hitboxes during episode-reviews transition (`PK > 0.001f`).
+  - Made Spatial `K_DOWN` skip side-pane rows (`SP.featRow`/`SP.cwRow`), switched Library `Ends by` quick-filter toast to respect 12h/24h `app_fmt_hm()` (+ `localtime_r`), fixed `autoBest` double-translation (`raw = 1`), and added safety guards in `read_file()` and `sglass_bake()`.
+
 ## v1.2.73
 - **Detail Screen Real Frosted Glass & 10-Foot TV Scale Overhaul (`src/core/app.h`, `app.c`, `src/screens/detail.c`):**
   - Replaced the flat opaque dark panel with a real **3-pass GPU Gaussian-blurred frosted glass panel** (`app_detail_glass_tex()`) sampling the luminous unshaded backdrop, eased the Detail background vignette (`dH` max 28%, `dV` max 38%), and dropped the redundant left scrim on `col == 0` so backdrop colors glow through the glass like the top bar.

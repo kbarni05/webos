@@ -35,8 +35,9 @@ enum { PROV_NETWORK = 0, PROV_STREAM, PROV_STUDIO };
 #define TMDB_PROV_MAX 3
 typedef struct {
   char name[64];
-  char logo[256]; /* w500 PNG/JPG URL ("" when none or SVG) */
+  char logo[256]; /* PNG/JPG URL ("" when none or SVG) */
   int  kind;      /* PROV_NETWORK / PROV_STREAM / PROV_STUDIO */
+  int  isIcon;    /* 1 = official full-bleed square icon (watch/providers), 0 = transparent wordmark */
 } TmdbProv;
 /* Returns 0..TMDB_PROV_MAX when ready (or unavailable), -1 while fetching.
    tmdbIdHint > 0 skips the /find lookup and fetches /{tv|movie}/{id} directly. */
