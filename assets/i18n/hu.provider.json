@@ -1,6 +1,13 @@
 {
   "Original provider": "Eredeti szolgáltató",
   "Studio": "Stúdió",
+  "Cast & Crew": "Stáb & szereplők",
+  "Unobstructed Left-Panel Detail Screen": "Letisztult bal paneles adatlap",
+  "Title pages now place logo, metadata, provider plates, ratings, 3-line synopsis, advisory bar, action buttons, and Cast & Crew inside a calm frosted obsidian left panel — with no right-side poster blocking the artwork.": "Az adatlapokon a logó, a metaadatok, a szolgáltatólogók, az értékelések, a 3 soros leírás, a tartalmi figyelmeztetés, a gombok és a Stáb & szereplők egy letisztult matt obszidián bal panelben kapnak helyet — jobb oldali poszter nélkül, szabadon hagyva a háttérképet.",
+  "Buttons Above Cast & Crew + Smoother Series Scroll": "Gombok a stáb felett és simább sorozat-görgetés",
+  "Compact action buttons now sit above Cast & Crew with horizontal clipping protection, matching D-pad navigation order, full RTL mirroring, and smooth full-width transitions into seasons and episodes.": "A kompakt akciógombok a Stáb & szereplők fölé kerültek vízszintes kifutásvédelemmel, ehhez igazított D-pad sorrenddel, teljes RTL tükrözéssel és sima, teljes szélességű átmenettel az évadokra és epizódokra.",
+  "Localized Finish Time & Memory Savings": "Magyar befejezési idő és memóriamegtakarítás",
+  "Fixed Ends at HH:MM for localized Hungarian runtimes using sb_runtime_min() and dropped the unused 330×495 cover texture per title.": "Az Ends at HH:MM számítása most már sb_runtime_min()-t használ a magyar játékidőkhöz is, és kikerült a feleslegessé vált 330×495-ös borítótextúra.",
   "TMDB Network, Streaming & Studio Logos": "TMDB hálózat-, streaming- és stúdiólogók",
   "Title pages now display original TV networks, streaming platforms, and studios with crisp light logo plates for dark/colored marks, Stremio metadata fallback, and exact matching (IMAX never matches Max).": "Az adatlapokon megjelennek az eredeti TV-hálózatok, streaming platformok és stúdiók világos logó-háttérrel a sötét/színes logókhoz, Stremio metaadat fallbackkel és pontos névegyezéssel (az IMAX nem keveredik össze a Maxszal).",
   "Fast Direct Lookups & 60s Error Cooldown": "Gyors közvetlen lekérés és 60 mp hibahűtés",

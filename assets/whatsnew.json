@@ -1,20 +1,20 @@
 {
-  "version": "1.2.71",
+  "version": "1.2.72",
   "items": [
     {
-      "icon": "collection",
-      "title": "TMDB Network, Streaming & Studio Logos",
-      "text": "Title pages now display original TV networks, streaming platforms, and studios with crisp light logo plates for dark/colored marks, Stremio metadata fallback, and exact matching (IMAX never matches Max)."
+      "icon": "st_layout",
+      "title": "Unobstructed Left-Panel Detail Screen",
+      "text": "Title pages now place logo, metadata, provider plates, ratings, 3-line synopsis, advisory bar, action buttons, and Cast & Crew inside a calm frosted obsidian left panel — with no right-side poster blocking the artwork."
     },
     {
-      "icon": "st_layout",
-      "title": "Fast Direct Lookups & 60s Error Cooldown",
-      "text": "Uses moviedb_id directly to skip /find when available, skips SVG logos, deduplicates providers, and caches up to 128 titles in memory without overloading network or sync."
+      "icon": "collection",
+      "title": "Buttons Above Cast & Crew + Smoother Series Scroll",
+      "text": "Compact action buttons now sit above Cast & Crew with horizontal clipping protection, matching D-pad navigation order, full RTL mirroring, and smooth full-width transitions into seasons and episodes."
     },
     {
       "icon": "g_spark",
-      "title": "Hungarian Translations & Full Test Coverage",
-      "text": "Added Hungarian provider labels plus a new tmdb_providers unit test suite (7/7 suites passing)."
+      "title": "Localized Finish Time & Memory Savings",
+      "text": "Fixed Ends at HH:MM for localized Hungarian runtimes using sb_runtime_min() and dropped the unused 330×495 cover texture per title."
     },
     "And much more."
   ],

@@ -1,5 +1,13 @@
 # Changelog (recent releases)
 
+## v1.2.72
+- **Left-Panel Detail Screen Redesign (`src/screens/detail.c`, `assets/i18n/hu.provider.json`):**
+  - Removed the floating right-side poster card so the right ~55% of the screen stays unobstructed cinema backdrop artwork (also drops the extra 330×495 cover texture from memory).
+  - Replaced the loose overlay layout with a calm frosted obsidian left panel (`PAN_X=48`, `PAN_Y=112`, `PAN_W=872`, `PAN_IN=800`, dynamic height, `24px` radius, `RGBA(11, 11, 15, 206)`, `1px` `DS_HAIRLINE_STRONG`, full RTL mirroring).
+  - Ordered stack inside the panel: Clearlogo/Title → Age cert & Meta + `Ends at HH:MM` → `Original provider` logo-plate box → IMDb badge + inline Ratings → 3-line Synopsis → Content Advisory bar (`Profanity` first) → Quiet facts → Compact circular Action Buttons (`BD=64`, clipped/scrollable inside `PAN_IN`) → `Cast & Crew` (`5 × 92px` circular headshots with name & character role).
+  - Updated D-pad navigation order (`Buttons` ↔ `Cast & Crew`) to match visual order, smoothed Series scroll transition (`D.colK`) into full-width Season pills & Episode cards, and generalized the bottom discovery chevron (`EPISODES` / `REVIEWS`).
+  - **Bugfix:** Switched Detail `"Ends at HH:MM"` runtime parsing from `atoi()` to `sb_runtime_min()` so localized Hungarian runtimes (e.g. `"2 ó 37 perc"`) compute the exact finish time.
+
 ## v1.2.71
 - **TMDB Network / Streaming / Studio Logos on Detail Screen (`src/core/tmdb.h`, `tmdb.c`, `detail.c`):**
   - Added `tmdb_providers(type, imdbId, tmdbIdHint, out)` with `PROV_NETWORK`, `PROV_STREAM`, `PROV_STUDIO`, and `TMDB_PROV_MAX = 3`.
