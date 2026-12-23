@@ -569,7 +569,15 @@ int sb_runtime_min(const char *s) {
   int h = -1, m = -1;
   for (const char *q = buf; *q; q++) { if (!(*q >= '0' && *q <= '9') || (q > buf && q[-1] >= '0' && q[-1] <= '9')) continue;
     int v = atoi(q); const char *e = q; while (*e >= '0' && *e <= '9') e++; while (*e == ' ') e++;
-    if (h < 0 && unit_at(e, 'h', HL)) h = v; else if (m < 0 && unit_at(e, 'm', ML)) m = v; }
+    if (h < 0 && unit_at(e, 'h', HL)) h = v;
+    else if (h < 0 && (!strncmp(e, "\xc3\xb3", 2) || !strncmp(e, "\xc3\x93", 2))) {
+      const char *a = e + 2;
+      if (!strncmp(a, "ra", 2)) a += 2; else if (*a == 'r') a++;
+      if (!(*a >= 'a' && *a <= 'z') && !((unsigned char)*a >= 0x80)) h = v;
+    }
+    else if (m < 0 && unit_at(e, 'm', ML)) m = v;
+    else if (m < 0 && !strncmp(e, "perc", 4) && !(e[4] >= 'a' && e[4] <= 'z')) m = v;
+  }
   if (h < 0 && m < 0) return 0;
   return (h > 0 ? h * 60 : 0) + (m > 0 ? m : 0);
 }

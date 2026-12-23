@@ -1,5 +1,12 @@
 # Changelog (recent releases)
 
+## v1.2.70
+- **Post-v1.2.69 Deep Review & 4 Real Bugfixes:**
+  - **Hungarian Runtime Parsing (`Ends at HH:MM` fix, `src/core/stremio.c`):** `sb_runtime_min()` previously only recognized English `h`/`m` units, silently hiding `Ends at HH:MM` on **Classic**, **Spatial**, and **Detail** when `metaLine` held localized Hungarian strings (`"2 ó 14 perc"`, `"2 ó"`, `"118 perc"`). Added UTF-8 Hungarian (`ó`/`óra`/`ór`, `perc`) parsing alongside English.
+  - **Player Studio Overlay Hygiene (`src/screens/player.c`):** Pressing a color key bound to `studio` while **Audio Delay** (`mode 4`), **Subtitle Position** (`mode 5`), or **X-Ray** (`mode 8`) is open now cleanly closes that overlay instead of leaving it active underneath Player Studio.
+  - **Player Studio `PLAY` / `PAUSE` Semantics (`src/screens/pstudio.c`, `player.h`, `player.c`):** Added `player_studio_set_resume()` so pressing `PLAY` inside Player Studio always resumes playback (even if paused before opening), while `PAUSE` closes cleanly paused instead of unexpectedly resuming.
+  - **Spatial `CH+` / `CH-` Ergonomics (`src/screens/board.c`):** Pressing `CH-` from the Spatial hero now jumps straight down to the lower shelf, and `CH+` from the first shelf row returns cleanly to the hero.
+
 ## v1.2.69
 - **Critical Clay v0.14 Runtime Fix & RAM Savings (`src/ui/clay_gl.c`):**
   - Caught via the new `clay_ds` unit test suite: Clay v0.14's default `maxElementCount=8192` requested `5.78 MB` while our static arena was `1 MB`, causing `ds_clay_init()` to silently fall back on TV. Configured `Clay_SetMaxElementCount(256)` + `Clay_SetMaxMeasureTextCacheWordCount(512)` in a **`512 KiB`** static arena (**−512 KiB BSS RAM**, zero heap alloc, verified real Clay runtime execution).

@@ -4817,9 +4817,15 @@ void player_apply_aud_delay(int ms) { if (ms < -500) ms = -500; if (ms > 500) ms
 void player_apply_speed(float r) { if (r < 0.5f || r > 2.0f) r = 1.0f; plRate = r; if (P.open) video_set_rate(plRate); }
 void player_apply_sleep(void) { if (P.open) sleep_apply_setting(); }
 int player_studio_arabic(void) { if (player_studio_film() && strcmp(P.curSub, "off")) return sub_is_arabic(); if (!strncmp(i18n_lang(), "ar", 2)) return 1; const char *l = store_get("subsLang", "eng"); return !strncasecmp(l, "ar", 2); } /* the film's subtitles when one plays; else the app's language, or the default subtitles' */
-void player_studio_enter_ex(int fromTray) { /* over the film: it pauses (playing again as the studio closes), the tray and the controls step away */
+void player_studio_set_resume(int play) { DM.wasPlaying = play ? 1 : 0; }
+void player_studio_enter_ex(int fromTray) { /* over the film: it pauses (playing again as the studio closes), the tray and overlays step away */
   if (!P.open || P.closing || !P.live || P.mode == 7) return; DM.wasPlaying = !paused(); DM.fromTray = fromTray; if (DM.wasPlaying) { video_pause(); save_progress(1); }
-  snprintf(DM.aspWas, sizeof DM.aspWas, "%s", store_get("aspectMode", "fit")); cancel_seek(); if (P.mode == 2) close_tray(); P.osd = 0; P.mode = 7; fprintf(stderr, "[player] the Player studio over the film (%s, %s)\n", DM.wasPlaying ? "it was playing" : "paused", fromTray ? "tray" : "direct"); }
+  snprintf(DM.aspWas, sizeof DM.aspWas, "%s", store_get("aspectMode", "fit")); cancel_seek();
+  if (P.mode == 2) close_tray();
+  else if (P.mode == 4) dly_close();
+  else if (P.mode == 5) pos_close();
+  else if (P.mode == 8) xray_close();
+  P.osd = 0; P.mode = 7; fprintf(stderr, "[player] the Player studio over the film (%s, %s)\n", DM.wasPlaying ? "it was playing" : "paused", fromTray ? "tray" : "direct"); }
 void player_studio_enter(void) { player_studio_enter_ex(1); }
 void player_studio_leave(int quiet) { /* return to subtitle tray if opened there, else straight back to player OSD on the Studio button */
   if (demoAssOurs) { asssubs_close(); demoAssOurs = 0; } DM.seekOn = 0;

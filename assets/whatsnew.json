@@ -1,20 +1,20 @@
 {
-  "version": "1.2.69",
+  "version": "1.2.70",
   "items": [
     {
-      "icon": "pf_edit",
-      "title": "Direct Player Studio Inside Playback",
-      "text": "Open Player Studio in one press from the player control bar (or bind it to a remote color key) for movies, series, and Live TV. Closing returns straight to playback and resumes smoothly."
+      "icon": "ps_seek",
+      "title": "Hungarian Ends at HH:MM Fix",
+      "text": "Localized runtime strings (e.g. \"2 ó 14 perc\" / \"118 perc\") now parse properly so finishing times show reliably on Classic, Spatial, and Detail pages."
     },
     {
-      "icon": "ps_seek",
-      "title": "Home CH+/CH- Row Jump & Ends at HH:MM",
-      "text": "Use CH+ and CH- on Home to jump quickly between rows across Spatial and shelf layouts, see when titles finish right on the Home hero, and get instant speed-adjusted finishing times in the player."
+      "icon": "pf_edit",
+      "title": "Player Studio Overlay & Play/Pause Polish",
+      "text": "Opening Player Studio via color key cleanly closes X-Ray, delay, and subtitle-position overlays underneath. PLAY always resumes on close, and PAUSE stays paused."
     },
     {
       "icon": "st_layout",
-      "title": "True Clay v0.14 Runtime & Full Obsidian Polish",
-      "text": "Fixed Clay v0.14's arena sizing (512 KiB static arena, saving 512 KiB RAM with zero per-frame allocations), removed the last purple-tinted darks across the entire app, and fixed subtitle-toggle feedback."
+      "title": "Spatial CH+ / CH- Navigation",
+      "text": "Press CH- from the Spatial hero to jump straight down to the shelf, and CH+ from the top shelf row to return smoothly to the hero."
     },
     "And much more."
   ],

@@ -1585,10 +1585,12 @@ static int sp_key(Board *b, int k) {
     } else if (mk == K_LEFT) {
       if (SP.heroBtn > 0) { SP.heroBtn--; sound_focus(); }
       else nudge_start(&b->nudge, k);
-    } else if (k == K_DOWN) {
+    } else if (k == K_DOWN || k == K_CH_DOWN) {
       if (sp_row_ok(b, SP.shelfRow)) { SP.zone = 3; sp_sync_board_row(b); slide_row(&b->rows[SP.shelfRow]); hero_soon(b, hs_ms(b)); sound_focus(); }
     } else if (k == K_UP) {
       topnav_focus();
+    } else if (k == K_CH_UP) {
+      nudge_start(&b->nudge, K_UP);
     } else if (k == K_BACK) return 0;
     return 1;
   }
@@ -1650,7 +1652,8 @@ static int sp_key(Board *b, int k) {
     int nx = sp_next_shelf(b, SP.shelfRow, k == K_CH_DOWN ? 1 : -1);
     while (nx >= 0 && (nx == SP.featRow || nx == SP.cwRow)) nx = sp_next_shelf(b, nx, k == K_CH_DOWN ? 1 : -1);
     if (nx >= 0) { SP.shelfRow = nx; sp_sync_board_row(b); slide_row(&b->rows[nx]); hero_soon(b, hs_ms(b)); sound_focus(); }
-    else nudge_start(&r->nudge, k == K_CH_DOWN ? K_DOWN : K_UP);
+    else if (k == K_CH_UP) { SP.zone = 0; SP.heroBtn = 0; sound_focus(); }
+    else nudge_start(&r->nudge, K_DOWN);
   }
   return 1;
 }

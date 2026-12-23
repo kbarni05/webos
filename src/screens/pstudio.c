@@ -294,7 +294,11 @@ static void st_flip(SItem *t) { if (t->grey) { nudge_start(&PS.nudge, K_OK); ret
 static void st_commit(const SItem *t) { store_preview(t->key, NULL); if (is_kept(t)) { nudge_start(&PS.nudge, K_OK); return; } settings_apply_pref(t->key, t->val); sound_play(SND_TOGGLE); }
 int pstudio_key(int k) {
   if (!PS.on) return 0;
-  if (PS.film && (k == K_PLAY || k == K_PAUSE || k == K_PLAYPAUSE)) { ps_close(1); return 1; } /* quick resume from studio */
+  if (PS.film && (k == K_PLAY || k == K_PAUSE || k == K_PLAYPAUSE)) {
+    if (k == K_PLAY) player_studio_set_resume(1);
+    else if (k == K_PAUSE) player_studio_set_resume(0);
+    ps_close(1); return 1;
+  } /* quick close/resume from studio */
   if (!PS.inCard) {
     if (PS.cat == C_APPLY && (k == K_OK || k == K_LEFT)) { ps_close(1); return 1; } /* Apply: everything kept, closed */
     if (k == K_UP || k == K_DOWN) { int j = PS.cat + (k == K_DOWN ? 1 : -1); if (j >= 0 && j < NCATS) { st_set_cat(j); sound_play(SND_FOCUS); } else nudge_start(&PS.nudge, k); } /* (no wrap) */
