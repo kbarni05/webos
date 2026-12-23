@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.73",
+  "version": "1.2.74",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.73 upgrades the Detail left panel to real 3-pass GPU Gaussian frosted glass with 10-foot TV scale (944px panel, 108px cast portraits, 66px pills), always-labeled Play/Library/Trailer pills, IMDb-first ratings, lead cast ordering, and refreshed provider fallback.",
+  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.74 brings reactive Liquid Glass across all 5 Home presets and Detail (shared 3-pass Gaussian blur FBO), switches the default UI font to Open Sans with FT_LOAD_TARGET_LIGHT sharpness and opsz=16, adds official TMDB watch/providers rounded-square streaming logos, and fixes RTL navigation, clock format/width cache, Detail focus/credits, and Spatial navigation bugs.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.73/tv.stremioorigin.app_1.2.73_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.74/tv.stremioorigin.app_1.2.74_arm.ipk",
   "ipkHash": {
-    "sha256": "49c00a8eab38af4cf04bb6ebbc425bcef1810d94961f4d02ee754e202ea7f4c9"
+    "sha256": "00ef616b78e66c7811e511a8cc31c432397edf1c996c37603243e97cc781d416"
   }
 }
