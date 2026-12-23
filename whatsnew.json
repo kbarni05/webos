@@ -1,20 +1,20 @@
 {
-  "version": "1.2.70",
+  "version": "1.2.71",
   "items": [
     {
-      "icon": "ps_seek",
-      "title": "Hungarian Ends at HH:MM Fix",
-      "text": "Localized runtime strings (e.g. \"2 ó 14 perc\" / \"118 perc\") now parse properly so finishing times show reliably on Classic, Spatial, and Detail pages."
-    },
-    {
-      "icon": "pf_edit",
-      "title": "Player Studio Overlay & Play/Pause Polish",
-      "text": "Opening Player Studio via color key cleanly closes X-Ray, delay, and subtitle-position overlays underneath. PLAY always resumes on close, and PAUSE stays paused."
+      "icon": "collection",
+      "title": "TMDB Network, Streaming & Studio Logos",
+      "text": "Title pages now display original TV networks, streaming platforms, and studios with crisp light logo plates for dark/colored marks, Stremio metadata fallback, and exact matching (IMAX never matches Max)."
     },
     {
       "icon": "st_layout",
-      "title": "Spatial CH+ / CH- Navigation",
-      "text": "Press CH- from the Spatial hero to jump straight down to the shelf, and CH+ from the top shelf row to return smoothly to the hero."
+      "title": "Fast Direct Lookups & 60s Error Cooldown",
+      "text": "Uses moviedb_id directly to skip /find when available, skips SVG logos, deduplicates providers, and caches up to 128 titles in memory without overloading network or sync."
+    },
+    {
+      "icon": "g_spark",
+      "title": "Hungarian Translations & Full Test Coverage",
+      "text": "Added Hungarian provider labels plus a new tmdb_providers unit test suite (7/7 suites passing)."
     },
     "And much more."
   ],
