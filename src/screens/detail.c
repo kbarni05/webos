@@ -65,6 +65,7 @@ static struct {
   const cJSON *src;
   double epRestAt; int epRestKey; /* the episode the focus rests on, since when (the "all streams" hint after 3 s) */
   ParGuide pg; int pgGot; char cert[24]; /* pre-play Parents Guide / Profanity ratings & age certification */
+  TmdbProv prov[TMDB_PROV_MAX]; int nprov, provDone; unsigned provGen; /* original network / streaming / studio chips */
   unsigned ver;   /* bumps whenever what the page shows changes (details, translation, watched marks, the season): DC follows it */
 } D;
 static const char *ID(void) { return D.p.it.id; }
@@ -498,6 +499,7 @@ static void enter(const void *pp) { mkPopJ = -1; mkPopAt = -10; for (int j = 0; 
   if (pp && !strncmp(D.p.it.id, "tt", 2)) { taste_quiet(D.p.it.id, D.p.it.type, TQ_PAGE); taste_row_opened(D.p.it.id); } /* (a page opened again and again without playing: a little interest) */
   D.gen++; D.ver++; D.openAt = app_now(); D.zone = 0; D.btnIdx = 0; D.nbtn = 0; D.nppl = 0; D.pIdx = 0; D.nfacts = 0; D.collKey[0] = 0; D.collN = 0; D.collIx = -1; D.collName[0] = 0; D.facts[2][0] = 0; D.collVer = 0; D.hadPpl = 0; faces_cancel();
   memset(&D.pg, 0, sizeof D.pg); D.pgGot = 0; D.cert[0] = 0;
+  memset(D.prov, 0, sizeof D.prov); D.nprov = 0; D.provDone = 0; D.provGen = 0;
   if (!strncmp(D.p.it.id, "tt", 2)) { parental_get(D.p.it.id, on_parental, (void *)(uintptr_t)D.gen); rating_get(D.p.it.type, D.p.it.id, on_rating, (void *)(uintptr_t)D.gen); } /* pre-play Parents Guide / Profanity & age certification */
   if (D.meta) cJSON_Delete(D.meta); D.meta = NULL; if (D.pend) cJSON_Delete(D.pend); D.pend = NULL; free(D.watched); D.watched = NULL;
   memset(&D.tw, 0, sizeof D.tw); D.tgen = tmdb_generation(); D.locDone = 0;
@@ -606,9 +608,61 @@ static void coll_check(void) {
   if (c->n >= 2 && ix >= 0) { char a[16], b[16]; snprintf(a, sizeof a, "%d", ix + 1); snprintf(b, sizeof b, "%d", c->n); char part[96]; snprintf(part, sizeof part, "%s", T2("Part {n} of {m}", "n", a, "m", b));
     snprintf(D.facts[2], sizeof D.facts[2], "%s · %s", part, D.collName); } else D.facts[2][0] = 0;
   D.nfacts = (D.facts[0][0] || D.facts[1][0] || D.facts[2][0]) ? 1 : 0; D.ver++; make_btns(); }
+/* Fallback provider extraction from Stremio meta when TMDB has no key or no match */
+static void prov_add_meta_item(const cJSON *x, int kind) {
+  if (D.nprov >= TMDB_PROV_MAX || !x) return;
+  const char *nm = NULL, *lp = NULL;
+  if (cJSON_IsString(x)) nm = x->valuestring;
+  else if (cJSON_IsObject(x)) {
+    nm = js_str(x, "name", NULL);
+    lp = js_str(x, "logo_path", js_str(x, "logo", NULL));
+  }
+  if (!nm || !*nm) return;
+  for (int i = 0; i < D.nprov; i++) if (!strcasecmp(D.prov[i].name, nm)) return;
+  TmdbProv *p = &D.prov[D.nprov++];
+  snprintf(p->name, sizeof p->name, "%s", nm);
+  p->logo[0] = 0;
+  if (lp && *lp) {
+    size_t l = strlen(lp);
+    int svg = l >= 4 && !strcasecmp(lp + l - 4, ".svg");
+    if (!svg && (!strncmp(lp, "http://", 7) || !strncmp(lp, "https://", 8))) snprintf(p->logo, sizeof p->logo, "%s", lp);
+    else if (!svg && lp[0] == '/') snprintf(p->logo, sizeof p->logo, "https://image.tmdb.org/t/p/w500%s", lp);
+  }
+  p->kind = kind;
+}
+static void prov_from_meta(void) {
+  if (!D.meta) return;
+  static const char *const KEYS[4] = { "networks", "network", "production", "studio" };
+  static const int KINDS[4] = { PROV_NETWORK, PROV_NETWORK, PROV_STUDIO, PROV_STUDIO };
+  for (int k = 0; k < 4 && D.nprov < TMDB_PROV_MAX; k++) {
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(D.meta, KEYS[k]);
+    if (!v) continue;
+    if (cJSON_IsArray(v)) { const cJSON *e; cJSON_ArrayForEach(e, v) prov_add_meta_item(e, KINDS[k]); }
+    else prov_add_meta_item(v, KINDS[k]);
+  }
+}
+static void prov_check(void) {
+  if (D.provDone && D.provGen == D.gen) return;
+  if (!D.meta && app_now() - D.openAt < 1.2) return; /* wait briefly for moviedb_id hint */
+  char im[32]; imdb_of(im, sizeof im);
+  int tid = D.meta ? (int)js_num(D.meta, "moviedb_id", 0) : 0;
+  TmdbProv tmp[TMDB_PROV_MAX];
+  int np = tmdb_providers(D.p.it.type, im, tid, tmp);
+  if (np < 0) return; /* still fetching */
+  D.provGen = D.gen; D.provDone = 1;
+  if (np > 0) {
+    D.nprov = np;
+    for (int i = 0; i < np; i++) D.prov[i] = tmp[i];
+  } else {
+    D.nprov = 0;
+    prov_from_meta();
+  }
+  D.ver++;
+}
 static void tick(float dt) {
   if (homePlay) { if (player_open() && !player_closing()) homePlay = 2; else if (homePlay == 2) { homePlay = 0; fprintf(stderr, "[detail] Play from Home: the player closing, back to Home\n"); D.zone = 0; app_back(); return; } } /* (the buttons' place first: Back from there leaves the page, never steps inside it) */
   coll_check();
+  prov_check();
   { static int waited; if (D.meta && (credits_gen() != D.credGen || (!D.nppl && !waited && app_now() - D.openAt >= 2.0))) { waited = app_now() - D.openAt >= 2.0; D.credGen = credits_gen(); unsigned n0 = D.nppl; ppl_build(); DC.ok = 0; D.ver++; if (!n0 && D.nppl && !D.hadPpl && !D.moreWait) { timer_start(&D.pplIn, 0.42f); D.hadPpl = 1; } } /* (late faces & character roles update layout cleanly) */ if (app_now() - D.openAt < 0.1) waited = 0; }
   { float vis = 1320.0f, maxS = D.nppl * PP_STEP - vis; if (maxS < 0) maxS = 0;
     float wantS = D.zone == 3 ? (float)D.pIdx * PP_STEP - vis * 0.45f : 0;
@@ -959,6 +1013,45 @@ static void draw(void) {
       icon_draw(i == 0 ? "d_award" : i == 1 ? "d_country" : "collection", rtl ? fx - 22 : fx, fy + flh / 2 - 11, 22, i == 0 ? c : WHITE_A(158));
       float tw = text_draw(D.facts[i], rtl ? fx - iw : fx + iw, fy, 22, i == 0 ? 600 : 400, c, 0, 0, al); fx += (rtl ? -1 : 1) * (iw + tw + 26); }
     y += flh; }
+  /* Tier 5: Original network / streaming / studio chips (light plate for dark/colored raster logos, calm matte card fallback) */
+  if (D.nprov > 0) {
+    y += 10;
+    float px = lx, ph = 34.0f, maxX = W * 0.65f, used = 0.0f;
+    for (int i = 0; i < D.nprov && i < TMDB_PROV_MAX; i++) {
+      const TmdbProv *pv = &D.prov[i];
+      float asp = 0.0f;
+      GLuint lt = (pv->logo[0] && !img_failed(pv->logo)) ? img_get(pv->logo, 140, 26, &asp) : 0;
+      float nw = text_width(pv->name, 17, 600, 0);
+      if (lt && asp > 0.01f) {
+        float lh = 20.0f, lw = lh * asp;
+        if (lw > 68.0f) { lw = 68.0f; lh = lw / asp; }
+        float plateW = lw + 16.0f, chipW = plateW + 10.0f + nw;
+        if (used + chipW > maxX && i > 0) break;
+        float cx0 = rtl ? px - plateW : px;
+        gfx_rrect(cx0, y, plateW, ph, 8.0f, RGBA(244, 245, 247, 244));
+        gfx_ring(cx0, y, plateW, ph, 8.0f, 1.0f, DS_HAIRLINE);
+        gfx_image(lt, cx0 + (plateW - lw) * 0.5f, y + (ph - lh) * 0.5f, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
+        float tx = rtl ? cx0 - 10.0f : cx0 + plateW + 10.0f;
+        text_draw(pv->name, tx, y + (ph - text_line_height(17)) * 0.5f, 17, 600, DS_TEXT_2, 0, 0, al);
+        px += (rtl ? -1.0f : 1.0f) * (chipW + 16.0f);
+        used += chipW + 16.0f;
+      } else {
+        const char *ic = pv->kind == PROV_NETWORK ? "lib_series" : pv->kind == PROV_STREAM ? "play" : "lib_movie";
+        float chipW = 12.0f + 16.0f + 8.0f + nw + 12.0f;
+        if (used + chipW > maxX && i > 0) break;
+        float cx0 = rtl ? px - chipW : px;
+        gfx_rrect(cx0, y, chipW, ph, 8.0f, DS_SURFACE);
+        gfx_ring(cx0, y, chipW, ph, 8.0f, 1.0f, DS_HAIRLINE);
+        float ix = rtl ? cx0 + chipW - 12.0f - 16.0f : cx0 + 12.0f;
+        icon_draw(ic, ix, y + (ph - 16.0f) * 0.5f, 16.0f, DS_TEXT_2);
+        float tx = rtl ? ix - 8.0f : ix + 16.0f + 8.0f;
+        text_draw(pv->name, tx, y + (ph - text_line_height(17)) * 0.5f, 17, 600, DS_TEXT_1, 0, 0, al);
+        px += (rtl ? -1.0f : 1.0f) * (chipW + 12.0f);
+        used += chipW + 12.0f;
+      }
+    }
+    y += ph;
+  }
   /* more: clean editorial synopsis over cinema scrim, then cast & crew with character roles */
   float moreTop = y;
   if (D.moreA.v > 0.001f && D.moreWait) { gfx_opacity_push(D.moreA.v); ph_text(lx, y + 16, W * 0.65f, 2, 30, DESC_LH, al); gfx_opacity_pop(); } /* the synopsis' waiting bars while the details come */

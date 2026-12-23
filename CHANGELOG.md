@@ -1,5 +1,15 @@
 # Changelog (recent releases)
 
+## v1.2.71
+- **TMDB Network / Streaming / Studio Logos on Detail Screen (`src/core/tmdb.h`, `tmdb.c`, `detail.c`):**
+  - Added `tmdb_providers(type, imdbId, tmdbIdHint, out)` with `PROV_NETWORK`, `PROV_STREAM`, `PROV_STUDIO`, and `TMDB_PROV_MAX = 3`.
+  - Series read `/tv/{id}` `networks` (falling back to `production_companies`); movies prioritize known streaming platforms (exact case-insensitive match so **`IMAX` ≠ `Max`**), then PNG/JPG logo studios, then name-only studios.
+  - Uses `moviedb_id` directly when available to skip `/find/`, skips `.svg` logos, deduplicates names case-insensitively, and caches 128 entries in memory with a 60-second error cooldown.
+  - Renders crisp rounded light logo plates (`RGBA(244, 245, 247, 244)`) beside the provider name so dark/colored logos stay legible on neutral obsidian, with calm matte `ds.h` icon cards as fallback (including Stremio `meta` `networks`/`network`/`production`/`studio` fallback). RTL-safe and clamped to `W * 0.65f` clear of the poster.
+- **Hungarian Localization & Tests:**
+  - Added `assets/i18n/hu.provider.json` (`"Original provider"`, `"Studio"`, and release notes) — **0 missing**.
+  - Added `tests/tmdb_providers/test_tmdb_providers.c` (`18/18` checks against production `src/core/tmdb.c`) to `tools/run_tests.py` (**7/7 suites passed**).
+
 ## v1.2.70
 - **Post-v1.2.69 Deep Review & 4 Real Bugfixes:**
   - **Hungarian Runtime Parsing (`Ends at HH:MM` fix, `src/core/stremio.c`):** `sb_runtime_min()` previously only recognized English `h`/`m` units, silently hiding `Ends at HH:MM` on **Classic**, **Spatial**, and **Detail** when `metaLine` held localized Hungarian strings (`"2 ó 14 perc"`, `"2 ó"`, `"118 perc"`). Added UTF-8 Hungarian (`ó`/`óra`/`ór`, `perc`) parsing alongside English.

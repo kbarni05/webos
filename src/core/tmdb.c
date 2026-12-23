@@ -472,3 +472,188 @@ int tmdb_stingers(const char *type, const char *imdbId) {
   if (!tmdb_request(p, on_st_find, (void *)(intptr_t)k)) { ST[k].busy = 0; ST[k].failAt = now; return 0; }
   return -1;
 }
+
+/* ---- Original network / streaming platform / studio logos ---------------------------------------- */
+#define PROV_CACHE_N 128
+#define PROV_SLOTS 8
+typedef struct {
+  char key[32]; /* "tv:tt123" / "mv:tt123" / "tv:#1234" */
+  TmdbProv items[TMDB_PROV_MAX];
+  int n;
+  unsigned use;
+  double failAt;
+} ProvEnt;
+static ProvEnt PV[PROV_CACHE_N];
+static unsigned pvUse;
+static struct { char key[32], type[8]; int tid; int busy; } PVJ[PROV_SLOTS];
+
+static int prov_is_raster(const char *fp) {
+  if (!fp || !*fp) return 0;
+  size_t n = strlen(fp);
+  if (n >= 4 && !strcasecmp(fp + n - 4, ".svg")) return 0;
+  return (n >= 4 && (!strcasecmp(fp + n - 4, ".png") || !strcasecmp(fp + n - 4, ".jpg"))) ||
+         (n >= 5 && !strcasecmp(fp + n - 5, ".jpeg"));
+}
+static int prov_is_streaming(const char *name) {
+  /* Exact case-insensitive match so e.g. "Max" never matches "IMAX" */
+  static const char *const S[] = {
+    "Netflix", "Hulu", "Apple TV+", "Apple TV", "Apple Studios", "Apple Original Films",
+    "Disney+", "Prime Video", "Amazon Studios", "Amazon MGM Studios",
+    "Max", "HBO", "HBO Max", "Paramount+", "Peacock", "Crunchyroll",
+    "SkyShowtime", "MUBI", "Showtime", "Starz", "AMC+", "Discovery+",
+    "Shudder", "Criterion Channel", "FX Networks", NULL
+  };
+  if (!name || !*name) return 0;
+  for (int i = 0; S[i]; i++) if (!strcasecmp(name, S[i])) return 1;
+  return 0;
+}
+static int prov_has_name(const TmdbProv *arr, int n, const char *name) {
+  for (int i = 0; i < n; i++) if (!strcasecmp(arr[i].name, name)) return 1;
+  return 0;
+}
+static void prov_push(TmdbProv *arr, int *n, const char *name, const char *fp, int kind) {
+  if (*n >= TMDB_PROV_MAX || !name || !*name || prov_has_name(arr, *n, name)) return;
+  TmdbProv *p = &arr[(*n)++];
+  snprintf(p->name, sizeof p->name, "%s", name);
+  if (prov_is_raster(fp)) {
+    if (!strncmp(fp, "http://", 7) || !strncmp(fp, "https://", 8)) snprintf(p->logo, sizeof p->logo, "%s", fp);
+    else snprintf(p->logo, sizeof p->logo, "%s%s", IMG, fp);
+  } else p->logo[0] = 0;
+  p->kind = kind;
+}
+static ProvEnt *pv_find(const char *k) {
+  for (int i = 0; i < PROV_CACHE_N; i++) if (!strcmp(PV[i].key, k)) { PV[i].use = ++pvUse; return &PV[i]; }
+  return NULL;
+}
+static ProvEnt *pv_slot(const char *k) {
+  ProvEnt *e = pv_find(k); if (e) return e;
+  int best = 0;
+  for (int i = 0; i < PROV_CACHE_N; i++) {
+    if (!PV[i].key[0]) { best = i; break; }
+    if (PV[i].use < PV[best].use) best = i;
+  }
+  memset(&PV[best], 0, sizeof PV[best]);
+  snprintf(PV[best].key, sizeof PV[best].key, "%s", k);
+  PV[best].use = ++pvUse;
+  return &PV[best];
+}
+static void pv_parse(const cJSON *j, int isTv, TmdbProv out[TMDB_PROV_MAX], int *outN) {
+  *outN = 0;
+  if (!j) return;
+  if (isTv) {
+    const cJSON *nets = js_arr(j, "networks");
+    const cJSON *arr = (nets && cJSON_GetArraySize(nets) > 0) ? nets : js_arr(j, "production_companies");
+    int kind = (nets && cJSON_GetArraySize(nets) > 0) ? PROV_NETWORK : PROV_STUDIO;
+    const cJSON *x;
+    /* Pass 1: entries with raster PNG/JPG logo */
+    cJSON_ArrayForEach(x, arr) {
+      const char *nm = js_str(x, "name", ""), *fp = js_str(x, "logo_path", "");
+      if (nm[0] && prov_is_raster(fp)) prov_push(out, outN, nm, fp, prov_is_streaming(nm) ? PROV_STREAM : kind);
+      if (*outN >= TMDB_PROV_MAX) return;
+    }
+    /* Pass 2: name-only entries */
+    cJSON_ArrayForEach(x, arr) {
+      const char *nm = js_str(x, "name", ""), *fp = js_str(x, "logo_path", "");
+      if (nm[0]) prov_push(out, outN, nm, fp, prov_is_streaming(nm) ? PROV_STREAM : kind);
+      if (*outN >= TMDB_PROV_MAX) return;
+    }
+  } else {
+    const cJSON *arr = js_arr(j, "production_companies");
+    const cJSON *x;
+    /* Pass 1: known streaming platforms (exact match, never "IMAX" == "Max") */
+    cJSON_ArrayForEach(x, arr) {
+      const char *nm = js_str(x, "name", ""), *fp = js_str(x, "logo_path", "");
+      if (nm[0] && prov_is_streaming(nm)) prov_push(out, outN, nm, fp, PROV_STREAM);
+      if (*outN >= TMDB_PROV_MAX) return;
+    }
+    /* Pass 2: studios with raster PNG/JPG logo */
+    cJSON_ArrayForEach(x, arr) {
+      const char *nm = js_str(x, "name", ""), *fp = js_str(x, "logo_path", "");
+      if (nm[0] && !prov_is_streaming(nm) && prov_is_raster(fp)) prov_push(out, outN, nm, fp, PROV_STUDIO);
+      if (*outN >= TMDB_PROV_MAX) return;
+    }
+    /* Pass 3: remaining studios with name */
+    cJSON_ArrayForEach(x, arr) {
+      const char *nm = js_str(x, "name", ""), *fp = js_str(x, "logo_path", "");
+      if (nm[0]) prov_push(out, outN, nm, fp, PROV_STUDIO);
+      if (*outN >= TMDB_PROV_MAX) return;
+    }
+  }
+}
+static void on_pv_detail(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; int slot = (int)(intptr_t)ud;
+  if (slot < 0 || slot >= PROV_SLOTS || !PVJ[slot].busy) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  ProvEnt *e = pv_slot(PVJ[slot].key);
+  if (j) {
+    int isTv = !strcmp(PVJ[slot].type, "tv");
+    pv_parse(j, isTv, e->items, &e->n);
+    e->failAt = 0;
+  } else {
+    e->n = 0;
+    e->failAt = app_now();
+  }
+  PVJ[slot].busy = 0;
+  net_json_free(j);
+}
+static void on_pv_find(int st, const unsigned char *b, size_t n, void *ud) {
+  (void)n; int slot = (int)(intptr_t)ud;
+  if (slot < 0 || slot >= PROV_SLOTS || !PVJ[slot].busy) return;
+  cJSON *j = st == 200 ? net_json(b) : NULL;
+  const cJSON *mv = j ? cJSON_GetArrayItem(js_arr(j, "movie_results"), 0) : NULL;
+  const cJSON *tv = j ? cJSON_GetArrayItem(js_arr(j, "tv_results"), 0) : NULL;
+  int wantTv = !strcmp(PVJ[slot].type, "tv");
+  const char *kind = wantTv ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
+  int tid = *kind ? (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0) : 0;
+  if (tid > 0) {
+    snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", kind);
+    PVJ[slot].tid = tid;
+    char p[96]; snprintf(p, sizeof p, "/%s/%d", kind, tid);
+    if (!tmdb_request(p, on_pv_detail, (void *)(intptr_t)slot)) {
+      ProvEnt *e = pv_slot(PVJ[slot].key); e->n = 0; e->failAt = app_now(); PVJ[slot].busy = 0;
+    }
+  } else {
+    ProvEnt *e = pv_slot(PVJ[slot].key);
+    e->n = 0;
+    e->failAt = j ? 0 : app_now();
+    PVJ[slot].busy = 0;
+  }
+  net_json_free(j);
+}
+int tmdb_providers(const char *type, const char *imdbId, int tmdbIdHint, TmdbProv out[TMDB_PROV_MAX]) {
+  if (!out) return 0;
+  int isTv = type && !strcmp(type, "series");
+  char id[24] = "";
+  if (imdbId && !strncmp(imdbId, "tt", 2)) snprintf(id, sizeof id, "%.*s", (int)strcspn(imdbId, ":"), imdbId);
+  if (tmdbIdHint <= 0 && !id[0]) return 0;
+  if (!tmdb_has_key()) return 0;
+  char keyBuf[32];
+  if (tmdbIdHint > 0) snprintf(keyBuf, sizeof keyBuf, "%s:#%d", isTv ? "tv" : "mv", tmdbIdHint);
+  else snprintf(keyBuf, sizeof keyBuf, "%s:%s", isTv ? "tv" : "mv", id);
+  double now = app_now();
+  ProvEnt *e = pv_find(keyBuf);
+  if (e) {
+    if (e->failAt <= 0) {
+      for (int i = 0; i < e->n && i < TMDB_PROV_MAX; i++) out[i] = e->items[i];
+      return e->n;
+    }
+    if (now - e->failAt < 60.0) return 0; /* 60s error cooldown */
+  }
+  for (int i = 0; i < PROV_SLOTS; i++) if (PVJ[i].busy && !strcmp(PVJ[i].key, keyBuf)) return -1;
+  int slot = -1;
+  for (int i = 0; i < PROV_SLOTS; i++) if (!PVJ[i].busy) { slot = i; break; }
+  if (slot < 0) return -1;
+  snprintf(PVJ[slot].key, sizeof PVJ[slot].key, "%s", keyBuf);
+  snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", isTv ? "tv" : "movie");
+  PVJ[slot].tid = tmdbIdHint > 0 ? tmdbIdHint : 0;
+  PVJ[slot].busy = 1;
+  char p[96];
+  if (tmdbIdHint > 0) {
+    snprintf(p, sizeof p, "/%s/%d", isTv ? "tv" : "movie", tmdbIdHint);
+    if (!tmdb_request(p, on_pv_detail, (void *)(intptr_t)slot)) { PVJ[slot].busy = 0; return 0; }
+  } else {
+    snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", id);
+    if (!tmdb_request(p, on_pv_find, (void *)(intptr_t)slot)) { PVJ[slot].busy = 0; return 0; }
+  }
+  return -1;
+}

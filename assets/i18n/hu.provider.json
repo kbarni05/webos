@@ -1,0 +1,10 @@
+{
+  "Original provider": "Eredeti szolgáltató",
+  "Studio": "Stúdió",
+  "TMDB Network, Streaming & Studio Logos": "TMDB hálózat-, streaming- és stúdiólogók",
+  "Title pages now display original TV networks, streaming platforms, and studios with crisp light logo plates for dark/colored marks, Stremio metadata fallback, and exact matching (IMAX never matches Max).": "Az adatlapokon megjelennek az eredeti TV-hálózatok, streaming platformok és stúdiók világos logó-háttérrel a sötét/színes logókhoz, Stremio metaadat fallbackkel és pontos névegyezéssel (az IMAX nem keveredik össze a Maxszal).",
+  "Fast Direct Lookups & 60s Error Cooldown": "Gyors közvetlen lekérés és 60 mp hibahűtés",
+  "Uses moviedb_id directly to skip /find when available, skips SVG logos, deduplicates providers, and caches up to 128 titles in memory without overloading network or sync.": "Ha elérhető a moviedb_id, kihagyja a /find lépést, kiszűri az SVG logókat és duplikátumokat, és legfeljebb 128 címet gyorsítótáraz a memóriában.",
+  "Hungarian Translations & Full Test Coverage": "Magyar fordítások és teljes tesztlefedettség",
+  "Added Hungarian provider labels plus a new tmdb_providers unit test suite (7/7 suites passing).": "Bekerültek a magyar szolgáltatói feliratok és egy új tmdb_providers egységteszt (7/7 tesztcsomag zöld)."
+}

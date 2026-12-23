@@ -29,6 +29,18 @@ void tmdb_init(void);                 /* after store_init and i18n_init; otherwi
 int  tmdb_has_key(void);
 const char *tmdb_orig_lang(const char *imdbId); /* the title's original language ("ja"; "tt123:1:2" takes the show's): "" unknown or no key, NULL while asked (asked once, kept in the store) */
 int  tmdb_stingers(const char *type, const char *imdbId); /* post-credit scenes bitmask: 0 none, 1 mid-credits, 2 after-credits, 3 both, -1 fetching */
+
+/* Original network / streaming platform / studio logos (up to TMDB_PROV_MAX) */
+enum { PROV_NETWORK = 0, PROV_STREAM, PROV_STUDIO };
+#define TMDB_PROV_MAX 3
+typedef struct {
+  char name[64];
+  char logo[256]; /* w500 PNG/JPG URL ("" when none or SVG) */
+  int  kind;      /* PROV_NETWORK / PROV_STREAM / PROV_STUDIO */
+} TmdbProv;
+/* Returns 0..TMDB_PROV_MAX when ready (or unavailable), -1 while fetching.
+   tmdbIdHint > 0 skips the /find lookup and fetches /{tv|movie}/{id} directly. */
+int  tmdb_providers(const char *type, const char *imdbId, int tmdbIdHint, TmdbProv out[TMDB_PROV_MAX]);
 int  tmdb_call_any(const char *path, char *url, size_t ucap, char *hdr, size_t hcap); /* the same from any thread */
 int  tmdb_call(const char *path, char *url, size_t ucap, char *hdr, size_t hcap); /* (a path such as "/collection/10?language=fr"): its URL and header; 0 with no key */
 int  tmdb_builtin(void);            /* this build carries the app's own key: nobody needs to add one */

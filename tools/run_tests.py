@@ -84,6 +84,15 @@ SUITES = [
         ["tests/clay_ds/stub", "src"],
         ["-lm"],
     ),
+    (
+        "tmdb_providers",
+        [
+            "tests/tmdb_providers/test_tmdb_providers.c",
+            "third_party/cjson/cJSON.c",
+        ],
+        ["tests/tmdb_providers/stub", "src", "third_party/cjson"],
+        ["-lpthread", "-lm"],
+    ),
 ]
 
 
