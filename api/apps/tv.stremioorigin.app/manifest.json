@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.72",
+  "version": "1.2.73",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.72 redesigns the Detail screen into a calm frosted obsidian left panel with an unobstructed backdrop (no right-side poster), compact buttons above Cast & Crew, smoother series scroll transitions, full RTL mirroring, and Hungarian Ends at HH:MM parsing.",
+  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.73 upgrades the Detail left panel to real 3-pass GPU Gaussian frosted glass with 10-foot TV scale (944px panel, 108px cast portraits, 66px pills), always-labeled Play/Library/Trailer pills, IMDb-first ratings, lead cast ordering, and refreshed provider fallback.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.72/tv.stremioorigin.app_1.2.72_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.73/tv.stremioorigin.app_1.2.73_arm.ipk",
   "ipkHash": {
-    "sha256": "f38dad7625493afa846d159c380eac361b7bcd9111a7bd9386ba31afa242287f"
+    "sha256": "49c00a8eab38af4cf04bb6ebbc425bcef1810d94961f4d02ee754e202ea7f4c9"
   }
 }

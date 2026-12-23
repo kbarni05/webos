@@ -1,20 +1,20 @@
 {
-  "version": "1.2.72",
+  "version": "1.2.73",
   "items": [
     {
       "icon": "st_layout",
-      "title": "Unobstructed Left-Panel Detail Screen",
-      "text": "Title pages now place logo, metadata, provider plates, ratings, 3-line synopsis, advisory bar, action buttons, and Cast & Crew inside a calm frosted obsidian left panel — with no right-side poster blocking the artwork."
+      "title": "Real Frosted Glass Detail Panel",
+      "text": "The Detail left panel now refracts a 3-pass GPU Gaussian-blurred unshaded backdrop with softened vignettes, clean top specular sheen, and shrink-wrapped advisory pills."
     },
     {
       "icon": "collection",
-      "title": "Buttons Above Cast & Crew + Smoother Series Scroll",
-      "text": "Compact action buttons now sit above Cast & Crew with horizontal clipping protection, matching D-pad navigation order, full RTL mirroring, and smooth full-width transitions into seasons and episodes."
+      "title": "10-Foot TV Scale & Always-Labeled Action Pills",
+      "text": "Enlarged panel width (944px), typography, ratings, 108px cast portraits, and 66px buttons for living-room readability. Play, Library, and Trailer always stay labeled pills, with crisp Regular (400) body text."
     },
     {
       "icon": "g_spark",
-      "title": "Localized Finish Time & Memory Savings",
-      "text": "Fixed Ends at HH:MM for localized Hungarian runtimes using sb_runtime_min() and dropped the unused 330×495 cover texture per title."
+      "title": "IMDb-First Ratings, Lead Cast Priority & Provider Refresh",
+      "text": "Ratings always lead with IMDb, lead actors appear immediately after the director, and provider boxes refresh when full metadata with moviedb_id arrives."
     },
     "And much more."
   ],
