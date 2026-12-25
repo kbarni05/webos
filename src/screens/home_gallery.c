@@ -18,8 +18,8 @@ void home_gallery_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_GALLERY);
   float m = 1.0f - 0.78f * btr_melt();
-  /* Atmospheric charcoal wash — lets artwork colors breathe behind Coverflow */
-  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.48f * a * m));
+  /* Restrained neutral charcoal wash — lets artwork colors breathe quietly behind Coverflow */
+  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.54f * a * m));
   ds_scrim_neutral_top(tok->scrimTopH, tok->scrimTopAlpha * a);
   ds_scrim_neutral_bot(tok->scrimBotY, SB_H - tok->scrimBotY, tok->scrimBotAlpha * a * m);
 }

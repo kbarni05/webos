@@ -43,7 +43,7 @@ static void share_start(void) {
 }
 static char caPath[1024];
 /* "StremioOrigin/1.0.0 (webOS; native)": the running version, the platform it runs on */
-static const char *ua(void) { static char u[96]; if (!u[0]) { const char *d = plat_device_name(); snprintf(u, sizeof u, "StremioOrigin/%s (%s; native)", update_current(), strstr(d, "webOS") ? "webOS" : strstr(d, "Android") ? "Android TV" : "Mac"); } return u; }
+static const char *ua(void) { static char u[96]; if (!u[0]) { const char *d = plat_device_name(); snprintf(u, sizeof u, "StremioOrigin/%s (%s; native)", update_current(), strstr(d, "webOS") ? "webOS" : strstr(d, "Android") ? "Android TV" : strstr(d, "Windows") ? "Windows" : "Mac"); } return u; }
 
 static int resolve(void) {
 #ifdef SB_MAC
@@ -51,7 +51,11 @@ static int resolve(void) {
   f_easy_cleanup = curl_easy_cleanup; f_easy_reset = curl_easy_reset; f_slist_append = curl_slist_append; f_slist_free_all = curl_slist_free_all; f_global_init = curl_global_init;
   return 1;
 #else
+#ifdef SB_WIN
+  static const char *names[] = { "libcurl-x64.dll", "libcurl.dll", NULL };
+#else
   static const char *names[] = { "libcurl.so.5", "libcurl.so.4", "libcurl.so", NULL };
+#endif
   void *h = NULL; for (int i = 0; names[i] && !h; i++) h = dlopen(names[i], RTLD_NOW);
   if (!h) { fprintf(stderr, "[net] no libcurl: %s\n", dlerror()); return 0; }
 #define L(v, n) do { *(void **)(&v) = dlsym(h, n); if (!v) { fprintf(stderr, "[net] missing %s\n", n); return 0; } } while (0)

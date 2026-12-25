@@ -18,8 +18,8 @@
 void home_cinema_veils(float a) {
   if (a <= 0.003f) return;
   float m = 1.0f - 0.25f * btr_melt();
-  /* Translucent obsidian wash — backdrop colors glow behind the frosted editorial card */
-  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.54f * a * m));
+  /* Calm neutral obsidian wash anchoring the matte-frosted editorial card */
+  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.58f * a * m));
   ds_scrim_neutral_top(148.0f, 0.54f * a);
   ds_scrim_neutral_bot(660.0f, SB_H - 660.0f, 0.66f * a * m);
 }
@@ -37,8 +37,8 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
 
   gfx_opacity_push(h->alpha);
 
-  /* Real reactive Liquid Glass editorial card (optical refraction + live accent tint + prism rim) */
-  home_glass_panel_rx(info.x, info.y, info.w, info.h, tok->panelRadius, 118, 1.0f, resume ? 0.62f : 0.36f, 0.55f, 4);
+  /* Calm matte-frosted editorial card matching the Detail panel design language */
+  home_glass_panel_rx(info.x, info.y, info.w, info.h, tok->panelRadius, 168, 1.0f, 0.5f, resume ? 0.4f : 0.0f, 4);
 
   float curY = info.y + padY;
   const char *tag = (all || chan) ? T("LIVE") : (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : "";
@@ -97,7 +97,7 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     if (maxLines >= 1 && h->desc && h->desc[0]) {
       int dn = 0;
       const char *dd = ops->desc_fit_w(h->desc, maxW, maxLines, (int)tok->heroDescPx, 400, &dn);
-      if (dn > 0) text_draw_wrapped(dd, ix, curY, maxW, dn, (int)tok->heroDescPx, 400, WHITE_A(236), 0, al, tok->heroDescLh);
+      if (dn > 0) text_draw_wrapped(dd, ix, curY, maxW, dn, (int)tok->heroDescPx, 400, DS_TEXT_BODY, 0, al, tok->heroDescLh);
     }
   }
   gfx_opacity_pop();

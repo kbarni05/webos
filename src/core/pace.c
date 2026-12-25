@@ -31,7 +31,13 @@ void pace_init(void) {
   /* the steps divide the display's own refresh (60 Hz: 60 / 30 / 20 a second): a period that does not divide it shows
      frames for one refresh, then two, unevenly (a 20.8 ms pace on a 60 Hz compositor is a 1-1-1-2 judder) */
   /* 60 a second on every panel (a 50 or 120 Hz one too): the app's motion is made for it; SB_HZ overrides (development) */
-  { SDL_DisplayMode m; int hz = 0, panel = 0; if (!SDL_GetDesktopDisplayMode(0, &m)) panel = m.refresh_rate; hz = 60; if (getenv("SB_HZ")) hz = atoi(getenv("SB_HZ")); if (hz < 24 || hz > 240) hz = 60;
+  { SDL_DisplayMode m; int hz = 0, panel = 0; if (!SDL_GetDesktopDisplayMode(0, &m)) panel = m.refresh_rate;
+#ifdef SB_WIN
+    hz = (panel >= 48 && panel <= 360) ? panel : 60;
+#else
+    hz = 60;
+#endif
+    if (getenv("SB_HZ")) hz = atoi(getenv("SB_HZ")); if (hz < 24 || hz > 360) hz = 60;
     fprintf(stderr, "[pace] panel %d Hz, the app at %d\n", panel, hz);
     steps[0] = 1000.0 / hz; steps[1] = 2000.0 / hz; steps[2] = 3000.0 / hz; fprintf(stderr, "[pace] display %d Hz: steps %.1f / %.1f / %.1f ms\n", hz, steps[0], steps[1], steps[2]); }
   /* the display's own rate, always: a frame that runs long costs one refresh, where stepping down for a few slow frames
@@ -43,7 +49,7 @@ void pace_init(void) {
   else { nsteps = 1; fixed = 1; }
 }
 double pace_period(void) { return steps[step]; }
-void pace_set_hz(int hz) { if (hz < 24 || hz > 240 || getenv("SB_HZ") || getenv("SB_PACE")) return; steps[0] = 1000.0 / hz; steps[1] = 2000.0 / hz; steps[2] = 3000.0 / hz; fprintf(stderr, "[pace] the screen takes %d frames a second: the app at %d\n", hz, hz); }
+void pace_set_hz(int hz) { if (hz < 24 || hz > 360 || getenv("SB_HZ") || getenv("SB_PACE")) return; steps[0] = 1000.0 / hz; steps[1] = 2000.0 / hz; steps[2] = 3000.0 / hz; fprintf(stderr, "[pace] the screen takes %d frames a second: the app at %d\n", hz, hz); }
 static void sleep_until(double t) {
   double d = t - now_ms();
   if (d > 2.0) SDL_Delay((Uint32)(d - 1.5));          /* the scheduler wakes late: sleep short of it, then wait the rest out */

@@ -17,6 +17,9 @@
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#ifdef SB_WIN
+#define close(fd) sb_win_close_fd_or_sock((int)(fd))
+#endif
 
 #ifdef MSG_NOSIGNAL
 #define SEND_FLAGS MSG_NOSIGNAL

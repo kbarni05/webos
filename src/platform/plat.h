@@ -54,4 +54,16 @@ int plat_pointer_can_hide(void);
 int plat_has_color_keys(void);
 /* the panel's lines (2160 on a 4K TV) from the platform itself, without a system service; 0 when unknown */
 int plat_panel_lines(void);
+
+/* Windows Desktop-first + Couch/Gamepad extensions */
+int  plat_display_hz(void);
+int  plat_is_fullscreen(void);
+void plat_toggle_fullscreen(void);
+void plat_set_fullscreen(int on);
+void plat_set_cursor(int kind);       /* 0 = arrow, 1 = hand (clickable), 2 = ibeam (text input) */
+void plat_keep_awake(int on);         /* prevents Windows display/system sleep during playback */
+int  plat_couch_mode(void);           /* 0 = Desktop mouse/keyboard mode, 1 = Fullscreen Couch/Gamepad mode */
+void plat_set_couch_mode(int on);
+void plat_save_window_state(SDL_Window *w);
+void plat_restore_window_state(SDL_Window *w);
 #endif

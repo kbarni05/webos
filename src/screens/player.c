@@ -2693,6 +2693,170 @@ static void color_action(const char *actName) {
     } else toast(T("Select an external subtitle first"), 2000, NULL);
   }
 }
+static void win_vol_hud_draw(void);
+static int  win_osd_ptr(int type, float x, float y);
+static void win_osd_controls_draw(void);
+static double winVolAt = -10.0;
+static float winVolA = 0.0f;
+static int winVolDrag = 0;
+
+void player_vol_delta(int delta) {
+  if (!P.open) return;
+  int v = video_get_volume() + delta;
+  if (v < 0) v = 0; else if (v > 100) v = 100;
+  video_set_volume(v, 0);
+  winVolAt = now_();
+}
+
+void player_toggle_mute(void) {
+  if (!P.open) return;
+  video_set_mute(!video_get_mute());
+  winVolAt = now_();
+}
+
+int player_drop_sub(const char *path) {
+  if (!P.open || !path || !path[0]) return 0;
+  if (video_add_external_sub(path)) {
+    snprintf(P.curSub, sizeof P.curSub, "ext");
+    return 1;
+  }
+  return 0;
+}
+
+void player_play_local(const char *path) {
+  if (!path || !path[0]) return;
+  Stream st; memset(&st, 0, sizeof st);
+  snprintf(st.url, sizeof st.url, "%s", path);
+  const char *bn = strrchr(path, '\\');
+  if (!bn) bn = strrchr(path, '/');
+  snprintf(st.name, sizeof st.name, "Local File");
+  snprintf(st.title, sizeof st.title, "%s", bn ? bn + 1 : path);
+  snprintf(st.addon, sizeof st.addon, "Local");
+  app_play(&st, "movie", "local_file", "", 1);
+}
+
+int player_tray_active(void) {
+  return P.open && (P.mode == 2 || P.mode == 4 || P.mode == 5 || P.mode == 6 || P.mode == 7 || P.mode == 8);
+}
+
+int player_desktop_key(int sym, int mod) {
+  if (!P.open || P.closing || !P.live || P.mode == 7) return 0;
+  if (mod & (KMOD_CTRL | KMOD_ALT)) return 0;
+  if (sym == SDLK_f) { plat_toggle_fullscreen(); return 1; }
+  if (sym == SDLK_m) { player_toggle_mute(); return 1; }
+  if (sym == SDLK_i) { app_key(K_INFO, 1, 0); return 1; }
+  if (P.mode == 2 || P.mode == 4 || P.mode == 5 || P.mode == 6 || P.mode == 8) return 0;
+  if (sym == SDLK_j) { seek_by(-1); return 1; }
+  if (sym == SDLK_l) { seek_by(1); return 1; }
+  if (sym == SDLK_COMMA) { video_frame_step(-1); show_osd(1); return 1; }
+  if (sym == SDLK_PERIOD) { video_frame_step(1); show_osd(1); return 1; }
+  if (sym == SDLK_s) { open_tray(4); return 1; }
+  if (sym == SDLK_a) { open_tray(3); return 1; }
+  if (sym == SDLK_LEFTBRACKET || sym == SDLK_RIGHTBRACKET) {
+    static const float SP[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f };
+    int ci = 2;
+    for (int i = 0; i < 7; i++) if (fabsf(plRate - SP[i]) < 0.06f) { ci = i; break; }
+    ci += (sym == SDLK_RIGHTBRACKET ? 1 : -1);
+    if (ci < 0) ci = 0; if (ci > 6) ci = 6;
+    plRate = SP[ci]; video_set_rate(plRate);
+    char tb[32]; snprintf(tb, sizeof tb, "%.2gx", plRate);
+    toast(tb, 1400, "speed");
+    return 1;
+  }
+  if (P.mode == 0 && P.seekT < 0 && (sym == SDLK_UP || sym == SDLK_DOWN)) {
+    player_vol_delta(sym == SDLK_UP ? 5 : -5);
+    return 1;
+  }
+  return 0;
+}
+
+/* Desktop top-right frosted Volume + Fullscreen capsule inside player OSD */
+static void win_osd_rect(float *rx, float *ry, float *rw, float *rh) {
+  *rw = 256.0f; *rh = 54.0f;
+  *rx = SB_W - 210.0f - *rw;
+  *ry = 34.0f;
+}
+
+static void win_osd_controls_draw(void) {
+  float a = P.dim.v;
+  if (a <= 0.01f || P.mode == 7 || P.mode == 8) return;
+  float x, y, w, h; win_osd_rect(&x, &y, &w, &h);
+  int vol = video_get_volume(), mu = video_get_mute();
+  float frac = mu ? 0.0f : (float)vol / 100.0f;
+  gfx_opacity_push(a);
+  gfx_shadow(x, y + 6, w, h, h / 2, 22, BLACK_A(110));
+  gfx_rrect(x, y, w, h, h / 2, RGBA(14, 15, 22, 214));
+  gfx_ring(x, y, w, h, h / 2, 1.0f, WHITE_A(36));
+  /* Mute / Speaker icon (left) */
+  float sx = x + 16, sy = y + (h - 24) / 2;
+  icon_draw("p_spk", sx, sy, 24, mu ? RGBA(239, 68, 68, 235) : WHITE_A(235));
+  /* Volume slider track */
+  float tx = x + 50, tw = 116, ty = y + h / 2 - 3;
+  gfx_rrect(tx, ty, tw, 6, 3, WHITE_A(44));
+  if (frac > 0.005f) gfx_rrect(tx, ty, tw * frac, 6, 3, ACC2 | 0xff000000u);
+  gfx_circle(tx + tw * frac, y + h / 2, winVolDrag ? 8.0f : 6.5f, WHITE_A(255));
+  /* Hairline divider */
+  gfx_rrect(x + 182, y + 14, 1.0f, h - 28, 0.5f, WHITE_A(44));
+  /* Fullscreen toggle button (right) */
+  int full = plat_is_fullscreen();
+  float fx = x + 194, fy = y + 7, fd = h - 14;
+  if (full) gfx_rrect(fx, fy, fd + 8, fd, fd / 2, col_alpha(ACC | 0xff000000u, 0.36f));
+  icon_draw("p_asp", fx + (fd + 8 - 22) / 2, y + (h - 22) / 2, 22, full ? WHITE_A(255) : WHITE_A(220));
+  gfx_opacity_pop();
+}
+
+static void win_vol_hud_draw(void) {
+  float want = (now_() - winVolAt < 1.6) ? 1.0f : 0.0f;
+  winVolA += (want - winVolA) * fminf(1.0f, app_dt() * 14.0f);
+  if (winVolA <= 0.01f) return;
+  int vol = video_get_volume(), mu = video_get_mute();
+  float frac = mu ? 0.0f : (float)vol / 100.0f;
+  float w = 280.0f, h = 54.0f, x = (SB_W - w) / 2.0f, y = 44.0f;
+  gfx_opacity_push(winVolA);
+  gfx_shadow(x, y + 8, w, h, h / 2, 28, BLACK_A(130));
+  gfx_rrect(x, y, w, h, h / 2, RGBA(14, 15, 22, 228));
+  gfx_ring(x, y, w, h, h / 2, 1.2f, WHITE_A(42));
+  icon_draw("p_spk", x + 18, y + (h - 24) / 2, 24, mu ? RGBA(239, 68, 68, 240) : WHITE_A(245));
+  float tx = x + 54, tw = 148, ty = y + h / 2 - 3.5f;
+  gfx_rrect(tx, ty, tw, 7, 3.5f, WHITE_A(44));
+  if (frac > 0.005f) gfx_rrect(tx, ty, tw * frac, 7, 3.5f, ACC2 | 0xff000000u);
+  char lb[24];
+  if (mu) snprintf(lb, sizeof lb, "%s", T("Muted"));
+  else snprintf(lb, sizeof lb, "%d%%", vol);
+  text_draw(lb, x + w - 18, y + (h - text_line_height(21)) / 2, 21, 700, WHITE_A(235), 0, 0, ALIGN_RIGHT);
+  gfx_opacity_pop();
+}
+
+static int win_osd_ptr(int type, float x, float y) {
+  float rx, ry, rw, rh; win_osd_rect(&rx, &ry, &rw, &rh);
+  if (type == 2) { if (winVolDrag) { winVolDrag = 0; return 1; } return 0; }
+  if (winVolDrag && type == 0) {
+    float p = (x - (rx + 50.0f)) / 116.0f;
+    if (p < 0) p = 0; if (p > 1) p = 1;
+    video_set_volume((int)(p * 100.0f + 0.5f), 0);
+    winVolAt = now_();
+    arm_hide();
+    return 1;
+  }
+  if (P.dim.v <= 0.2f || !(x >= rx && x <= rx + rw && y >= ry && y <= ry + rh)) return 0;
+  plat_set_cursor(1);
+  arm_hide();
+  if (type == 1) {
+    if (x < rx + 46.0f) { player_toggle_mute(); return 1; }
+    if (x < rx + 182.0f) {
+      winVolDrag = 1;
+      float p = (x - (rx + 50.0f)) / 116.0f;
+      if (p < 0) p = 0; if (p > 1) p = 1;
+      video_set_volume((int)(p * 100.0f + 0.5f), 0);
+      winVolAt = now_();
+      return 1;
+    }
+    plat_toggle_fullscreen();
+    return 1;
+  }
+  return 1;
+}
+
 static void try_next(void);
 void player_key(int k, int down) {
   if (!down) { if (P.open && P.mode == 6 && k == K_OK) hub_ok_up(); return; } /* (the hub over the picture: OK let go, a tap; held, its streams) */
@@ -4971,7 +5135,7 @@ void player_draw(void) {
     return; }
   zap_shade();
   if (P.live && P.artA.v < 0.999f && P.mode == 7) { if (!P.isTrailer && !strcmp(P.aspect, "fit")) ambient_draw_tv(SB_W, SB_H, P.id, P.bg[0] ? P.bg : P.poster, now_(), app_dt(), P.dim.v, strcmp(P.curSub, "off") != 0, inHandSnap); draw_subs(); draw_tray(); pstudio_draw(); } /* the Player studio: the paused film, its live ambient glow and lines, the tray leaving, then the studio */
-  else if (P.live && P.artA.v < 0.999f) { prev_shade(); draw_osd(); if (stripT >= 0 && seekK.v > 0.01f && !live_bcast()) prev_strip(stripT, stripFrom, 1); draw_tray(); if (pstudio_showing()) pstudio_draw(); } /* (the previews over the controls, under a tray) */ /* (the studio just closed: its rail and card leaving over the controls coming back) */
+  else if (P.live && P.artA.v < 0.999f) { prev_shade(); draw_osd(); win_osd_controls_draw(); if (stripT >= 0 && seekK.v > 0.01f && !live_bcast()) prev_strip(stripT, stripFrom, 1); draw_tray(); if (pstudio_showing()) pstudio_draw(); win_vol_hud_draw(); } /* (the previews over the controls, under a tray) */ /* (the studio just closed: its rail and card leaving over the controls coming back) */
   else if (P.quiet && P.mode != 6) live_card_draw(); /* switching channels, nothing running yet: the corner pill alone */
   else if (P.artA.v < 0.999f) hand_draw();
   draw_art();
@@ -5028,6 +5192,7 @@ static float btn_ptr_w(int i) {
 }
 void player_ptr(int type, float x, float y) {
   if (!P.open || P.closing || !P.live) return; /* the art is up (resolving): nothing to point at */
+  if (win_osd_ptr(type, x, y)) return;
   float L25 = text_line_height(25), barTop = SB_H - 54 - 94 - 30 - L25; /* the bar's row, its times included (the track alone is a few pixels high) */
   int onBar = y >= barTop && y <= barTop + L25, onBtns = y >= SB_H - 54 - 94 && y <= SB_H - 54;
   if (type == 2) { if (P.barDown && onBar) { ptr_hv(1, x); double d = dur(); if (d > 0) { P.seekT = P.hvP * d; P.seekScrub = 1; commit_seek(); } } P.barDown = 0; return; } /* the bar seeks on release, where the pointer is then */

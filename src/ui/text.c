@@ -156,6 +156,16 @@ static const FbSpec MACFONTS[] = {
   { "Supplemental/Kannada Sangam MN.ttc", 0, { HB_SCRIPT_KANNADA } }, { "Supplemental/Malayalam Sangam MN.ttc", 0, { HB_SCRIPT_MALAYALAM } },
   { "Supplemental/Oriya Sangam MN.ttc", 0, { HB_SCRIPT_ORIYA } }, { "Supplemental/Arial Unicode.ttf", C_SYM | C_GEN },
 };
+#ifdef SB_WIN
+static const FbSpec WINFONTS[] = {
+  { "seguisym.ttf", C_SYM }, { "seguiemj.ttf", C_EMOJI | C_COLOR },
+  { "msyh.ttc", C_HAN }, { "YuGothR.ttc", C_KANA | C_HAN },
+  { "malgun.ttf", C_HANGUL }, { "LeelawUI.ttf", 0, { HB_SCRIPT_THAI } },
+  { "Nirmala.ttf", 0, { HB_SCRIPT_DEVANAGARI, HB_SCRIPT_BENGALI, HB_SCRIPT_TAMIL } },
+  { "segoeui.ttf", C_GEN, { HB_SCRIPT_HEBREW, HB_SCRIPT_GREEK, HB_SCRIPT_CYRILLIC } },
+  { "arial.ttf", C_SYM | C_GEN, { HB_SCRIPT_ARABIC, HB_SCRIPT_HEBREW, HB_SCRIPT_CYRILLIC } },
+};
+#endif
 static void fb_add(const char *dir, const char *name, int cls, const hb_script_t *sc) {
   if (nfb >= MAX_FB) return; FbFile *f = &fbf[nfb++]; snprintf(f->path, sizeof f->path, "%s/%s", dir, name); f->cls = cls; if (sc) memcpy(f->sc, sc, sizeof f->sc);
 }
@@ -165,9 +175,14 @@ static void fb_init(void) {
   int exact = 0;
 #ifdef SB_MAC
   if (!dir) { dir = "/System/Library/Fonts"; exact = 1; }
+#elif defined(SB_WIN)
+  if (!dir) { dir = "C:/Windows/Fonts"; exact = 2; }
 #endif
   if (!dir) dir = "/usr/share/fonts";
-  if (exact) { for (unsigned i = 0; i < sizeof MACFONTS / sizeof *MACFONTS; i++) { char p[400]; snprintf(p, sizeof p, "%s/%s", dir, MACFONTS[i].name); if (!access(p, R_OK)) fb_add(dir, MACFONTS[i].name, MACFONTS[i].cls, MACFONTS[i].sc); } return; }
+  if (exact == 1) { for (unsigned i = 0; i < sizeof MACFONTS / sizeof *MACFONTS; i++) { char p[400]; snprintf(p, sizeof p, "%s/%s", dir, MACFONTS[i].name); if (!access(p, R_OK)) fb_add(dir, MACFONTS[i].name, MACFONTS[i].cls, MACFONTS[i].sc); } return; }
+#ifdef SB_WIN
+  if (exact == 2) { for (unsigned i = 0; i < sizeof WINFONTS / sizeof *WINFONTS; i++) { char p[400]; snprintf(p, sizeof p, "%s/%s", dir, WINFONTS[i].name); if (!access(p, R_OK)) fb_add(dir, WINFONTS[i].name, WINFONTS[i].cls, WINFONTS[i].sc); } return; }
+#endif
   static char names[96][96]; int nn = 0; DIR *d = opendir(dir); struct dirent *e;
   /* LG's jails mount /usr/share/fonts read-only for every app; should a firmware leave it out, the bundled
      faces still cover Latin, Greek, Cyrillic and Arabic, and other scripts show as boxes */

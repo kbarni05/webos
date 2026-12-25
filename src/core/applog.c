@@ -109,6 +109,7 @@ static void take_line(const char *line) {
   else ring[(ringHead + ringN++) % RING] = e;
   pthread_mutex_unlock(&mu);
 }
+#ifndef SB_WIN
 static void *reader(void *arg) {
   (void)arg; static char buf[8192], line[4096]; size_t ln = 0;
   for (;;) {
@@ -257,14 +258,34 @@ static void on_signal(int sig, siginfo_t *si, void *uc) {
 void __sanitizer_set_death_callback(void (*cb)(void));
 static void on_asan_death(void) { drain_now(); } /* its report went into the pipe: hand it on before the exit */
 #endif
+#else /* SB_WIN */
+__attribute__((weak)) int app_breadcrumbs(char *out, size_t cap) { (void)cap; out[0] = 0; return 0; }
+void applog_heartbeat(int front) { (void)front; }
+#endif /* SB_WIN */
 
 /* a line straight into the log, past whatever stderr is now: another library can hold stderr for a moment (libVLC on
    Android, as it opens a film), and a line written then went to that library alone. One write of the whole line (under
    the pipe's atomic size): it never mixes with another (phone-android 2baa3857) */
 void applog_line(const char *s) {
   if (!s || !*s) return; char b[4000]; size_t n = strlen(s); if (n > sizeof b - 2) n = sizeof b - 2; memcpy(b, s, n); b[n++] = '\n';
-  if (pipeW >= 0 && !exiting) { ssize_t w = write(pipeW, b, n); (void)w; } else fprintf(stderr, "%.*s", (int)n, b); }
+#ifdef SB_WIN
+  fprintf(stderr, "%.*s", (int)n, b);
+  take_line(s);
+#else
+  if (pipeW >= 0 && !exiting) { ssize_t w = write(pipeW, b, n); (void)w; } else fprintf(stderr, "%.*s", (int)n, b);
+#endif
+}
 void applog_start(const char *dataDir) {
+#ifdef SB_WIN
+  if (fileFd >= 0) return;
+  snprintf(crashVer, sizeof crashVer, "%s", update_current());
+  snprintf(filePath, sizeof filePath, "%s/applog.log", dataDir);
+  fileFd = open(filePath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (fileFd >= 0) { struct stat st; if (!fstat(fileFd, &st)) fileSize = (long)st.st_size; if (fileSize > APPLOG_MAX) rotate(); }
+  setvbuf(stderr, NULL, _IONBF, 0);
+  { extern void crashrep_snapshot(const char *, const char *); crashrep_snapshot(dataDir, filePath); }
+  return;
+#else
   uw_find(); /* (the unwinder looked up now: never in a signal handler) */
   static int wdOn; if (!wdOn) { wdOn = 1; mainTid = pthread_self(); struct sigaction ha; memset(&ha, 0, sizeof ha); ha.sa_sigaction = on_hang; ha.sa_flags = SA_SIGINFO | SA_RESTART; sigemptyset(&ha.sa_mask); sigaction(SIGUSR2, &ha, NULL);
     pthread_t wt; if (!pthread_create(&wt, NULL, watchdog, NULL)) pthread_detach(wt); /* (the freeze watchdog, one: quiet until the main loop beats) */
@@ -303,6 +324,7 @@ void applog_start(const char *dataDir) {
   atexit(at_exit);
   { extern void crashrep_snapshot(const char *, const char *); crashrep_snapshot(dataDir, filePath); } /* (a crash in the last session copied aside before this one writes) */
   if (unclean) fprintf(stderr, "[start] the last session ended without its exit line: the TV ended it (memory) or it stopped answering (its last [mem] lines above say how big it was)\n");
+#endif
 }
 
 /* ---- the bundle ---- */

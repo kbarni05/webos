@@ -143,11 +143,13 @@ int  accent_tint_of(const char *id, const char *poster, const char *logo, uint32
 int  accent_tints(const char *id, const char *poster, const char *logo, uint32_t cover[4], uint32_t logoOut[4], int *ownLogo); /* both its colours (artwork, logo), whatever the setting: 1 ready, 0 asked for */
 uint32_t acc_a(float a);               /* the accent with an alpha */
 
-/* ---- the Magic Remote pointer ---- */
+/* ---- Windows Desktop pointer & shortcuts ---- */
 void app_pointer_move(float x, float y);          /* layout units */
 void app_pointer_button(int down, float x, float y);
+void app_pointer_right(float x, float y);         /* desktop right-click: instant card context menu */
 void app_pointer_wheel(float dx, float dy);
-void app_pointer_system(int show);                /* the TV showed / hid its cursor */
+void app_pointer_system(int show);
+int  app_desktop_shortcut(int sym, int mod);      /* Ctrl+K, /, Ctrl+,, 1/2/3, C */
 
 /* ---- toast / notices ---- */
 void toast(const char *msg, int ms, const char *key);

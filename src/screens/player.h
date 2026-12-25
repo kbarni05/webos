@@ -84,4 +84,11 @@ void player_studio_prompt_place(float *right, float *bottom); /* where the next-
 float player_studio_fill(double t);                           /* their countdown's curve (0..1) */
 void player_link_from(int phone);   /* the next play is a link: typed here (0) or sent from the phone page (1): its loader says so */
 int  player_closing(void);         /* open, and on its way out */
+/* Windows Desktop player controls */
+void player_vol_delta(int delta);          /* adjusts libmpv volume +-delta% with Infuse HUD pill */
+void player_toggle_mute(void);             /* toggles libmpv mute with Infuse HUD pill */
+int  player_desktop_key(int sym, int mod); /* F/M/J/L/S/A/I/,/./[/] desktop shortcuts */
+int  player_drop_sub(const char *path);    /* drag-and-drop external subtitle (.srt/.ass/.vtt) */
+void player_play_local(const char *path);  /* drag-and-drop local video file (.mkv/.mp4/...) */
+int  player_tray_active(void);             /* 1 when a player overlay/tray owns scroll wheel */
 #endif

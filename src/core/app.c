@@ -561,11 +561,11 @@ static void lg_glass(float x, float y, float w, float h, float r, uint32_t tint,
       gfx_liquid_spot(su, sv, spotK); gfx_liquid(t, x, y, w, h, r, pull, fminf(k, 1), u0, v0, u1, v1); if (na < 0.999f) gfx_opacity_pop(); }
     else gfx_rrect(x, y, w, h, r, RGBA(16, 16, 24, (int)(fminf(110 * k, 200) * (oldT[sd] ? 1 - ok : 1))));
     if (ok > 0.004f && oldT[sd]) { gfx_opacity_push(ok); gfx_liquid_spot(su, sv, spotK); gfx_liquid(oldT[sd], x, y, w, h, r, pull, fminf(k, 1), oldUv[sd][0], oldUv[sd][1], oldUv[sd][2], oldUv[sd][3]); gfx_opacity_pop(); }
-    if (t || ok > 0.004f) gfx_rrect(x, y, w, h, r, RGBA(10, 10, 16, (int)(fminf(18 * k, 50)))); }
-  gfx_rrect(x, y, w, h, r, col_alpha(tint | 0xff000000u, 0.08f * k));
-  gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(28 * k, 70))), WHITE_A(0));
-  gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 90))));
-  lglass_rim(x, y, w, h, r, 0.10f * k * (1 + 0.4f * pk), 0.28f * fminf(k, 1.4f) * (1 + 0.25f * pk), 1); lglass_rim(x, y, w, h, r, 0.05f * k, 0.30f * fminf(k, 1.4f), 0); /* (a soft light: the glint at half) */
+    if (t || ok > 0.004f) gfx_rrect(x, y, w, h, r, RGBA(11, 12, 16, (int)(fminf(82 * k, 128)))); }
+  gfx_rrect(x, y, w, h, r, col_alpha(tint | 0xff000000u, 0.03f * k));
+  gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(18 * k, 42))), WHITE_A(0));
+  gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 72))));
+  lglass_rim(x, y, w, h, r, 0.06f * k * (1 + 0.3f * pk), 0.18f * fminf(k, 1.3f) * (1 + 0.2f * pk), 1); lglass_rim(x, y, w, h, r, 0.03f * k, 0.18f * fminf(k, 1.3f), 0);
 }
 /* the edge push (nowhere to go) taken up by the glass holding the focus: it bulges out the way it was pushed, a little
    thinner across, and springs back with the push's rebound, so the focused pill never pokes out of it */
@@ -605,6 +605,24 @@ static void chip_act(int i, int b) { (void)b; Scr tg = chipScr(i); Scr cur = (SC
 static void face_focus(int i, int b) { (void)b; (void)i; if (!topNav.active || topNav.idx != NAV_FACE) { topnav_flush(1); topNav.active = 1; topNav.idx = NAV_FACE; topnav_paint(); } }
 static void face_act(int i, int b) { (void)i; (void)b; app_overlay_close(); face_focus(0, 0); whos_strip_open(); }
 float topnav_editk; /* the Appearance studio (screens/board.c): 0..1 as it opens: the Settings + Search pill goes up and away, the tabs' capsule narrows to the studio's title; the clock pill stays (Colour and Clock show on it) */
+static void fs_btn_act(int a, int b) { (void)a; (void)b; plat_toggle_fullscreen(); sound_play(SND_TOGGLE); }
+static void desktop_fs_pill_draw(float opC) {
+  if (SCR == SCR_LOGIN || topnav_editk > 0.5f) return;
+  float cw = clockW(), d = CLOCK_PH;
+  float cx = app_rtl() ? CLOCK_R + cw + 24.0f + d * 0.5f : SB_W - CLOCK_R - cw - 24.0f - d * 0.5f;
+  float x = cx - d * 0.5f, y = 50.0f - d * 0.5f;
+  int full = plat_is_fullscreen();
+  if (opC < 0.999f) gfx_opacity_push(opC);
+  lgSeed = 3;
+  lg_glass(x, y, d, d, d * 0.5f, ACC, full ? 1.05f : 0.85f);
+  if (full) {
+    gfx_rrect(x, y, d, d, d * 0.5f, col_alpha(ACC | 0xff000000u, 0.22f));
+    gfx_ring(x, y, d, d, d * 0.5f, 1.3f, col_alpha(ACC2 | 0xff000000u, 0.72f));
+  }
+  icon_draw("p_asp", cx - 14.0f, 50.0f - 14.0f, 28.0f, full ? WHITE_A(255) : WHITE_A(212));
+  hit_add_nav(x, y, d, d, NULL, fs_btn_act, 0, 0);
+  if (opC < 0.999f) gfx_opacity_pop();
+}
 const char *topnav_edit_label = "Appearance"; /* the capsule's words while it is open (English: translated here) */
 /* the tabs' capsule, from its left end to its right (right to left the tabs stand the other way round) */
 static void caps_span(float *x0, float *x1) { int a = app_rtl() ? NAV_LIB : NAV_DISC, b = app_rtl() ? NAV_DISC : NAV_LIB; *x0 = topNav.chipX[a] - 8; *x1 = topNav.chipX[b] + topNav.chipW[b] + 8; }
@@ -680,6 +698,7 @@ void topnav_draw(void) {
     corner_glass(); { float hx = corner_pill_x() + corner_pill_w() / 2; gfx_rrect(hx - 0.75f, 50 - 14, 1.5f, 28, 0.75f, WHITE_A(56)); } /* the hairline between the halves: always there, over the drop as it passes */
     corner_draw(NAV_SEARCH, "nav_search", RGB(0x2f, 0xd6, 0x6b), 0); /* green key: Search */
     corner_draw(NAV_SET, "nav_set", RGB(0xef, 0x3b, 0x3b), 0); /* red key: Settings (single-line sliders: they never turn) */
+    desktop_fs_pill_draw(opC);
     if (opC < 0.999f) gfx_opacity_pop();
     if (ek > 0.001f) { gfx_opacity_pop(); gfx_offset_pop(); }
     if (ek > 0.001f) { float cx0, cx1; caps_span(&cx0, &cx1); float sk = clampf((float)(NOW - elAt) / 0.2f, 0, 1), ty = 50 - text_line_height(32) / 2.0f + 10 * (1 - ek); /* the capsule says it (its glass alive: lgAlive) */
@@ -1011,23 +1030,23 @@ static int crumbClick; /* (the next OK is the pointer's click: the breadcrumb sa
    sheet = close it); a sheet's body absorbs a click. A click and an OK key within 150 ms are one press. The
    wheel is Up/Down, one step per notch (70 ms apart at most). An arrow key puts the pointer away; it comes
    back only with a real movement: nothing in the first 350 ms, then 32 px from where the hand started again. */
-#define PTR_SETTLE 0.15
+#define PTR_SETTLE 0.03
 #define PTR_DEDUPE 0.15
-#define PTR_WHEEL 0.07
-#define PTR_ARROW_WIN 0.35
-#define PTR_ARROW_DIST 32
-#define PTR_ARROW_PAUSE 0.3
+#define PTR_WHEEL 0.04
+#define PTR_ARROW_WIN 0.12
+#define PTR_ARROW_DIST 12
+#define PTR_ARROW_PAUSE 0.15
 static struct { int on; float x, y; Hit hv; int hasHv; float hx, hy; double movedAt; int down, downAct; Hit act; double okKeyAt, clickAt, wheelAt; int eatUp, eatOk, arrowHid; double arrowAt; int anchor; float ax, ay; double tremAt; int dirty; double activeAt; int tvHid, okPtr; } PTR;
 /* a platform with no say over its pointer (no plat_pointer_can_hide of its own): the app's pointer goes away after a
    while by itself, as before */
 __attribute__((weak)) int plat_pointer_can_hide(void) { return 1; }
-__attribute__((weak)) int plat_has_color_keys(void) { return 1; } /* the remote has red and green keys: the top bar's rim marks (Android TV asks its input devices) */
+__attribute__((weak)) int plat_has_color_keys(void) { return 0; }
 static void ptr_show(void) { PTR.arrowHid = 0; PTR.activeAt = NOW; if (PTR.tvHid) { PTR.tvHid = 0; plat_pointer_visible(1); } if (PTR.on) return; PTR.on = 1; PTR.hasHv = 0; }
 static void ptr_hide(void) { if (!PTR.on) return; PTR.on = 0; PTR.hasHv = 0; }
-static void ptr_put_away(void) { ptr_hide(); if (!PTR.tvHid) { PTR.tvHid = 1; plat_pointer_visible(0); } } /* the TV's own pointer too, as its own apps do (the app's state alone left it on screen) */
+static void ptr_put_away(void) { ptr_hide(); if ((player_open() || plat_couch_mode()) && !PTR.tvHid) { PTR.tvHid = 1; plat_pointer_visible(0); } }
 void app_pointer_rest(void) { if (PTR.on && !PTR.down) ptr_put_away(); } /* the film's controls faded by themselves: the pointer goes with them */
-#define PTR_IDLE 5.0 /* a hand held still this long: the pointer goes away, as on the TV's own screens */
-static void ptr_idle(void) { if (!PTR.down && (PTR.on || !PTR.tvHid) && NOW - PTR.activeAt > PTR_IDLE && plat_pointer_can_hide()) ptr_put_away(); } /* (the TV's pointer up while the app's waits for a real movement (after an arrow, the hand took the remote): it goes too) */ /* (never while a press is held: a long press, the seek bar dragged) */
+#define PTR_IDLE 3.0 /* in playback or Couch mode, hide idle cursor; in Desktop menus keep cursor always visible */
+static void ptr_idle(void) { if ((player_open() || plat_couch_mode()) && !PTR.down && (PTR.on || !PTR.tvHid) && NOW - PTR.activeAt > PTR_IDLE && plat_pointer_can_hide()) ptr_put_away(); }
 static int ptr_tremor(double now) { if (!PTR.arrowHid) return 0; if (now - PTR.arrowAt < PTR_ARROW_WIN) return 1;
   if (!PTR.anchor || now - PTR.tremAt > PTR_ARROW_PAUSE) { PTR.anchor = 1; PTR.ax = PTR.x; PTR.ay = PTR.y; } PTR.tremAt = now; float dx = PTR.x - PTR.ax, dy = PTR.y - PTR.ay; return dx * dx + dy * dy < PTR_ARROW_DIST * PTR_ARROW_DIST; }
 static void ptr_nav_back(void) { if (topNav.want >= 0) return; Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < 5; j++) if (chipScr(j) == cur && topNav.idx != j) { topNav.idx = j; topnav_paint(); } }
@@ -1037,25 +1056,66 @@ static void ptr_settle(double now) { if (!PTR.hasHv) return; const Hit *h = hit_
   /* the element is looked up by identity among this frame's rectangles */
   extern const Hit *hit_find(const Hit *like); const Hit *e = hit_find(&PTR.hv); (void)h; if (e) { found = 1; cx = e->x + e->w / 2; cy = e->y + e->h / 2; }
   if (!found) { PTR.movedAt = now; PTR.hasHv = 0; return; } if (fabsf(cx - PTR.hx) > 3 || fabsf(cy - PTR.hy) > 3) PTR.movedAt = now; PTR.hx = cx; PTR.hy = cy; }
-/* during playback the remote is a plain remote: the pointer neither shows nor points, a click is OK (most viewers asked
-   for it: a hand resting on the remote moved the controls about) */
 static double ptrHushAt;
 static void ptr_hush(void) { PTR.on = 0; PTR.hasHv = 0; if (!PTR.tvHid || NOW - ptrHushAt > 1) { ptrHushAt = NOW; PTR.tvHid = 1; plat_pointer_visible(0); } }
-static int ptr_in_player(void) { return !strcmp(store_get("playerPtr", "false"), "true"); } /* (#95: optional pointer during playback, off by default) */
+static int ptr_in_player(void) { return strcmp(store_get("playerPtr", "true"), "false") != 0; } /* Desktop Windows: mouse always active in player! */
 static void ptr_frame(void) {
   if (player_open()) {
     if (!ptr_in_player()) { if (PTR.on) ptr_hush(); PTR.dirty = 0; return; }
     if (PTR.on && PTR.dirty) { PTR.dirty = 0; extern void player_ptr(int type, float x, float y); player_ptr(0, PTR.x, PTR.y); }
+    plat_set_cursor(SDL_IsTextInputActive() ? 2 : 0);
     return;
   }
+  const Hit *curH = PTR.on ? hit_at(PTR.x, PTR.y) : NULL;
+  if (SDL_IsTextInputActive()) plat_set_cursor(2);
+  else if (curH && !curH->shield && (curH->act || curH->focus)) plat_set_cursor(1);
+  else plat_set_cursor(0);
   if (!PTR.on || !PTR.dirty) return; PTR.dirty = 0; double now = NOW;
   if (PTR.down) return; /* pressed: a hand's tremble must not move the press onto the next card */
-  ptr_settle(now); const Hit *d = hit_at(PTR.x, PTR.y);
+  ptr_settle(now); const Hit *d = curH;
   if (topNav.active && !(d && d->nav)) ptr_nav_back();
   if (!d || !d->focus || (PTR.hasHv && hit_same(d, &PTR.hv))) return;
   if (PTR.movedAt && now - PTR.movedAt < PTR_SETTLE) { PTR.dirty = 1; return; } /* the page is still moving under the pointer */
   d->focus(d->a, d->b); ptr_keep(d); }
-void app_pointer_move(float x, float y) { if (x == PTR.x && y == PTR.y) return; PTR.x = x; PTR.y = y; if (player_open() && !ptr_in_player()) { ptr_hush(); return; } if (ptr_tremor(NOW)) { PTR.activeAt = NOW; return; } /* (a hand still moving keeps the TV's pointer up) */ ptr_show(); idle_touch_by("pointer moved"); PTR.dirty = 1; }
+void app_pointer_move(float x, float y) { if (x == PTR.x && y == PTR.y) return; PTR.x = x; PTR.y = y; if (player_open() && !ptr_in_player()) { ptr_hush(); return; } if (ptr_tremor(NOW)) { PTR.activeAt = NOW; return; } ptr_show(); idle_touch_by("pointer moved"); PTR.dirty = 1; }
+void app_pointer_right(float x, float y) {
+  PTR.x = x; PTR.y = y;
+  if (saver_on() || player_open()) return;
+  ptr_show(); idle_touch_by("right click");
+  if (app_overlay) { app_overlay_close(); sound_play(SND_FOCUS); return; }
+  const Hit *d = hit_at(x, y);
+  if (d && d->focus && !d->shield && !d->nav) { d->focus(d->a, d->b); ptr_keep(d); }
+  if (screens[SCR] && screens[SCR]->focused && app_card_menu_hook) {
+    const Item *fi = screens[SCR]->focused();
+    if (fi && fi->id[0]) { sound_play(SND_HOLD); app_card_menu_hook(fi); return; }
+  }
+}
+int app_desktop_shortcut(int sym, int mod) {
+  int ctrl = (mod & KMOD_CTRL) != 0;
+  if (SDL_IsTextInputActive() || SCR == SCR_LOGIN || player_open()) return 0;
+  if ((ctrl && sym == SDLK_k) || (!ctrl && sym == SDLK_SLASH)) {
+    app_overlay_close(); topnav_flush(1); topNav.idx = -1; topnav_switch(NAV_SEARCH); topnav_enter_content();
+    sound_play(SND_TAB); return 1;
+  }
+  if (ctrl && sym == SDLK_COMMA) {
+    app_overlay_close(); topnav_flush(1); topNav.idx = -1; topnav_switch(NAV_SET); topnav_enter_content();
+    sound_play(SND_TAB); return 1;
+  }
+  if (!ctrl && !app_overlay && !homeedit_on()) {
+    if (sym == SDLK_1) { topnav_flush(1); topNav.idx = -1; topnav_switch(NAV_DISC); topnav_enter_content(); sound_play(SND_TAB); return 1; }
+    if (sym == SDLK_2) { topnav_flush(1); topNav.idx = -1; topnav_switch(NAV_HOME); topnav_enter_content(); sound_play(SND_TAB); return 1; }
+    if (sym == SDLK_3) { topnav_flush(1); topNav.idx = -1; topnav_switch(NAV_LIB); topnav_enter_content(); sound_play(SND_TAB); return 1; }
+    if (sym == SDLK_c) {
+      int next = !plat_couch_mode();
+      plat_set_couch_mode(next);
+      if (!next && plat_is_fullscreen()) plat_set_fullscreen(0);
+      sound_play(SND_TOGGLE);
+      toast(next ? T("Couch Mode (Fullscreen)") : T("Desktop Mode"), 1800, "couch");
+      return 1;
+    }
+  }
+  return 0;
+}
 void app_pointer_button(int down, float x, float y) {
   double now = NOW; PTR.x = x; PTR.y = y;
   if (saver_on()) return; /* the screensaver covers the page: nothing under it is pressed */
@@ -1354,7 +1414,8 @@ static void lg_bake(void) {
     if (bgFadingIn && bgFade.on) { lg_full_layer(&bgL[!bgTop], rv); lg_full_layer(&bgL[bgTop], k * rv); }
     else if (bgFadingOut && bgFade.on) { lg_full_layer(&bgL[!bgTop], (1 - k) * rv); lg_full_layer(&bgL[bgTop], (1 - k) * rv); }
     else lg_full_layer(&bgL[bgTop], rv);
-    board_glass_under(); gfx_target_end();
+    if (!(SCR == SCR_DETAIL || (SCR == SCR_HOME && board_spatial_glass()))) board_glass_under();
+    gfx_target_end();
     gfx_target_begin(&lgF[1], PAGE); gfx_image(lgF[0].tex, 0, 0, SB_W, SB_H, 0, WHITE_A(255), 0, 1, 1, 0); gfx_target_end();
     if (SCR == SCR_DETAIL || (SCR == SCR_HOME && board_spatial_glass())) {
       /* Silky 3-pass frosted glass blur shared by Detail & all frosted Home presets */

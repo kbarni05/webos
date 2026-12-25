@@ -162,7 +162,7 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
     int maxFit = (int)(room / lh2);
     if (n > maxFit) n = maxFit;
     if (n > 2 && castH > 0.0f) n = 2; /* Keep generous breathing gap between Cast, Synopsis & Play pill */
-    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(234), 0, align, lh2);
+    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, DS_TEXT_BODY, 0, align, lh2);
   }
   if (pl) {
     gfx_opacity_pop();

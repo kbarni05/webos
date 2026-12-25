@@ -120,7 +120,9 @@ void lpk_draw(const char *id, const char *logo, float x, float y, float W, float
   static char dId[SB_ID], dLogo[512], pLogo[512]; static double dAt; static float lks, pVis; if (id && strcmp(dId, id)) { pVis = 1 - (mine0v); /* (how much of the last logo showed: none under a picture) */ snprintf(dId, sizeof dId, "%s", id); snprintf(pLogo, sizeof pLogo, "%s", dLogo); snprintf(dLogo, sizeof dLogo, "%s", logo ? logo : ""); dAt = now; }
   if (logo && *logo && !dLogo[0]) snprintf(dLogo, sizeof dLogo, "%s", logo);
   int mine = id && !strcmp(id, K.id); float v = K.handed ? 1 : K.own || K.out ? K.a.v : 0; /* (the picture in the box whatever is focused: on the very frame of a move it stays, then fades) */
-#ifndef SB_WEBOS
+#if defined(SB_WIN)
+  { extern int video_win_real(void); if (!video_win_real()) v = 0; }
+#elif !defined(SB_WEBOS)
   { extern int video_mac_real(void); if (!video_mac_real()) v = 0; } /* (the Mac preview's simulated playback has no picture: the logo stays) */
 #endif
   { /* the light round it, as a TV's backlight follows its picture: the picture's own edge colours where they can be

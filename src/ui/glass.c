@@ -179,8 +179,8 @@ void lglass_switch(float x, float y, float w, float h, float k, float c, int lit
   float frost = 1.0f - 0.72f * clear;
   gfx_rrect(kx, ky, kw, kh, kr, col_alpha(kc, frost));
   if (clear > 0.02f) {
-    gfx_rrect_v(kx, ky, kw, kh, kr, WHITE_A((int)(62 * clear)), RGBA(255, 235, 219, (int)(38 * clear))); /* top sheen + warm caustic */
-    gfx_ring(kx, ky, kw, kh, kr, 2.2f, RGBA(31, 153, 255, (int)(85 * clear))); /* cyan prism bevel bounce */
+    gfx_rrect_v(kx, ky, kw, kh, kr, WHITE_A((int)(38 * clear)), WHITE_A(0)); /* subtle neutral sheen */
+    gfx_ring(kx, ky, kw, kh, kr, 1.4f, WHITE_A((int)(62 * clear)));
   }
   gfx_rrect_v(kx, ky, kw, kh, kr, WHITE_A(lit && c > 0.5f ? 60 : 0), BLACK_A((int)(28 * frost)));
   gfx_rrect_v(kx + kw * 0.16f, ky + 2, kw * 0.68f, kh * 0.42f, kh * 0.21f, WHITE_A((int)(155 + 65 * clear)), WHITE_A(0));
@@ -202,11 +202,9 @@ void lglass_lens_thumb(float cx, float cy, float restR, float press, float stret
   gfx_shadow(x, y + 2 + 6 * clear, w, h, r, 8 + 16 * clear, BLACK_A((int)(75 + 75 * clear)));
   gfx_rrect(x, y, w, h, r, WHITE_A((int)(255 * frost)));
   if (clear > 0.02f) {
-    gfx_rrect(x, y, w, h, r, col_alpha(ACC | 0xff000000u, 0.14f * clear)); /* subtle refracted track tint */
-    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(68 * clear)), WHITE_A(0)); /* upper lens reflection */
-    gfx_rrect_v(x, y + h * 0.62f, w, h * 0.38f, r, RGBA(255, 235, 219, 0), RGBA(255, 235, 219, (int)(54 * clear))); /* warm bottom caustic */
-    gfx_ring(x + 1.5f, y + 1.5f, w - 3, h - 3, r > 1.5f ? r - 1.5f : 0, 1.4f, BLACK_A((int)(34 * clear))); /* inner glass wall */
-    gfx_ring(x, y, w, h, r, 2.2f, RGBA(31, 153, 255, (int)(92 * clear))); /* cyan prism bevel bounce */
+    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(42 * clear)), WHITE_A(0)); /* subtle neutral lens sheen */
+    gfx_ring(x + 1.5f, y + 1.5f, w - 3, h - 3, r > 1.5f ? r - 1.5f : 0, 1.2f, BLACK_A((int)(28 * clear)));
+    gfx_ring(x, y, w, h, r, 1.4f, WHITE_A((int)(72 * clear)));
   }
   gfx_rrect_v(x + w * 0.18f, y + 2, w * 0.64f, h * 0.36f, h * 0.18f, WHITE_A((int)(120 + 115 * clear)), WHITE_A(0)); /* specular arc */
   gfx_ring(x, y, w, h, r, 1.2f + 0.5f * clear, WHITE_A((int)(205 + 50 * clear))); /* bright studio rim */

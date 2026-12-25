@@ -72,7 +72,7 @@
 #define MK_TX 48.0f
 #define MK_RPAD 16.0f
 #define MK_FS 21
-#define DESC_LH 37.0f    /* generous 3-line Regular (400) synopsis at 26px */
+#define DESC_LH 38.0f    /* restful 3-line Regular (400) synopsis at 26px */
 #define LOGO_MAX_W 540.0f
 #define LOGO_MAX_H 118.0f
 #define TITLE_FS 64
@@ -1058,39 +1058,31 @@ static void draw(void) {
       drewLogo = 1;
     } else if (img_failed(D.logoUrl)) D.logoUrl[0] = 0;
     else if (now - D.openAt < 0.9) { logoH = nameH; drewLogo = 1; } }
-  /* Exact height pre-pass for the frosted glass left panel (10-foot TV scale) */
+  /* Exact height pre-pass for the calm matte-frosted left panel (10-foot TV scale, strict left rail) */
   float mlh = text_line_height(24);
-  float provBoxH = D.nprov > 0 ? 84.0f : 0.0f;
+  float provBoxH = D.nprov > 0 ? 74.0f : 0.0f;
   float ratRowH = nRat > 0 ? text_line_height(25) + 4.0f : 0.0f;
   float descH = D.moreWait ? DESC_LH * 2.0f : DC.descH;
-  float advBarH = (D.pgGot && D.pg.n > 0) ? 44.0f : 0.0f;
+  float advBarH = (D.pgGot && D.pg.n > 0) ? 42.0f : 0.0f;
   float factsH = (D.facts[0][0] || D.facts[2][0]) ? text_line_height(21) : 0.0f;
   float castBoxH = D.nppl > 0 ? ppl_h() : 0.0f;
   float headH = drewLogo ? logoH : nameH;
   float relY = PAN_PADT + headH + 14.0f + mlh;
-  if (provBoxH > 0) relY += 14.0f + provBoxH;
+  if (provBoxH > 0) relY += 16.0f + provBoxH;
   if (ratRowH > 0) relY += 14.0f + ratRowH;
   if (descH > 0) relY += 14.0f + descH;
   if (advBarH > 0) relY += 14.0f + advBarH;
-  if (factsH > 0) relY += 10.0f + factsH;
-  float btnsRelY = relY + 18.0f;
+  if (factsH > 0) relY += 12.0f + factsH;
+  float btnsRelY = relY + 20.0f;
   D.btnsRestY = PAN_Y + btnsRelY;
-  float panH = btnsRelY + BD + (castBoxH > 0 ? 18.0f + castBoxH : 0.0f) + PAN_PADB;
-  /* ---- Left Reactive Liquid Glass Panel (real GPU refraction + focus-tracking specular glint, NO right-side poster) ---- */
+  float panH = btnsRelY + BD + (castBoxH > 0 ? 20.0f + castBoxH : 0.0f) + PAN_PADB;
+  /* ---- Left Calm Matte-Frosted Panel (Apple TV+ / Infuse editorial restraint, NO nested boxes) ---- */
   if (D.moreA.v > 0.001f) {
     float pFade = D.moreA.v * (OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : 1.0f);
     gfx_opacity_push(pFade);
     gfx_offset_push(0, D.moreY.v);
-    float dfu = 0.35f;
-    float dfk = (D.zone == 0 || D.zone == 3) && !topNav.active ? 0.85f : 0.25f;
-    if (D.zone == 3 && D.nppl > 1) {
-      int visP = D.nppl < 5 ? D.nppl : 5;
-      dfu = visP > 1 ? clampf((float)(D.pIdx % visP) / (float)(visP - 1), 0.12f, 0.88f) : 0.5f;
-    } else if (D.zone == 0 && D.nbtn > 1) {
-      dfu = clampf((float)D.btnIdx / (float)(D.nbtn - 1) * 0.72f + 0.14f, 0.12f, 0.88f);
-    }
-    if (rtl) dfu = 1.0f - dfu;
-    home_glass_panel_rx(panX0, PAN_Y, PAN_W, panH, PAN_R, 118, 1.0f, dfu, dfk, 1);
+    float dfk = (D.zone == 0 || D.zone == 3) && !topNav.active ? 0.65f : 0.0f;
+    home_glass_panel_rx(panX0, PAN_Y, PAN_W, panH, PAN_R, 168, 1.0f, 0.5f, dfk, 1);
     float y = PAN_Y + PAN_PADT;
     /* 1. Clearlogo or bold clean title */
     if (drewLogo) {
@@ -1139,16 +1131,15 @@ static void draw(void) {
       }
       gfx_clip_pop();
       y += mlh; }
-    /* 3. Original provider frosted sub-card (10-foot TV scale, crisp logo plates + subtle matte fallback) */
+    /* 3. Original provider editorial section (clean hairline divider — no nested box-inside-a-box clutter) */
     if (provBoxH > 0) {
-      y += 14.0f;
+      y += 16.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, provBoxH, 16.0f, WHITE_A(16));
-      gfx_ring(boxX, y, PAN_IN, provBoxH, 16.0f, 1.0f, WHITE_A(26));
+      gfx_rect(boxX, y, PAN_IN, 1.0f, DS_DIVIDER_SUBTLE);
       static char pHead[64]; static unsigned phLg; if (phLg != i18n_gen() || !pHead[0]) { phLg = i18n_gen(); snprintf(pHead, sizeof pHead, "%s", T("Original provider")); text_upper(pHead, sizeof pHead); }
-      float px0 = rtl ? boxX + PAN_IN - 20.0f : boxX + 20.0f;
-      text_draw(pHead, px0, y + 11.0f, 14, 600, WHITE_A(166), 1.3f, 0, al);
-      float rowY = y + 34.0f, rowH = 38.0f, px = px0, maxSpan = PAN_IN - 40.0f, used = 0.0f;
+      float px0 = lx;
+      text_draw(pHead, px0, y + 10.0f, 13, 600, WHITE_A(154), 1.4f, 0, al);
+      float rowY = y + 32.0f, rowH = 38.0f, px = px0, maxSpan = PAN_IN, used = 0.0f;
       for (int i = 0; i < D.nprov && i < TMDB_PROV_MAX; i++) {
         const TmdbProv *pv = &D.prov[i];
         float asp = 0.0f;
@@ -1234,7 +1225,7 @@ static void draw(void) {
       else if (*DC.desc) {
         float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;
         gfx_opacity_push(mk);
-        text_draw_wrapped(DC.desc, lx, y, PAN_IN, 3, 26, 400, WHITE_A(236), 0, al, DESC_LH);
+        text_draw_wrapped(DC.desc, lx, y, PAN_IN, 3, 26, 400, DS_TEXT_BODY, 0, al, DESC_LH);
         gfx_opacity_pop();
       }
       y += descH;
@@ -1269,8 +1260,8 @@ static void draw(void) {
       }
       float pillW = contentW + 32.0f; if (pillW > PAN_IN) pillW = PAN_IN;
       float pillX = rtl ? lx - pillW : lx;
-      gfx_rrect(pillX, y, pillW, advBarH, 11.0f, BLACK_A(78));
-      gfx_ring(pillX, y, pillW, advBarH, 11.0f, 1.0f, WHITE_A(22));
+      gfx_rrect(pillX, y, pillW, advBarH, 10.0f, BLACK_A(64));
+      gfx_ring(pillX, y, pillW, advBarH, 10.0f, 1.0f, WHITE_A(26));
       float ax = rtl ? pillX + pillW - 16.0f : pillX + 16.0f;
       if (!anyAdv) {
         float cx0 = rtl ? ax - itemWs[0] : ax;
@@ -1304,16 +1295,15 @@ static void draw(void) {
       y += factsH;
     }
     /* 8. Space reserved for Action Buttons (drawn separately below so they glide seamlessly on series scroll & PK reviews) */
-    y += 18.0f + BD;
-    /* 9. Cast & Crew frosted sub-card (5 big circular 108px headshots, 20px name + 17px Regular role) */
+    y += 20.0f + BD;
+    /* 9. Cast & Crew editorial section (clean hairline divider — no nested box-inside-a-box clutter) */
     if (D.nppl > 0) {
-      y += 18.0f;
+      y += 20.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, castBoxH, 20.0f, WHITE_A(16));
-      gfx_ring(boxX, y, PAN_IN, castBoxH, 20.0f, 1.0f, WHITE_A(26));
+      gfx_rect(boxX, y, PAN_IN, 1.0f, DS_DIVIDER_SUBTLE);
       static char cHead[64]; static unsigned chLg; if (chLg != i18n_gen() || !cHead[0]) { chLg = i18n_gen(); snprintf(cHead, sizeof cHead, "%s", T("Cast & Crew")); text_upper(cHead, sizeof cHead); }
-      text_draw(cHead, rtl ? boxX + PAN_IN - 22.0f : boxX + 22.0f, y + 14.0f, 14, 600, WHITE_A(170), 1.4f, 0, al);
-      float py = y + 14.0f + 20.0f + 12.0f;
+      text_draw(cHead, lx, y + 12.0f, 13, 600, WHITE_A(154), 1.4f, 0, al);
+      float py = y + 12.0f + 22.0f + 12.0f;
       D.pplY = py + D.moreY.v;
       if (!D.facesShown) { D.facesShown = 1; timer_start(&D.faceIn, 0.5f); }
       int nv = D.nppl < 5 ? D.nppl : 5;

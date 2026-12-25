@@ -2956,7 +2956,7 @@ static void sp_draw(Board *b, float A) {
     } else if (SP.zone == 0) {
       mU = clampf(rtl ? (0.82f - 0.14f * SP.heroBtn) : (0.18f + 0.14f * SP.heroBtn), 0.10f, 0.90f);
     }
-    home_glass_panel_rx(sg.mainPane.x, sg.mainPane.y, sg.mainPane.w, sg.mainPane.h, tok->panelRadius, 118, A, mU, mainFoc ? 0.85f : 0.18f, 5);
+    home_glass_panel_rx(sg.mainPane.x, sg.mainPane.y, sg.mainPane.w, sg.mainPane.h, tok->panelRadius, 162, A, mU, mainFoc ? 0.65f : 0.0f, 5);
   }
 
   float hX = sg.hero.x, hY = sg.hero.y, hW = sg.hero.w, hH = sg.hero.h;
@@ -3103,7 +3103,7 @@ static void sp_draw(Board *b, float A) {
   /* ---- Trailing Reactive Liquid Glass Companion Column (Clay v0.14) ---- */
   float sideX = sg.side.x, sideW = sg.side.w;
   float fY = sg.featPanel.y, fH = sg.featPanel.h;
-  home_glass_panel_rx(sideX, fY, sideW, fH, tok->panelRadius, 118, A, SP.lFeatIdx ? 0.72f : 0.28f, (act && SP.zone == 1) ? 0.90f : 0.14f, 6);
+  home_glass_panel_rx(sideX, fY, sideW, fH, tok->panelRadius, 162, A, SP.lFeatIdx ? 0.72f : 0.28f, (act && SP.zone == 1) ? 0.70f : 0.0f, 6);
   {
     const char *ft = (SP.featRow >= 0 && SP.featRow < b->n) ? T(b->rows[SP.featRow].title) : T("Trending now");
     text_draw(ft, rtl ? sideX + sideW - 22 : sideX + 22, fY + 19, 22, 600, DS_TEXT_1, -0.2f, sideW - 44, al);
@@ -3124,7 +3124,7 @@ static void sp_draw(Board *b, float A) {
   }
 
   float cY = sg.cwPanel.y, cH = sg.cwPanel.h;
-  home_glass_panel_rx(sideX, cY, sideW, cH, tok->panelRadius, 118, A, clampf(0.18f + 0.16f * SP.lCwIdx, 0.12f, 0.88f), (act && SP.zone == 2) ? 0.92f : 0.14f, 7);
+  home_glass_panel_rx(sideX, cY, sideW, cH, tok->panelRadius, 162, A, clampf(0.18f + 0.16f * SP.lCwIdx, 0.12f, 0.88f), (act && SP.zone == 2) ? 0.72f : 0.0f, 7);
   {
     const char *ct = (SP.cwRow >= 0 && SP.cwRow != SP.featRow && SP.cwRow < b->n) ? T(b->rows[SP.cwRow].title) : (SP.cwN > 0 && SP.cw[0].cw ? T("Continue Watching") : T("More picks"));
     text_draw(ct, rtl ? sideX + sideW - 22 : sideX + 22, cY + 19, 22, 600, DS_TEXT_1, -0.2f, sideW - 44, al);
@@ -3136,12 +3136,9 @@ static void sp_draw(Board *b, float A) {
     int foc = act && SP.zone == 2 && SP.lCwIdx == i;
     hit_add(rx, ry, rw, rh, sp_hit_cw, NULL, i, 0);
     if (foc) {
-      /* Glossy Liquid Glass focus lens pill inside Continue Watching */
-      gfx_shadow(rx, ry + 4, rw, rh, 14, 18, BLACK_A(64));
-      gfx_rrect(rx, ry, rw, rh, 14, WHITE_A(36));
-      gfx_rrect_v(rx, ry, rw, rh * 0.46f, 14, WHITE_A(38), WHITE_A(0));
-      gfx_ring(rx, ry, rw, rh, 14, 2.0f, RGBA(62, 180, 255, 42));
-      gfx_ring(rx, ry, rw, rh, 14, 1.5f, WHITE_A(182));
+      /* Calm matte elevated focus row inside Continue Watching */
+      gfx_rrect(rx, ry, rw, rh, 12, WHITE_A(28));
+      gfx_ring(rx, ry, rw, rh, 12, 1.2f, WHITE_A(120));
     }
     float tw = 46.0f, th = 64.0f, tx0 = rtl ? rx + rw - 10 - tw : rx + 10, ty0 = ry + (rh - th) * 0.5f;
     char pu[512]; const char *ps = sb_poster_of(it, pu, sizeof pu);
@@ -3239,7 +3236,7 @@ static void mq_draw(Board *b, float A) {
       fu = visN > 1 ? (float)rel / (float)(visN - 1) : 0.5f;
       if (rtl) fu = 1.0f - fu;
     }
-    home_glass_panel_rx(sg.dock.x, sg.dock.y, sg.dock.w, sg.dock.h, mtok->panelRadius, 114, 1.0f, fu, focusOn(b) ? 0.88f : 0.25f, 3);
+    home_glass_panel_rx(sg.dock.x, sg.dock.y, sg.dock.w, sg.dock.h, mtok->panelRadius, 160, 1.0f, fu, focusOn(b) ? 0.65f : 0.0f, 3);
   }
 
   /* Quiet row counter on trailing header edge */
@@ -3290,7 +3287,7 @@ static void sc_draw(Board *b, float A) {
       float trackX = (SB_W - totW) * 0.5f - 8.0f, trackW = totW + 16.0f, trackY = sg.tabs.y - 2.0f;
       float activeU = showN > 1 ? (float)(curPos - winStart) / (float)(showN - 1) : 0.5f;
       if (rtl) activeU = 1.0f - activeU;
-      home_glass_panel_rx(trackX, trackY, trackW, 52.0f, 26.0f, 114, 1.0f, clampf(activeU, 0.08f, 0.92f), 0.82f, 2);
+      home_glass_panel_rx(trackX, trackY, trackW, 52.0f, 26.0f, 162, 1.0f, clampf(activeU, 0.08f, 0.92f), 0.55f, 2);
     }
     float tx = (SB_W - totW) * 0.5f, ty = sg.tabs.y + 4;
     for (int k = 0; k < showN; k++) {

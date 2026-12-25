@@ -17,10 +17,10 @@ void home_marquee_veils(uint32_t themeCol, float a) {
   if (a <= 0.003f) return;
   const LayoutTokens *tok = home_tokens(LY_MARQUEE);
   float m = 1.0f - 0.80f * btr_melt();
-  /* Luminous cinema artwork across the whole TV — gentle framing only */
-  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.28f * a * m));
-  ds_scrim_neutral_left(520.0f, SB_H, 0.42f * a * m, 0);
-  ds_scrim_neutral_left(520.0f, SB_H, 0.42f * a * m, 1);
+  /* Calm cinematic framing — crisp centered typography legibility over luminous artwork */
+  gfx_rect(0, 0, SB_W, SB_H, col_alpha(DS_BG, 0.36f * a * m));
+  ds_scrim_neutral_left(520.0f, SB_H, 0.48f * a * m, 0);
+  ds_scrim_neutral_left(520.0f, SB_H, 0.48f * a * m, 1);
   ds_scrim_neutral_top(tok->scrimTopH, tok->scrimTopAlpha * a);
   ds_scrim_neutral_bot(tok->scrimBotY, SB_H - tok->scrimBotY, tok->scrimBotAlpha * a * m);
 }
