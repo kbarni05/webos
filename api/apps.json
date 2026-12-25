@@ -16,16 +16,16 @@
       "fullDescriptionUrl": "apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "1.2.74",
+        "version": "1.2.75",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.74 brings reactive Liquid Glass across all 5 Home presets and Detail (shared 3-pass Gaussian blur FBO), switches the default UI font to Open Sans with FT_LOAD_TARGET_LIGHT sharpness and opsz=16, adds official TMDB watch/providers rounded-square streaming logos, and fixes RTL navigation, clock format/width cache, Detail focus/credits, and Spatial navigation bugs.",
+        "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.75 upgrades OLED WCAG AA contrast tokens, refines Settings panels/pickers to neutral matte obsidian, fixes untranslated Play best stream & Torrent server labels, fixes duplicate Library filter icons + adds a grounded Empty Library card, and overhauls all 9 phone companion web pages for OLED contrast, touch targets, focus rings, and reduced motion.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.74/tv.stremioorigin.app_1.2.74_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.75/tv.stremioorigin.app_1.2.75_arm.ipk",
         "ipkHash": {
-          "sha256": "00ef616b78e66c7811e511a8cc31c432397edf1c996c37603243e97cc781d416"
+          "sha256": "6c368d3610899864d7fbe5a395b0027d761408e2ce93aace68e918185cd0f9aa"
         }
       }
     }
