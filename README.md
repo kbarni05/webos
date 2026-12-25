@@ -11,7 +11,7 @@
 <p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.74)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.75)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;

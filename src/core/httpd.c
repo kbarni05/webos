@@ -97,23 +97,31 @@ static void head(Buf *b, const char *title) {
   /* the page in the app's accent (the colour chosen in Settings) */
   char acc[8], acc2[8], accR[24]; snprintf(acc, sizeof acc, "#%06x", (unsigned)(ACC & 0xffffff)); snprintf(acc2, sizeof acc2, "#%06x", (unsigned)(ACC2 & 0xffffff));
   snprintf(accR, sizeof accR, "%u,%u,%u", (unsigned)((ACC >> 16) & 255), (unsigned)((ACC >> 8) & 255), (unsigned)(ACC & 255));
-  b_s(b, "<title>"); hx(b, title); b_s(b, "</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, "}body{margin:0;background:#0c0b11;color:#fff;font:17px -apple-system,Segoe UI,Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;padding:52px 20px;text-align:center}"
-    "h1{font-size:22px;margin:0 0 6px}p{margin:0 0 24px;color:#a9a3c0;max-width:520px;line-height:1.5}a{color:var(--a2)}input{width:100%;max-width:520px;box-sizing:border-box;font-size:19px;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none}"
-    "button{margin-top:14px;font-size:18px;font-weight:700;padding:14px 34px;border:0;border-radius:14px;background:var(--a);color:#fff}small{margin-top:14px;color:#a9a3c0}"
+  b_s(b, "<title>"); hx(b, title); b_s(b, "</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, ";--bg:#09090b;--sf:#141418;--bd:rgba(255,255,255,.16);--t2:#a1a1aa}"
+    "body{margin:0;background:var(--bg);color:#f4f4f5;font:17px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(44px,env(safe-area-inset-top)) 20px max(44px,env(safe-area-inset-bottom));text-align:center}"
+    "h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}p{margin:0 0 12px;color:var(--t2);max-width:520px;line-height:1.55}a{color:var(--a2);text-underline-offset:3px}a:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}"
+    "input,select,textarea{width:100%;max-width:520px;min-height:52px;box-sizing:border-box;font:18px/1.35 inherit;padding:14px 18px;border-radius:14px;border:1.5px solid var(--bd);background:var(--sf);color:#fff;transition:border-color .16s ease,box-shadow .16s ease}"
+    "input:focus,select:focus,textarea:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(var(--ar),.26);outline:none}"
+    "input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}"
+    "textarea{min-height:130px;resize:vertical}code{background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;font-size:.92em}"
+    "button{margin-top:6px;min-height:48px;font:700 17px/1 inherit;padding:14px 32px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:var(--a);color:#fff;cursor:pointer;transition:transform .15s ease,opacity .15s ease}"
+    "button:hover{opacity:.92}button:active{transform:scale(.98)}button:focus-visible{outline:2px solid #fff;outline-offset:3px}"
+    "small{margin-top:4px;min-height:22px;color:var(--t2);font-size:14px}"
     /* the TV's two soft glows behind the page, slowly turning; sending, they sweep up towards the TV */
     "body{position:relative;overflow-x:hidden;min-height:100vh;box-sizing:border-box}body>*{position:relative;z-index:1}"
-    ".g{position:fixed;z-index:0;width:120vmax;height:95vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--ar),.42),rgba(var(--ar),0));will-change:transform}"
-    "#g1{left:-62vmax;top:-48vmax;animation:o1 70s linear infinite}#g2{right:-62vmax;bottom:-48vmax;opacity:.8;animation:o2 90s linear infinite}"
+    ".g{position:fixed;z-index:0;width:120vmax;height:95vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--ar),.34),rgba(var(--ar),0));will-change:transform}"
+    "#g1{left:-62vmax;top:-48vmax;animation:o1 70s linear infinite}#g2{right:-62vmax;bottom:-48vmax;opacity:.72;animation:o2 90s linear infinite}"
     "@keyframes o1{0%{transform:rotate(0) translate(6vmax,0)}100%{transform:rotate(360deg) translate(6vmax,0)}}@keyframes o2{0%{transform:rotate(0) translate(-6vmax,0)}100%{transform:rotate(-360deg) translate(-6vmax,0)}}"
     "#w{position:fixed;inset:0;z-index:0;pointer-events:none}"
     ".go #w{animation:up .7s cubic-bezier(.3,.7,.3,1)}@keyframes up{0%{transform:none;opacity:1}45%{transform:translateY(-14vh) scale(1.06);opacity:.55}100%{transform:none;opacity:1}}"
+    "@media(prefers-reduced-motion:reduce){.g,.go #w{animation:none!important}input,select,textarea,button{transition:none!important}}"
     "</style></head><body><div id=\"w\"><div class=\"g\" id=\"g1\"></div><div class=\"g\" id=\"g2\"></div></div>");
 }
 static void stale_page(Buf *b) { /* an old code (the app started again since), or a mistyped address: say so, not a bare error */
   head(b, pt("Search on TV")); b_s(b, "<h1>"); hx(b, pt("This code has changed. Scan the code on your TV again.")); b_s(b, "</h1></body></html>"); }
 static void search_page(Buf *b) {
   head(b, pt("Search on TV")); b_s(b, "<h1>"); hx(b, pt("Search on your TV")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"q\" autofocus autocomplete=\"off\" placeholder=\""); hx(b, pt("Film or series")); b_s(b, "\"><small id=\"s\"></small><script>"
+  b_s(b, "<input id=\"q\" autofocus autocomplete=\"off\" placeholder=\""); hx(b, pt("Film or series")); b_s(b, "\"><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var q=document.getElementById(\"q\"),s=document.getElementById(\"s\"),t=null;function send(){var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/q?text=\"+encodeURIComponent(q.value));"
     "var d=document.body;d.classList.remove(\"go\");void d.offsetWidth;d.classList.add(\"go\");" /* the glows sweep up towards the TV */
     "x.onload=function(){s.textContent="); js(b, pt("Sent")); b_s(b, ";};x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();}"
@@ -121,7 +129,7 @@ static void search_page(Buf *b) {
     "q.addEventListener(\"input\",function(){clearTimeout(t);t=setTimeout(send,250);});q.addEventListener(\"keydown\",function(e){if(e.keyCode===13){clearTimeout(t);send();q.blur();}});</script>");
   /* a playback link: pasted here, it plays on the TV at once (a stream address or a magnet link) */
   b_s(b, "<p style=\"margin-top:28px\">"); hx(b, pt("Or paste your playback link: it plays on the TV right away.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\"></small><script>"
+  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\" type=\"button\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var l=document.getElementById(\"l\"),ls=document.getElementById(\"ls\");function play(){var v=l.value.trim();if(!v)return;var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/p?url=\"+encodeURIComponent(v));"
     "x.onload=function(){ls.textContent=x.status===204?"); js(b, pt("Playing on the TV")); b_s(b, ":"); js(b, pt("That is not a playback link")); b_s(b, ";};x.onerror=function(){ls.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();l.blur();}"
     "document.getElementById(\"pl\").addEventListener(\"click\",play);l.addEventListener(\"keydown\",function(e){if(e.keyCode===13)play();});</script></body></html>");
@@ -129,7 +137,7 @@ static void search_page(Buf *b) {
 static void tmdb_page(Buf *b) {
   head(b, pt("Titles and descriptions")); b_s(b, "<h1>"); hx(b, pt("Titles and descriptions in your language")); b_s(b, "</h1><p>"); hx(b, pt("Paste your TMDB API key (or API Read Access Token). Get one at"));
   b_s(b, " <a href=\"https://www.themoviedb.org/settings/api\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">themoviedb.org/settings/api</a>. "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
+  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("TMDB didn\xe2\x80\x99t accept this key.")); b_s(b, ";};"
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
@@ -139,9 +147,8 @@ static void tmdb_page(Buf *b) {
 static void ai_page(Buf *b) {
   head(b, pt("AI assistant")); b_s(b, "<h1>"); hx(b, pt("AI companion, recaps and mood discovery")); b_s(b, "</h1><p>"); hx(b, pt("Paste your provider's API key. It stays on your TV."));
   b_s(b, " "); hx(b, pt("Free Gemini key at")); b_s(b, " <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">aistudio.google.com/apikey</a>.</p>");
-  b_s(b, "<style>select{width:100%;max-width:520px;box-sizing:border-box;font-size:19px;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none;margin-bottom:10px}</style>");
   /* Presets generated directly from the shared catalog in core/ai.c */
-  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Preset")); b_s(b, "</small><select id=\"pre\"><option value=\"\">"); hx(b, pt("Custom")); b_s(b, "</option>");
+  b_s(b, "<small style=\"display:block;width:100%;text-align:left;max-width:520px;margin:0 0 -4px 4px\">"); hx(b, pt("Preset")); b_s(b, "</small><select id=\"pre\"><option value=\"\">"); hx(b, pt("Custom")); b_s(b, "</option>");
   int np = ai_preset_count();
   for (int i = 0; i < np; i++) {
     const AiPreset *pr = ai_preset_get(i);
@@ -149,13 +156,13 @@ static void ai_page(Buf *b) {
     b_s(b, "<option value=\""); hx(b, pr->id); b_s(b, "\">"); hx(b, pr->label); b_s(b, "</option>");
   }
   b_s(b, "</select>");
-  b_s(b, "<small style=\"display:block;text-align:left;max-width:520px;margin:0 0 6px 4px\">"); hx(b, pt("Provider")); b_s(b, "</small>");
+  b_s(b, "<small style=\"display:block;width:100%;text-align:left;max-width:520px;margin:2px 0 -4px 4px\">"); hx(b, pt("Provider")); b_s(b, "</small>");
   b_s(b, "<select id=\"p\"><option value=\"gemini\">"); hx(b, pt("Gemini")); b_s(b, "</option><option value=\"openai\">"); hx(b, pt("OpenAI-compatible")); b_s(b, "</option><option value=\"ollama\">"); hx(b, pt("Ollama (local)")); b_s(b, "</option></select>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\">");
   b_s(b, "<input id=\"m\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Model (optional)")); b_s(b, "\" value=\""); hx(b, aiCurModel); b_s(b, "\">");
   b_s(b, "<input id=\"u\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\""); hx(b, pt("Endpoint (optional)")); b_s(b, "\" value=\""); hx(b, aiCurUrl); b_s(b, "\">");
   b_s(b, "<small>"); hx(b, pt("Gemini 4 Hydrogen is the default. Leave the model empty to use it.")); b_s(b, "</small><small style=\"display:block;margin-top:-6px\">"); hx(b, pt("Ollama: your computer's address (http://192.168.1.10:11434)")); b_s(b, "</small>");
-  b_s(b, "<button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
+  b_s(b, "<button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var p=document.getElementById(\"p\"),k=document.getElementById(\"k\"),m=document.getElementById(\"m\"),u=document.getElementById(\"u\"),s=document.getElementById(\"s\");"
     "p.value="); js(b, aiCurProv[0] ? aiCurProv : "gemini"); b_s(b, ";var PR={");
   for (int i = 0; i < np; i++) {
@@ -177,7 +184,7 @@ static void trakt_page(Buf *b) {
   head(b, pt("Ratings and reviews")); b_s(b, "<h1>"); hx(b, pt("Ratings and reviews from Trakt")); b_s(b, "</h1><p>"); hx(b, pt("Paste your Trakt Client ID. To get one:")); b_s(b, " "); hx(b, pt("open"));
   b_s(b, " <a href=\"https://trakt.tv/oauth/applications/new\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">trakt.tv/oauth/applications</a>, "); hx(b, pt("sign in, then Settings \xe2\x80\xba Your API Apps \xe2\x80\xba New Application. Any name; as the redirect URI paste"));
   b_s(b, " <code dir=\"ltr\">urn:ietf:wg:oauth:2.0:oob</code>, "); hx(b, pt("then Save and copy the Client ID.")); b_s(b, " "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Client ID")); b_s(b, "\"><input id=\"sc\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"Client Secret (recommended)\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
+  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Client ID")); b_s(b, "\"><input id=\"sc\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"Client Secret (recommended)\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),sc=document.getElementById(\"sc\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim())+\"&secret=\"+encodeURIComponent(sc.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("Trakt didn\xe2\x80\x99t accept this id.")); b_s(b, ";};"
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
@@ -222,15 +229,15 @@ static void clean_text(const char *in, char *out, size_t cap) { clean_text_n(in,
 static void ts_page(Buf *b) {
   head(b, pt("Torrent server")); b_s(b, "<h1>"); hx(b, pt("Torrent server")); b_s(b, "</h1><p>"); hx(b, pt("A computer running stremio-service downloads the torrents; this device only plays them. Its address, with the port (usually 11470). Leave it empty to download on this device."));
   b_s(b, " "); hx(b, pt("It stays on this device only.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"http://192.168.x.x:11470\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
+  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"http://192.168.x.x:11470\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That doesn\xe2\x80\x99t look like an address.")); b_s(b, ";};"
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
 }
 /* Share logs' note (screens/logcard.c): typed here instead of with the TV's keyboard, on the TV as it is typed */
 static void note_page(Buf *b) {
-  head(b, pt("Report a bug / Share logs")); b_s(b, "<style>textarea{width:100%;max-width:520px;min-height:130px;box-sizing:border-box;font:19px inherit;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none;resize:vertical}</style><h1>"); hx(b, pt("Report a bug / Share logs")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
-  b_s(b, "<textarea id=\"q\" autofocus maxlength=\"140\" placeholder=\""); hx(b, pt("Add a note (optional)")); b_s(b, "\"></textarea><small id=\"s\"></small><script>"
+  head(b, pt("Report a bug / Share logs")); b_s(b, "<h1>"); hx(b, pt("Report a bug / Share logs")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
+  b_s(b, "<textarea id=\"q\" autofocus maxlength=\"140\" placeholder=\""); hx(b, pt("Add a note (optional)")); b_s(b, "\"></textarea><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var q=document.getElementById(\"q\"),s=document.getElementById(\"s\"),t=null;function send(){var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/set?text=\"+encodeURIComponent(q.value));"
     "var d=document.body;d.classList.remove(\"go\");void d.offsetWidth;d.classList.add(\"go\");"
     "x.onload=function(){s.textContent="); js(b, pt("Sent")); b_s(b, ";};x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();}"
@@ -240,7 +247,7 @@ static void backup_page(Buf *b) { /* (#12: Export / Import TV settings JSON from
   b_s(b, "<h1>Backup &amp; Restore</h1><p>Download a JSON backup of your TV settings, or restore one from your phone.</p>");
   b_s(b, "<p><a id=\"dl\" href=\"#\"><button type=\"button\">Download backup JSON</button></a></p>");
   b_s(b, "<p><input id=\"f\" type=\"file\" accept=\".json,application/json\"></p>");
-  b_s(b, "<p><button id=\"up\" type=\"button\">Restore selected file</button></p><small id=\"s\"></small>");
+  b_s(b, "<p><button id=\"up\" type=\"button\">Restore selected file</button></p><small id=\"s\" role=\"status\" aria-live=\"polite\"></small>");
   b_s(b, "<script>var p=location.pathname;document.getElementById(\"dl\").href=p+\"/export\";"
     "document.getElementById(\"up\").onclick=function(){var fi=document.getElementById(\"f\"),s=document.getElementById(\"s\");"
     "if(!fi.files||!fi.files[0]){s.textContent=\"Pick a JSON file first.\";return;}"
@@ -263,7 +270,7 @@ static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / Git
   for (const char *p = syncCurCode; *p; p++) { if (*p == '"') b_s(b, "&quot;"); else if (*p == '<') b_s(b, "&lt;"); else { char ch[2] = { *p, 0 }; b_s(b, ch); } }
   b_s(b, "\"></p>");
   b_s(b, "<p><button id=\"gen\" type=\"button\">Generate Sync Code</button></p>");
-  b_s(b, "<p><button id=\"sv\" type=\"button\">Save &amp; Sync on TV</button></p><small id=\"s\"></small>");
+  b_s(b, "<p><button id=\"sv\" type=\"button\">Save &amp; Sync on TV</button></p><small id=\"s\" role=\"status\" aria-live=\"polite\"></small>");
   b_s(b, "<script>var p=location.pathname,u=document.getElementById(\"u\"),c=document.getElementById(\"c\"),pl=document.getElementById(\"pl\"),s=document.getElementById(\"s\");"
     "function sendCfg(uv,cv){if(!uv||cv.length<6){s.textContent=\"Enter a valid URL (or github) and a code of at least 6 characters.\";return;}"
     "var x=new XMLHttpRequest();x.open(\"GET\",p+\"/set?url=\"+encodeURIComponent(uv)+\"&code=\"+encodeURIComponent(cv));"

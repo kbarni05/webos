@@ -17,12 +17,31 @@
 #define DS_SURFACE         0xFF121216u
 #define DS_SURFACE_HOVER   0xFF1A1A20u
 #define DS_SURFACE_ELEV    0xFF222229u
-#define DS_HAIRLINE        0x16FFFFFFu /* ~8.6% white */
-#define DS_HAIRLINE_STRONG 0x2CFFFFFFu /* ~17% white */
-#define DS_FOCUS_RING      0xEBFFFFFFu /* crisp ~92% white */
-#define DS_TEXT_1          0xFFF4F4F5u /* primary ink */
-#define DS_TEXT_2          0xFFA1A1AAu /* secondary metadata */
-#define DS_TEXT_3          0xFF71717Au /* quiet caption */
+#define DS_HAIRLINE        0x20FFFFFFu /* ~12.5% white (WCAG dark-mode visible separator) */
+#define DS_HAIRLINE_STRONG 0x32FFFFFFu /* ~20% white */
+#define DS_FROST_TINT      0xA80B0C10u /* ~66% calm neutral obsidian over soft blur */
+#define DS_FROST_TINT_SOLID 0xE60E0F14u /* solid fallback surface */
+#define DS_FROST_RIM       0x24FFFFFFu /* ~14% whisper hairline */
+#define DS_FROST_RIM_FOCUS 0x42FFFFFFu /* ~26% quiet lifted hairline */
+#define DS_FROST_TOP       0x18FFFFFFu /* ~9% subtle top-edge sheen */
+#define DS_DIVIDER_SUBTLE  0x20FFFFFFu /* ~12.5% editorial hairline rule */
+#define DS_FOCUS_RING      0xF0FFFFFFu /* crisp ~94% white (>= 3:1 focus perimeter) */
+#define DS_MODAL_SCRIM     0xB8050609u /* ~72% calm scrim isolating modals & overlays */
+#define DS_TEXT_1          0xFFF4F4F5u /* primary ink (17.8:1 on DS_BG) */
+#define DS_TEXT_BODY       0xECF4F4F6u /* calm restful body ink (15.2:1) */
+#define DS_TEXT_2          0xFFB8B8C0u /* secondary metadata (8.5:1 — WCAG AAA) */
+#define DS_TEXT_3          0xFF94949Eu /* quiet caption (5.4:1 — WCAG AA compliant) */
+#define DS_OK              0xFF22C55Eu /* semantic success */
+#define DS_WARN            0xFFF59E0Bu /* semantic warning */
+#define DS_ERR             0xFFEF4444u /* semantic destructive */
+#define DS_SHADOW_SOFT     0x70000000u /* grounded contact shadow */
+
+/* ---- Shared motion & icon size tokens (ui-ux-pro-max) ---- */
+#define DS_MOTION_FAST     0.16f
+#define DS_MOTION_STD      0.24f
+#define DS_ICON_SM         20.0f
+#define DS_ICON_MD         24.0f
+#define DS_ICON_LG         30.0f
 
 /* ---- Strict 8px spacing grid ---- */
 #define DS_S1  4.0f

@@ -1,20 +1,20 @@
 {
-  "version": "1.2.74",
+  "version": "1.2.75",
   "items": [
     {
-      "icon": "st_layout",
-      "title": "Reactive Liquid Glass Across Home & Detail",
-      "text": "All 5 Home presets (Classic, Spatial, Compact, Split, Editorial) and the Detail left panel now share a zero-extra-VRAM 3-pass Gaussian blur FBO with edge refraction, moving optical spot, prism rim, and live focus-tracking glints."
+      "icon": "st_look",
+      "title": "OLED Contrast & Settings Surface Upgrade",
+      "text": "Upgraded design tokens for WCAG AA readability, replaced Settings panels and pickers with neutral matte obsidian surfaces and crisp hairline borders, and fixed untranslated Play best stream & Torrent server labels."
     },
     {
-      "icon": "g_spark",
-      "title": "Open Sans Default & Crisp FreeType Text",
-      "text": "Switched the default UI typeface to Open Sans (all 4 fonts remain selectable), enabled FT_LOAD_TARGET_LIGHT hinting, and fixed variable optical size (opsz=16) for calm, razor-sharp 10-foot TV readability."
+      "icon": "lib_all",
+      "title": "Library Filter Icons & Grounded Empty State",
+      "text": "Resolved duplicate filter icons on the Library rail (distinct icons for Not watched and Upcoming), refined filter disc rings, and replaced bare empty-library text with a clean matte-frosted card."
     },
     {
-      "icon": "collection",
-      "title": "Official Streaming Provider Logos & App Fixes",
-      "text": "Fetches TMDB watch/providers in a single call to display official rounded-square streaming icons (Netflix, Prime Video, Disney+, Max, Apple TV+, SkyShowtime). Also fixes RTL double-mirroring, clock format/width caching, Detail focus/credits bugs, and Spatial navigation."
+      "icon": "qr",
+      "title": "Accessible OLED Phone Companion Web UI",
+      "text": "Upgraded all 9 phone companion pages with dark OLED surfaces, 48px+ touch targets, WCAG focus-visible rings, ARIA live status announcements, safe-area padding, and reduced-motion support."
     },
     "And much more."
   ],

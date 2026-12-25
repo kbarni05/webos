@@ -39,7 +39,7 @@
 #define RAIL_X 48.0f
 #define RAIL_Y 410.0f
 static const char *F_LB[NF] = { "All", "Movies", "Series", "Collections", "In progress", "Watched", "Not watched", "Plan to watch", "Upcoming" }; /* (#6: Watchlist + Upcoming calendar) */
-static const char *F_IC[NF] = { "lib_all", "lib_movie", "lib_series", "lib_coll", "lib_prog", "lib_seen", "lib_new", "star", "lib_new" };
+static const char *F_IC[NF] = { "lib_all", "lib_movie", "lib_series", "lib_coll", "lib_prog", "lib_seen", "eyeOff", "star", "p_next" };
 #define F_COLL 3 /* the collections the Library's films are in, one poster each */
 #define F_PLAN 7 /* (#6: pinned "Plan to watch" items) */
 #define F_UP 8   /* (#6: upcoming episodes calendar — aired last 2d or airing next 14d) */
@@ -467,7 +467,7 @@ static void head_draw(Head *h, Facts *old, float a, float fk) {
   gfx_opacity_pop();
 }
 static void draw(void) {
-  int rtl = app_rtl(); int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT; float hx = rtl ? SB_W - 48 : 48;
+  int rtl = app_rtl(); int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   /* a background trailer playing: the page melts back as Home's does (its shade gone, the rail and the posters to .19, the
      head to .6, the focused poster kept clear at .85) */
   float melt = btr_melt();
@@ -483,12 +483,12 @@ static void draw(void) {
   /* the rail: pills under the buttons */
   float nx = L.zone == 0 ? nudge_x(&L.nudge) : 0, ny = L.zone == 0 ? nudge_y(&L.nudge) : 0;
   #define RX(px, w) (rtl ? SB_W - RAIL_X - (px) - (w) : RAIL_X + (px))
-  { const Pill *ps[2] = { &L.pc, &L.ps }; for (int k = 0; k < 2; k++) { const Pill *p = ps[k]; if (p->a.v > 0.001f) { gfx_opacity_push(p->a.v); gfx_rrect(RX(p->x.v, p->w.v), RAIL_Y, p->w.v, 76, 38, WHITE_A(41)); gfx_opacity_pop(); } } }
+  { const Pill *ps[2] = { &L.pc, &L.ps }; for (int k = 0; k < 2; k++) { const Pill *p = ps[k]; if (p->a.v > 0.001f) { float px = RX(p->x.v, p->w.v); gfx_opacity_push(p->a.v); gfx_rrect(px, RAIL_Y, p->w.v, 76, 38, RGBA(16, 17, 23, 192)); gfx_ring(px, RAIL_Y, p->w.v, 76, 38, 1.1f, WHITE_A(38)); gfx_opacity_pop(); } } }
   if (L.pf.a.v > 0.001f) { float pk = L.press.on ? (timer_x(&L.press) < 0.36f ? 1 - 0.04f * timer_x(&L.press) / 0.36f : 0.96f + 0.04f * (timer_x(&L.press) - 0.36f) / 0.64f) : 1; /* OK: the highlight gives under the press */
     float px = RX(L.pf.x.v, L.pf.w.v) + nx; gfx_opacity_push(L.pf.a.v); gfx_scale_push(pk, pk, px, RAIL_Y + 38); gfx_rrect(px, RAIL_Y + ny, L.pf.w.v, 76, 38, WHITE_A(255)); gfx_scale_pop(); gfx_opacity_pop(); }
   for (int i = 0; i < NB; i++) { int f = L.zone == 0 && i == L.ri, open = is_open(i); float w = L.bw[i].v > 1 ? L.bw[i].v : btn_w(i), x = RX(L.bx[i].v, w), bxn = f ? nx : 0, byn = f ? ny : 0;
     hit_add(x, RAIL_Y, w, 76, rail_focus, NULL, i, 0);
-    if (!open && L.la[i].v < 0.999f) gfx_circle(rtl ? x + w - 38 : x + 38, RAIL_Y + 38, 38, WHITE_A((int)(41 * (1 - L.la[i].v)))); /* a closed button: its own quiet disc */
+    if (!open && L.la[i].v < 0.999f) { float ca = 1 - L.la[i].v, ccx = rtl ? x + w - 38 : x + 38; gfx_circle(ccx, RAIL_Y + 38, 38, RGBA(16, 17, 23, (int)(184 * ca))); gfx_ring(ccx - 38, RAIL_Y, 76, 76, 38, 1.1f, WHITE_A((int)(36 * ca))); } /* a closed button: matte obsidian disc + crisp hairline */
     uint32_t fg = f ? 0xFF0C0C0Eu : WHITE_A(255);
     icon_draw(i < NF ? F_IC[i] : "lib_sort", (rtl ? x + w - 21 - 34 : x + 21) + bxn, RAIL_Y + 21 + byn, 34, fg);
     float ok = L.lw[i] > 1 ? (w - 76) / L.lw[i] : 0; ok = ok < 0 ? 0 : ok > 1 ? 1 : ok; /* the name shows as far as the pill has opened: never ahead of it */
@@ -516,9 +516,24 @@ static void draw(void) {
   /* the grid: the focused row on top, the rows around it */
   if (melt > 0) gfx_opacity_pop();
   gfx_clip_push(34, GRID_TOP, SB_W - 34, SB_H - GRID_TOP);
-  if (!L.n) { float y = GRID_TOP + 14 + 30; int any = L.nall > 0;
-    text_draw(any ? T("Nothing here yet") : T("Your library is empty."), hx, y, 30, 600, WHITE_A(217), 0, SB_W - 96, al);
-    text_draw(any ? T("Try another filter") : T("Hold OK on any title (or use + Library) to add it here."), hx, y + text_line_height(30) + 10, 25, 400, WHITE_A(191), 0, SB_W - 96, al); }
+  if (!L.n) {
+    int any = L.nall > 0;
+    float cw = 820.0f, ch = 152.0f, cx = rtl ? SB_W - RAIL_X - cw : RAIL_X, cy = GRID_TOP + 40.0f;
+    gfx_shadow(cx, cy + 12, cw, ch, 22, 36, BLACK_A(96));
+    gfx_rrect(cx, cy, cw, ch, 22, RGBA(14, 15, 20, 214));
+    gfx_rrect_v(cx, cy, cw, ch, 22, WHITE_A(10), WHITE_A(0));
+    gfx_ring(cx, cy, cw, ch, 22, 1.1f, WHITE_A(36));
+    float icx = rtl ? cx + cw - 62 : cx + 62, icy = cy + ch / 2;
+    gfx_circle(icx, icy, 34, WHITE_A(20));
+    gfx_ring(icx - 34, icy - 34, 68, 68, 34, 1.0f, WHITE_A(34));
+    icon_draw(any ? "lib_all" : "plus", icx - 16, icy - 16, 32, WHITE_A(235));
+    float tx = rtl ? cx + cw - 118 : cx + 118, tw = cw - 146;
+    const char *h1 = any ? T("Nothing here yet") : T("Your library is empty.");
+    const char *h2 = any ? T("Try another filter") : T("Hold OK on any title (or use + Library) to add it here.");
+    float ty = cy + 36.0f;
+    text_draw(h1, tx, ty, 30, 700, WHITE_A(248), -0.3f, tw, al);
+    text_draw_wrapped(h2, tx, ty + text_line_height(30) + 10, tw, 2, 23, 400, WHITE_A(198), 0, al, 32);
+  }
 
   float gy = L.gridY.v; int r0 = (int)(-gy / LROWH + 0.5f), fr = L.idx / COLS, rows = (L.n + COLS - 1) / COLS;
   float gx = L.zone == 1 ? nudge_x(&L.nudge) : 0, gyn = L.zone == 1 ? nudge_y(&L.nudge) : 0, y0;

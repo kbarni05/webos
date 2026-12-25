@@ -1,5 +1,20 @@
 # Changelog (recent releases)
 
+## v1.2.75
+- **Design System & WCAG AA Contrast Tokens (`design-system/stremio-origin/MASTER.md`, `src/ui/ds.h`):**
+  - Added a persistent OLED cinema design-system specification (`MASTER.md`) and raised `DS_TEXT_2` (`#B8B8C0`, ~8.5:1) and `DS_TEXT_3` (`#94949E`, ~5.4:1, fixing WCAG AA failure on dark surfaces), plus `DS_HAIRLINE`, `DS_FOCUS_RING`, `DS_MODAL_SCRIM`, semantic status (`DS_OK`/`DS_WARN`/`DS_ERR`), motion, and icon-size tokens.
+- **Settings Surface, Contrast & Localization Fixes (`src/screens/settings.c`):**
+  - Replaced legacy purple-tinted panel, picker, and edge-fade surfaces (`RGBA(21,19,28,...)`) with neutral matte obsidian (`RGBA(14,15,20,210/234)`), subtle drop shadow, and crisp hairline borders matching Home and Detail.
+  - Raised sidebar group headers and category subtitles to `WHITE_A(182)` for comfortable 10-foot TV contrast.
+  - Fixed untranslated English row titles on `Play the best stream automatically` (`autoBest`) and configured `Torrent server` rows caused by setting `raw = 1` without translating `o->lb`.
+- **Library Filter Icons & Grounded Empty State (`src/screens/lib.c`):**
+  - Fixed duplicate eye icons on the Library filter rail: **Not watched** now uses `eyeOff` and **Upcoming** uses `p_next` so all 9 filter buttons have distinct icons.
+  - Added matte obsidian backing and crisp `1.1px` hairline rings to unselected filter discs and the sort capsule, and replaced floating empty-library text with a grounded matte-frosted card (`820×152`).
+- **Accessible OLED Phone Companion Web UI (`src/core/httpd.c`):**
+  - Upgraded all 9 embedded phone companion pages (Search, Playback link, TMDB, AI, Trakt, Torrent server, Share logs, Backup/Restore, Cloud Sync) with dark OLED surfaces (`#09090b`/`#141418`), `48px–52px` touch targets, `10px` input spacing, safe-area inset padding, WCAG `:focus-visible` focus rings, `role="status" aria-live="polite"` announcements, and `@media (prefers-reduced-motion: reduce)`.
+- **Windows x64 Companion Build (`windows-only` branch):**
+  - Attached standalone `StremioOrigin-windows-x64.zip` (`v1.2.75`) alongside the LG webOS ARM `.ipk`.
+
 ## v1.2.74
 - **Reactive Liquid Glass Across All 5 Home Presets & Detail (`src/core/app.c`, `src/screens/home_layouts.h`, `home_tokens.c`, `home_spatial.c`, `home_classic.c`, `home_marquee.c`, `home_cinema.c`, `home_gallery.c`, `board.c`, `detail.c`):**
   - Extended the shared 3-pass GPU Gaussian blur FBO (`lgF`, ~777 KB VRAM) to `SCR_HOME && board_spatial_glass()` (`Spatial`, `Compact`, `Split`, `Editorial`) with zero extra VRAM overhead.

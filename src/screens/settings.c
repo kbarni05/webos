@@ -360,7 +360,7 @@ static unsigned usbSeen;
    cache with About's rows (about_opts) */
 static void set_count(const Setting *opts, int n) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) { cats[i].n = n; if (S.cat == i && S.idx >= n) S.idx = n > 0 ? n - 1 : 0; } }
 /* Settings > Playback > Torrent server: a stremio-service elsewhere downloads the torrents (this device only, never synced) */
-static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_act(&playBase[14], "__tserver", "Torrent server", v[0] ? "" : "Torrents download on another computer. This TV only");
+static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_act(&playBase[14], "__tserver", v[0] ? T("Torrent server") : "Torrent server", v[0] ? "" : "Torrents download on another computer. This TV only");
   if (v[0]) { snprintf(playBase[14].ds, sizeof playBase[14].ds, "%s  \xc2\xb7  %s", v, T("This device only")); playBase[14].raw = 1; } }
 static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
@@ -648,7 +648,8 @@ static void ab_tick(void) {
   char d[192]; if (best_speed_busy()) snprintf(d, sizeof d, "%s", T("Testing your speed. Stay here a few seconds"));
   else if (best_on()) snprintf(d, sizeof d, "%s", T1("Set for {n} Mbps. New network? Switch off and on again", "n", store_get("netMbps", "0")));
   else snprintf(d, sizeof d, "%s", T("Play starts the best stream for this TV and your internet speed"));
-  if (strcmp(playBase[4].ds, d)) { snprintf(playBase[4].ds, sizeof playBase[4].ds, "%s", d); playBase[4].raw = 1; play_layout(); S.dirty = 1; }
+  const char *abLb = T("Play the best stream automatically");
+  if (strcmp(playBase[4].ds, d) || strcmp(playBase[4].lb, abLb)) { snprintf(playBase[4].lb, sizeof playBase[4].lb, "%s", abLb); snprintf(playBase[4].ds, sizeof playBase[4].ds, "%s", d); playBase[4].raw = 1; play_layout(); S.dirty = 1; }
 }
 static void set_val(Setting *o, const char *v, int dir) {
   if (!strcmp(o->k, "__profAsk")) { int on = !strcmp(v, "true"); if (on != profiles_ask_at_start()) { profiles_set_ask_at_start(on); sound_play(SND_TOGGLE); orbs_pulse(ORB_DONE, 0.45f); } return; } /* (kept in the account's list of profiles, not a setting) */
@@ -1278,8 +1279,8 @@ static void pick_outside(int a, int b) { (void)a; (void)b; close_pick(); }
 static void line(const char *s, float x, float y, float L, int px, int wt, uint32_t c, float tr, float maxW, int al) { text_draw(s, x, y + (L - text_line_height(px)) / 2, px, wt, c, tr, maxW, al); }
 /* the edges of a scrolled list fade where there is more to see: the panel's own colour laid over them */
 static void edge_fades(float x, float y, float w, float h, int top, int bottom) {
-  if (top) gfx_rrect_v(x, y, w, 40, 0, RGBA(21, 19, 28, 170), RGBA(21, 19, 28, 0));
-  if (bottom) gfx_rrect_v(x, y + h - 72, w, 72, 0, RGBA(21, 19, 28, 0), RGBA(21, 19, 28, 170));
+  if (top) gfx_rrect_v(x, y, w, 40, 0, RGBA(14, 15, 20, 212), RGBA(14, 15, 20, 0));
+  if (bottom) gfx_rrect_v(x, y + h - 72, w, 72, 0, RGBA(14, 15, 20, 0), RGBA(14, 15, 20, 212));
 }
 /* the support row: its words on the start side, larger, and the code to scan on a white tile on the other, always
    there (OK shows it bigger, on a card) */
@@ -1399,8 +1400,8 @@ static void draw(void) {
   hl_draw(&S.hc, cx, CATW, 0);
   for (int i = 0; i < ncat; i++) { const Cat *c = &cats[i];
     if (S.grpY[i] >= 0) { float d = et - stag(S.grpK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e > 0.001f) { gfx_opacity_push(e);
-      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(26));
-      else line(T(c->g), rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 28, 22, 600, WHITE_A(158), 0, CATW - 40, al);
+      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(34));
+      else line(T(c->g), rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 28, 22, 700, WHITE_A(182), 0.3f, CATW - 40, al);
       gfx_opacity_pop(); } }
     float d = et - stag(S.catK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e <= 0.001f) continue;
     int f = S.zone == 0 && i == S.cat, cur = i == S.cat && !f; float y = S.catY[i] + 10 * (1 - e), nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
@@ -1416,14 +1417,15 @@ static void draw(void) {
     else if (c->opts == syncS && setsync_configured()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 32 + ny, 5, f ? ACC_FG : RGB(0x34, 0xd3, 0x99)); /* cloud sync active */
     gfx_opacity_pop(); }
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop();
-  /* ---- the panel: see-through, the drifting light shows faintly ---- */
+  /* ---- the panel: calm neutral obsidian surface aligned with MASTER.md & Detail ---- */
   float px = MX(PNX, PNW), clx = MX(CLX, CLW);
   float pnh = pnH.v > 1 ? pnH.v : COLH; /* (a tab whose page is one big picture: the panel hugs it) */
-  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(21, 19, 28, 150)); gfx_rrect_v(px, WY, PNW, pnh, 24, WHITE_A(10), WHITE_A(0)); gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(22)); /* glassy: the glows show a little through it */
+  gfx_shadow(px, WY + 14, PNW, pnh, 24, 44, BLACK_A(96));
+  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(14, 15, 20, 210)); gfx_rrect_v(px, WY, PNW, pnh, 24, WHITE_A(12), WHITE_A(0)); gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(34));
   float oa = fa * S.loA.v * (1 - S.pkA.v), ox = -56 * S.pkX.v * (rtl ? -1 : 1);
   if (oa > 0.001f) { const Cat *c = &cats[S.shown]; int inZ = S.zone != 0 && S.cat == S.shown;
     gfx_offset_push(ox, fy); gfx_opacity_push(oa);
-    /* Pinned panel header: category title + live contextual hint (shows focused setting description or category summary) */
+    /* Pinned panel header: category title + live contextual hint (WCAG AA >= 4.5:1) */
     { line(T(c->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
       const char *hint = (c->ds && c->ds[0]) ? T(c->ds) : "";
       int isFocusHint = 0;
@@ -1431,8 +1433,8 @@ static void draw(void) {
         const Setting *fo = &c->opts[S.idx];
         if (fo->ds[0] && !keep_ds(fo)) { hint = fo->raw ? fo->ds : T(fo->ds); isFocusHint = 1; }
       }
-      if (hint[0]) line(hint, rtl ? clx + CLW - 24 : clx + 24, CLY + HEADH + 2, 28, 22, isFocusHint ? 500 : 400, isFocusHint ? WHITE_A(196) : WHITE_A(138), 0, CLW - 48, al);
-      gfx_rect(clx + 24, BODY_Y - 2, CLW - 48, 1, WHITE_A(22)); }
+      if (hint[0]) line(hint, rtl ? clx + CLW - 24 : clx + 24, CLY + HEADH + 2, 28, 22, isFocusHint ? 600 : 400, isFocusHint ? WHITE_A(222) : WHITE_A(182), 0, CLW - 48, al);
+      gfx_rect(clx + 24, BODY_Y - 2, CLW - 48, 1, WHITE_A(32)); }
     gfx_clip_push(clx, BODY_Y, CLW, BODY_H);
     float ot = since(S.optsAt), oe = ot < 0.24f ? ease_apply(EASE_SNAP, ot / 0.24f) : 1; /* the settings come in from the side the focus moved to */
     gfx_offset_push(0, BODY_Y + S.optsY.v);
@@ -1467,7 +1469,9 @@ static void draw(void) {
     float pkh = fminf(COLH, (PKY - WY) + o->nopts * 72.0f - 4 + 30); /* (the choices: as tall as they are, a long list scrolls) */
     if (S.zone == 2) { hit_act(0, 0, SB_W, SB_H, pick_outside, 0, 0); hit_shield(px, WY, PNW, pkh); }
     gfx_opacity_push(a * fa); gfx_offset_push(dx, 0);
-    gfx_rrect(px, WY, PNW, pkh, 24, RGBA(21, 19, 28, 196));
+    gfx_shadow(px, WY + 14, PNW, pkh, 24, 48, BLACK_A(115));
+    gfx_rrect(px, WY, PNW, pkh, 24, RGBA(14, 15, 20, 234));
+    gfx_ring(px, WY, PNW, pkh, 24, 1.2f, WHITE_A(38));
     line(o->raw ? o->lb : T(o->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
     gfx_clip_push(clx, PKY, CLW, PKH); gfx_offset_push(0, PKY + S.pickY.v);
     hl_draw(&S.hp, clx, CLW, 0);
