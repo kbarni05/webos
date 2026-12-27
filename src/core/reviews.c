@@ -17,10 +17,10 @@ enum { SRC_META, SRC_WIKI, SRC_TRATE, SRC_TCOMM, SRC_FIND, SRC_MVOTE, SRC_MREV }
 enum { RK_TRAKT = 0, RK_TMDB, RK_IMDB, RK_RT, RK_MC }; /* the sources' order in the tiles, and who gives the main score */
 static Reviews kept[KEEP]; static int keptNext; static unsigned gen;
 typedef struct { char key[192]; int src; } Ask; /* a request on its way: which entry it is for (the entry may be gone by then) */
-typedef struct { char type[16], id[24]; int s, e; } Who;
+typedef struct { char type[16], id[SB_ID]; int s, e; } Who;
 
 static Reviews *find(const char *key) { for (int i = 0; i < KEEP; i++) if (kept[i].key[0] && !strcmp(kept[i].key, key)) return &kept[i]; return NULL; }
-static void who_of(const Reviews *r, Who *w) { memset(w, 0, sizeof *w); sscanf(r->key, "%15[^|]|%23[^|]|%d|%d", w->type, w->id, &w->s, &w->e); }
+static void who_of(const Reviews *r, Who *w) { memset(w, 0, sizeof *w); sscanf(r->key, "%15[^|]|%127[^|]|%d|%d", w->type, w->id, &w->s, &w->e); }
 static void touched(Reviews *r) { r->ver++; gen++; }
 static Ask *ask_new(const Reviews *r, int src) { Ask *a = calloc(1, sizeof *a); snprintf(a->key, sizeof a->key, "%s", r->key); a->src = src; return a; }
 /* a request that was sent counts as pending until its answer lands */
@@ -129,7 +129,7 @@ static void meta_in(Reviews *r, const cJSON *m) {
   if (ir > 0) { char s[12]; snprintf(s, sizeof s, "%.1f", ir); tile(r, RK_IMDB, "IMDb", s); score(r, RK_IMDB, ir, 0, "IMDb"); }
   int tid = (int)js_num(m, "moviedb_id", 0);
   if (tid) ask_tmdb(r, tid);
-  else if (tmdb_has_key()) { char p[64]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", w.id); Ask *a = ask_new(r, SRC_FIND); sent(r, tmdb_request(p, on_find, a), a); }
+  else if (tmdb_has_key() && sb_is_imdb(w.id)) { char p[64]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", w.id); Ask *a = ask_new(r, SRC_FIND); sent(r, tmdb_request(p, on_find, a), a); }
 }
 static void on_meta(cJSON *m, void *ud) { Ask *a = ud; Reviews *r = find(a->key); if (r) { r->pending--; if (m) meta_in(r, m); touched(r); } free(a); }
 static void start(Reviews *r) {
@@ -141,8 +141,8 @@ static void start(Reviews *r) {
 }
 const Reviews *reviews_get(const char *type, const char *id, int season, int episode) {
   char key[192]; snprintf(key, sizeof key, "%s|%s|%d|%d", type, id, season, episode); /* (a long addon id whole: #81) */
-  { static unsigned tg, kg; static int seen; unsigned t2 = trakt_generation(), k2 = tmdb_generation(); /* a key came or went: all is asked again */
-    if (seen && (t2 != tg || k2 != kg)) { for (int i = 0; i < KEEP; i++) { free(kept[i].c); memset(&kept[i], 0, sizeof kept[i]); } gen++; } seen = 1; tg = t2; kg = k2; }
+  { static unsigned tg, kg, lg; static int seen; unsigned t2 = trakt_generation(), k2 = tmdb_generation(), l2 = i18n_gen(); /* a key or language changed: all is asked again */
+    if (seen && (t2 != tg || k2 != kg || l2 != lg)) { for (int i = 0; i < KEEP; i++) { free(kept[i].c); memset(&kept[i], 0, sizeof kept[i]); } gen++; } seen = 1; tg = t2; kg = k2; lg = l2; }
   Reviews *r = find(key);
   if (!r) { r = &kept[keptNext]; keptNext = (keptNext + 1) % KEEP; free(r->c); memset(r, 0, sizeof *r); snprintf(r->key, sizeof r->key, "%s", key); start(r); }
   return r;

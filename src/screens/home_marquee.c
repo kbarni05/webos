@@ -90,14 +90,16 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   gfx_opacity_pop();
 
   gfx_opacity_push(h->metaA);
-  if (h->metaLine && h->metaLine[0]) {
-    text_draw(h->metaLine, cx, metaY, 23, 400, WHITE_A(226), 0.1f, maxW, ALIGN_CENTER);
+  if (h->mpL && (h->mpL->w > 0 || (h->metaLine && h->metaLine[0]))) {
+    meta_draw_p(h->mpL, cx, metaY - 6.0f, WHITE_A(226), ALIGN_CENTER);
   }
+  float bdgH = hero_badges_draw(h->it, cx, metaY + text_line_height(22) + 2.0f, ALIGN_CENTER, 15, 0);
+  float bdgOff = bdgH > 0 ? bdgH + 6.0f : 0.0f;
   if (resume) {
-    ds_progress(cx - 130.0f, progY, 260.0f, 4.0f, h->it->progress, ACC2 | 0xff000000u);
+    ds_progress(cx - 130.0f, progY + bdgOff, 260.0f, 4.0f, h->it->progress, ACC2 | 0xff000000u);
   }
   if (dn > 0) {
-    text_draw_wrapped(dd, cx, descY, 920.0f, dn, (int)tok->heroDescPx, 400, WHITE_A(236), 0, ALIGN_CENTER, tok->heroDescLh);
+    text_draw_wrapped(dd, cx, descY + bdgOff, 920.0f, dn, (int)tok->heroDescPx, 400, WHITE_A(236), 0, ALIGN_CENTER, tok->heroDescLh);
   }
   gfx_opacity_pop();
 

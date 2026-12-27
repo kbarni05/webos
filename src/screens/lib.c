@@ -18,6 +18,7 @@
 #include "ui/sound.h"
 #include "core/hit.h"
 #include "core/coll.h"
+#include "core/tmdb.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -171,13 +172,27 @@ static int coll_cards(void) {
     c->nIn++; if (o->year && (!c->year || o->year < c->year)) c->year = o->year; if (o->added > c->added) c->added = o->added; if (o->seen > c->seen) c->seen = o->seen; }
   return L.nall - L.nreal != before || asks;
 }
+static void lib_logo_of(const Item *it, char *out, size_t cap) {
+  out[0] = 0;
+  if (!it) return;
+  if (tmdb_wanted(it->id)) {
+    const TmdbLoc *tl = tmdb_loc(it->type, it->id, 1);
+    if (tl && tl->logo && tl->logo[0]) { snprintf(out, cap, "%s", tl->logo); return; }
+  }
+  sb_logo_of(it, out, cap);
+}
 static int pass_quick(const LibIt *o) { /* (#9: Library rating / runtime quick filter) */
   if (!lib_quick_f || o->ckey[0]) return 1;
   const cJSON *m = sb_meta_cached(o->it.type, o->it.id); if (!m) return 1;
-  if (lib_quick_f == 1 || lib_quick_f == 2) { double r = atof(js_str(m, "imdbRating", "0")); return r >= (lib_quick_f == 2 ? 8.0 : 7.0); }
-  if (lib_quick_f == 3) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 90; }
-  if (lib_quick_f == 4) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 120; }
-  if (lib_quick_f == 5) { int rt = atoi(js_str(m, "runtime", "0")); return rt > 0 && rt <= 150; }
+  if (lib_quick_f == 1 || lib_quick_f == 2) {
+    const cJSON *rn = cJSON_GetObjectItemCaseSensitive(m, "imdbRating");
+    double r = cJSON_IsNumber(rn) ? rn->valuedouble : (cJSON_IsString(rn) && rn->valuestring ? atof(rn->valuestring) : 0);
+    return r >= (lib_quick_f == 2 ? 8.0 : 7.0);
+  }
+  int rt = sb_runtime_min(js_str(m, "runtime", ""));
+  if (lib_quick_f == 3) return rt > 0 && rt <= 90;
+  if (lib_quick_f == 4) return rt > 0 && rt <= 120;
+  if (lib_quick_f == 5) return rt > 0 && rt <= 150;
   return 1;
 }
 static int pass(const LibIt *o, int f) {
@@ -241,13 +256,20 @@ static void rail_paint(int snap) {
 static void head_facts(const Item *h, const cJSON *m, Facts *F) {
   const LibIt *o = NULL; for (int j = 0; j < L.nall; j++) if (!strcmp(L.all[j].it.id, h->id)) { o = &L.all[j]; break; }
   memset(F, 0, sizeof *F);
+  const TmdbLoc *tl = (o && !o->ckey[0] && tmdb_wanted(h->id)) ? tmdb_loc(h->type, h->id, 1) : NULL;
   if (m) { const char *rel = js_str(m, "releaseInfo", js_str(m, "year", "")), *rt = js_str(m, "runtime", ""), *ir = js_str(m, "imdbRating", ""); char irb[16];
     { const cJSON *n = cJSON_GetObjectItemCaseSensitive(m, "imdbRating"); if (cJSON_IsNumber(n) && n->valuedouble > 0) { snprintf(irb, sizeof irb, "%.1f", n->valuedouble); ir = irb; } } /* a number too */
     snprintf(F->meta, sizeof F->meta, "%s %s %s%s", rel, rt, *ir ? "IMDb " : "", ir);
-    const cJSON *gs = js_arr(m, "genres"); if (gs) { int n = 0; const cJSON *g; cJSON_ArrayForEach(g, gs) { if (n >= 3 || !cJSON_IsString(g)) break; size_t l = strlen(F->gen); snprintf(F->gen + l, sizeof F->gen - l, "%s%s", n ? T(", ") : "", T(g->valuestring)); n++; } }
-    snprintf(F->desc, sizeof F->desc, "%s", js_str(m, "description", "")); }
+    if (tl && tl->ngenres > 0) {
+      for (int i = 0; i < tl->ngenres && i < 3; i++) { size_t l = strlen(F->gen); snprintf(F->gen + l, sizeof F->gen - l, "%s%s", i ? T(", ") : "", tl->genres[i]); }
+    } else {
+      const cJSON *gs = js_arr(m, "genres"); if (gs) { int n = 0; const cJSON *g; cJSON_ArrayForEach(g, gs) { if (n >= 3 || !cJSON_IsString(g)) break; size_t l = strlen(F->gen); snprintf(F->gen + l, sizeof F->gen - l, "%s%s", n ? T(", ") : "", T(g->valuestring)); n++; } }
+    }
+    const char *ov = (tl && tl->overview && tl->overview[0]) ? tl->overview : js_str(m, "description", "");
+    snprintf(F->desc, sizeof F->desc, "%s", ov); }
   else if (o && o->ckey[0]) { char n[16], m[16]; snprintf(n, sizeof n, "%d", o->nIn); snprintf(m, sizeof m, "%d", o->nAll); snprintf(F->bits, sizeof F->bits, "%s  \xc2\xb7  %s  \xc2\xb7  %s", T("Collection"), T1("{n} titles", "n", m), T1("{n} in your Library", "n", n)); snprintf(F->desc, sizeof F->desc, "%s", o->it.description); }
-  else if (o) { char y[16] = ""; if (o->year) snprintf(y, sizeof y, "%d", o->year); snprintf(F->bits, sizeof F->bits, "%s%s%s", T(!strcmp(o->it.type, "series") ? "Series" : "Movie"), y[0] ? "  \xc2\xb7  " : "", y); }
+  else if (o) { char y[16] = ""; if (o->year) snprintf(y, sizeof y, "%d", o->year); snprintf(F->bits, sizeof F->bits, "%s%s%s", T(!strcmp(o->it.type, "series") ? "Series" : "Movie"), y[0] ? "  \xc2\xb7  " : "", y);
+    if (tl && tl->overview && tl->overview[0]) snprintf(F->desc, sizeof F->desc, "%s", tl->overview); }
   if (o && o->upHas && L.tab == F_UP) {
     char ds[32]; up_fmt_day(o->upDay, ds, sizeof ds);
     snprintf(F->lft, sizeof F->lft, "S%02d\xc2\xb7" "E%02d  \xc2\xb7  %s", o->upS, o->upE, ds);
@@ -271,16 +293,16 @@ static void meta_once(const Item *it) {
 /* the titles around the focus, once it rests: their backdrops (at the size the backdrop draws them), logos and
    details are ready before the remote gets there, so the next one shows at once */
 static void head_ahead(int idx) {
-  for (int d = -2; d <= 2; d++) { const LibIt *o = at(idx + d); if (!o) continue; char bu[512];
+  for (int d = -2; d <= 2; d++) { const LibIt *o = at(idx + d); if (!o) continue; char bu[512], lu[512];
     if (d) { const char *b = sb_bg_mid(&o->it, bu, sizeof bu); if (b && *b) img_prefetch(b, 1280, 720); }
-    if (sb_is_imdb(o->it.id)) { char lu[160]; snprintf(lu, sizeof lu, "https://images.metahub.space/logo/medium/%s/img", o->it.id); img_prefetch_pri(lu, 520, 140); } else if (o->it.logo[0]) img_prefetch_pri(o->it.logo, 520, 140);
+    lib_logo_of(&o->it, lu, sizeof lu); if (lu[0]) img_prefetch_pri(lu, 520, 140);
     meta_once(&o->it); }
 }
 /* the text art of the posters around the focus, every way it can move next, asked for at once (at the size the
    head draws it), and again every half second while it rests (kept recently used, never evicted under it) */
 static void logos_ahead(int idx) {
   for (int d = -COLS - 1; d <= COLS + 1; d++) { const LibIt *o = at(idx + d); if (!o) continue;
-    if (sb_is_imdb(o->it.id)) { char lu[160]; snprintf(lu, sizeof lu, "https://images.metahub.space/logo/medium/%s/img", o->it.id); img_prefetch_pri(lu, 520, 140); } else if (o->it.logo[0]) img_prefetch_pri(o->it.logo, 520, 140); }
+    char lu[512]; lib_logo_of(&o->it, lu, sizeof lu); if (lu[0]) img_prefetch_pri(lu, 520, 140); }
 }
 static void head_want(void) {
   logos_ahead(L.zone == 1 ? L.idx : 0);
@@ -295,7 +317,7 @@ static void head_tick(void) {
   { static double lgAt; if (now - lgAt > 0.5) { lgAt = now; logos_ahead(L.zone == 1 ? L.idx : 0); } }
   if (L.wantStage && (L.wantIdx < 0 || L.wantIdx >= L.nall)) { L.wantStage = 0; L.wantId[0] = 0; return; }
   if (L.wantStage == 1 && now >= L.wantAt) { const LibIt *o = &L.all[L.wantIdx]; snprintf(L.shownId, sizeof L.shownId, "%s", o->it.id); L.wantStage = 2;
-    if (sb_is_imdb(o->it.id)) snprintf(L.hLogo, sizeof L.hLogo, "https://images.metahub.space/logo/medium/%s/img", o->it.id); else snprintf(L.hLogo, sizeof L.hLogo, "%s", o->it.logo);
+    lib_logo_of(&o->it, L.hLogo, sizeof L.hLogo);
     if (L.hLogo[0]) img_prefetch_pri(L.hLogo, 520, 140); L.logoDeadline = now + 0.7; L.metaDeadline = now + 0.45;
     meta_once(&o->it);
     head_ahead(L.zone == 1 ? L.idx : 0);
@@ -414,7 +436,9 @@ static float col_x(int c) { float x = GRID_X + c * LSTEP; return app_rtl() ? SB_
 static void rail_focus(int i, int b) { (void)b; int was = topNav.active; topNav.active = 0; if (was || L.zone != 0 || L.ri != i) { L.zone = 0; L.ri = i; if (i < NF && i != L.tab) { L.tab = i; L.idx = 0; if (L.tab == F_UP) up_warm_metas(); render(); } paint(); } }
 static void card_focus(int i, int b) { (void)b; int was = topNav.active; topNav.active = 0; if (was || L.zone != 1 || L.idx != i) { L.zone = 1; L.idx = i; paint(); } }
 static void draw_card(const LibIt *o, float x, float y, int load) {
-  const char *src = o->poster; GLuint t = src[0] && (load || img_shaped_loaded(src, (int)LW, (int)LH, CARD_R, 0)) ? img_get_shaped(src, (int)LW, (int)LH, CARD_R, 0) : 0;
+  const char *locP = !o->ckey[0] ? card_loc_poster(&o->it) : NULL;
+  const char *src = (locP && locP[0]) ? locP : o->poster;
+  GLuint t = src[0] && (load || img_shaped_loaded(src, (int)LW, (int)LH, CARD_R, 0)) ? img_get_shaped(src, (int)LW, (int)LH, CARD_R, 0) : 0;
   int failed = !t && (!src[0] || img_shaped_failed(src, (int)LW, (int)LH, CARD_R, 0));
   if (!failed) ph_picture(t, x, y, LW, LH, CARD_R, WHITE_A(255)); /* the waiting look until the poster has faded in over it (corners are in the picture) */
   else card_standin(&o->it, x, y, LW, LH, CARD_R, 0, 0); /* the art failed: its stand-in, never an empty card */
@@ -460,7 +484,7 @@ static void head_draw(Head *h, Facts *old, float a, float fk) {
   gfx_opacity_push(a);
   float y = 104; float asp; GLuint lt = h->logo[0] ? img_get(h->logo, 520, 140, &asp) : 0;
   if (lt) { float w = 520, hh = w / asp; if (hh > 140) { hh = 140; w = hh * asp; } { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", h->it.id); sx_image(sk, lt, rtl ? hx - w : hx, y, w, hh, 0, WHITE_A(255), 0, 0, 1, 1); } y += hh; }
-  else { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", h->it.id); sx_text_wrapped(sk, h->it.name, hx, y, 1200, 1, 64, 800, WHITE_A(255), -1, al, 64 * 1.05f); y += 64 * 1.05f; }
+  else { char sk[80]; snprintf(sk, sizeof sk, "logo:%s", h->it.id); sx_text_wrapped(sk, card_loc_name(&h->it), hx, y, 1200, 1, 64, 800, WHITE_A(255), -1, al, 64 * 1.05f); y += 64 * 1.05f; }
   y += 18;
   if (old && fk < 1) { gfx_opacity_push(1 - fk); facts_draw(old, hx, y, al, rtl); gfx_opacity_pop(); gfx_opacity_push(fk); facts_draw(&h->f, hx, y, al, rtl); gfx_opacity_pop(); }
   else facts_draw(&h->f, hx, y, al, rtl);

@@ -22,7 +22,9 @@ static cJSON *root; /* (R.j: kept by this name for the code below) */
 static char *read_all(const char *p, size_t *len) {
   FILE *f = fopen(p, "rb"); if (!f) return NULL;
   fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-  char *b = malloc(n + 1); size_t got = fread(b, 1, n, f); fclose(f); b[got] = 0; if (len) *len = got; return b;
+  if (n < 0 || n > 64 * 1024 * 1024) { fclose(f); return NULL; }
+  char *b = malloc((size_t)n + 1); if (!b) { fclose(f); return NULL; }
+  size_t got = fread(b, 1, (size_t)n, f); fclose(f); b[got] = 0; if (len) *len = got; return b;
 }
 static int write_all(const char *p, const void *data, size_t len) {
   static unsigned seq; char tmp[1240]; snprintf(tmp, sizeof tmp, "%s.%u.tmp", p, __sync_add_and_fetch(&seq, 1)); /* the writer thread and the exit flush never share one */
@@ -42,8 +44,13 @@ const char *store_data_dir(void) { return dir; }
 /* a person's keys (see core/profiles.h): read and written in the person's own tree while an extra profile is in use */
 static const char *const PERSON[] = { "seekStep", "bingeWatch", "enableNextVideo", "nextCard", "showChapters", "seekPreviews", "seekPreviewsWait", "skipIntro",
   "aspectMode", "bgTrailer", "bgTrailerVol", "trailerPlace", "subsLang", "subsMode", "subtitleSize", "subsFont", "subsFontAr", "subsColor", "subsOutlineColor", "subsBgStyle",
-  "subsBright", "subsPosPct", "subsPosition", "subsAssStyle", "defaultAudioTrack", "enableDefaultAudioTrack", "uiSound", "accent", "clockFormat", "spoilers",
-  "ssDelay", "uiLang", "libSort", "homeLayout", "homeScale", "homeStyle", "traktScrobble", "traktMarks", "traktCw", "traktRows",
+  "subsBright", "subsPosPct", "subsPosition", "subsAssStyle", "subsDualLang", "subsHiPref", "subsStripHi", "subsAlign", "subsOutlineW", "subsShadow", "subDelayStep",
+  "subsAutoSync", "subsHdrBright", "subsPixelShift", "defaultAudioTrack", "enableDefaultAudioTrack", "audDelayMs", "dtsMode", "uiSound", "uiSoundVol",
+  "accent", "clockFormat", "spoilers", "ssDelay", "uiLang", "uiFont", "uiMotion", "uiGlass", "menuGlow", "ambientGlow", "ambientSpeed",
+  "oledDim", "warmNight", "sleepTimer", "seekLongStep", "watchedPct", "playFromHome", "autoBest", "metaSource", "streamLangBoost", "autoTryNext",
+  "resumeBackSec", "confirmExitPlay", "nextCountdown", "bingeLimit", "hideAdult", "colorRed", "colorGreen", "colorYellow", "colorBlue",
+  "privateViewing", "librarySource", "progressSource", "moreLikeSource", "inAppRating", "animeIdPref",
+  "libSort", "libQuickFilter", "homeLayout", "homeScale", "homeStyle", "traktScrobble", "traktMarks", "traktCw", "traktRows",
   "lib", "streams", "notifs", "cwHide", "upHide", "twHide", "twPbDrop", "livePins", "liveRecent", "searchHistory", "showPrefs", "wlDay", "prevReadySeen",
   "tasteMarks", "tasteStarts", "tasteQuiet", "tasteLast", "tasteRest", "tasteFall", "tasteCalls", "tasteListed", "tasteMoods", "tasteOffered", NULL }; /* (Taste: core/taste.h) */
 const char *store_person_key_at(int i) { return i >= 0 && i < (int)(sizeof PERSON / sizeof *PERSON) ? PERSON[i] : NULL; }
@@ -57,7 +64,8 @@ static unsigned hstr(const char *s) { unsigned h = 2166136261u; while (*s) h = (
 static cJSON *tfind(Tree *t, const char *k) {
   if (!t->j || !k) return NULL;
   if (t->stale) { t->stale = 0; unsigned n = (unsigned)cJSON_GetArraySize(t->j), cap = 64; while (cap < n * 2) cap <<= 1;
-    if (cap != t->cap) { free(t->ix); t->ix = malloc(cap * sizeof *t->ix); t->cap = cap; } memset(t->ix, 0, t->cap * sizeof *t->ix);
+    if (cap != t->cap) { cJSON **nix = malloc(cap * sizeof *nix); if (!nix) { t->stale = 1; return cJSON_GetObjectItemCaseSensitive(t->j, k); } free(t->ix); t->ix = nix; t->cap = cap; }
+    memset(t->ix, 0, t->cap * sizeof *t->ix);
     cJSON *it; cJSON_ArrayForEach(it, t->j) if (it->string) { unsigned i = hstr(it->string) & (t->cap - 1); while (t->ix[i] && strcmp(t->ix[i]->string, it->string)) i = (i + 1) & (t->cap - 1); if (!t->ix[i]) t->ix[i] = it; } }
   unsigned i = hstr(k) & (t->cap - 1); cJSON *v;
   while ((v = t->ix[i]) && strcmp(v->string, k)) i = (i + 1) & (t->cap - 1);
@@ -72,7 +80,7 @@ static void ttouch(Tree *t) { t->dirty = 1; t->dirtyAt = SDL_GetTicks(); t->stal
 static void touch_key(const char *k) { ttouch(tree_of(k)); if (personSetHook && store_is_person_key(k)) personSetHook(k); }
 /* the Appearance studio's previews (screens/board.c): a value read in place of the kept one while it is shown, never saved nor synced */
 static struct { char k[32], v[64]; } prevKV[8]; static int nPrev;
-const char *store_kept(const char *k, const char *def) { cJSON *v = find(k); return cJSON_IsString(v) && v->valuestring ? v->valuestring : def; }
+const char *store_kept(const char *k, const char *def) { cJSON *v = find(k); if (!v && P.j && store_is_person_pref(k)) v = tfind(&R, k); return cJSON_IsString(v) && v->valuestring ? v->valuestring : def; }
 const char *store_get(const char *k, const char *def) { for (int i = 0; i < nPrev; i++) if (!strcmp(prevKV[i].k, k)) return prevKV[i].v; return store_kept(k, def); }
 void store_preview(const char *k, const char *v) { int i = 0; while (i < nPrev && strcmp(prevKV[i].k, k)) i++;
   if (!v) { if (i < nPrev) { prevKV[i] = prevKV[--nPrev]; serial++; } return; }
@@ -122,7 +130,7 @@ void store_remove_file(const char *path) { remove(path);
 static void cache_path(const char *key, char *out, size_t cap);
 void cache_write(const char *key, const unsigned char *data, size_t len) { char p[1200]; cache_path(key, p, sizeof p); unsigned char *c = malloc(len ? len : 1); memcpy(c, data, len); write_later(p, c, len); }
 static void tree_flush(Tree *t) { if (!t->j || !t->dirty) return; t->dirty = 0; char *x = cJSON_PrintUnformatted(t->j); if (!x) return; if (!write_all(t->path, x, strlen(x))) fprintf(stderr, "[store] could not write a state file\n"); free(x); }
-void store_flush(void) { tree_flush(&R); tree_flush(&P); }
+void store_flush(void) { store_writes_wait(); tree_flush(&R); tree_flush(&P); }
 /* while running, the state is printed here and written by the writer thread (the file is a few hundred KB with a
    library); store_flush() at exit writes it at once */
 static void tree_pump(Tree *t) { if (!t->j || !t->dirty || SDL_GetTicks() - t->dirtyAt <= 1500) return; t->dirty = 0; char *x = cJSON_PrintUnformatted(t->j); if (x) write_later(t->path, (unsigned char *)x, strlen(x)); }

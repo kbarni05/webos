@@ -3,6 +3,7 @@
 #include "core/traktwatch.h"
 #include "core/taste.h"
 #include "core/scrobble.h"
+#include "core/tracking.h"
 #include "core/live.h"
 #include "screens/homeedit.h"
 #include "screens/livehub.h"
@@ -1192,7 +1193,7 @@ void app_refresh_boards(void) { extern void board_invalidate(void); extern void 
 void app_init(void) {
   vig_tex(0); vig_tex(1); /* both shadings made at start: the first title page would make its own mid-zoom */
   topNav.want = -1; NOW = SDL_GetTicks() / 1000.0; lastIn = NOW; lastNav = NOW; bgMode = 0; tween_set(&toastA, 0);
-  accent_apply(); accent_tick(0); sync_init(); setsync_init(0); btr_init(); castlink_start(); whos_init();
+  accent_apply(); accent_tick(0); sync_init(); setsync_init(0); tracking_init(); btr_init(); castlink_start(); whos_init();
   if (app_launch_cast) btr_cast_hold(20); /* opened by a phone to play something: no trailer before its play */ appUp = 1;
 }
 static void amb_bake(void);

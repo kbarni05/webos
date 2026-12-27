@@ -83,7 +83,11 @@ static void scene_load(void) {
 }
 /* the title whose picture has come in: its logo, its line and its words, ready to fade in */
 static void info_set(void) {
-  SS.cur = SS.nxt; sb_logo_of(&SS.cur, SS.logo, sizeof SS.logo); if (SS.logo[0]) img_prefetch(SS.logo, 520, 170);
+  SS.cur = SS.nxt;
+  const TmdbLoc *tlL = tmdb_wanted(SS.cur.id) ? tmdb_loc(SS.cur.type, SS.cur.id, 1) : NULL;
+  if (tlL && tlL->logo && tlL->logo[0]) snprintf(SS.logo, sizeof SS.logo, "%s", tlL->logo);
+  else sb_logo_of(&SS.cur, SS.logo, sizeof SS.logo);
+  if (SS.logo[0]) img_prefetch(SS.logo, 520, 170);
   char y[8]; year_of(SS.cur.metaLine, y, sizeof y); const char *ty = T(!strcmp(SS.cur.type, "series") ? "Series" : "Movie");
   if (y[0]) snprintf(SS.meta, sizeof SS.meta, "%s  \xc2\xb7  %s", y, ty); else snprintf(SS.meta, sizeof SS.meta, "%s", ty);
   cJSON *m = sb_meta_cached(SS.cur.type, SS.cur.id); SS.desc[0] = 0; desc_fill(m); if (!SS.desc[0] && !m) sb_meta(SS.cur.type, SS.cur.id, on_meta, NULL);

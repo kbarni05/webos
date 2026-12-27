@@ -17,6 +17,7 @@ extern void plat_thread_background(int nice); /* (platform/plat.h: kept out, the
 
 extern int player_open(void);
 extern double app_now(void);
+extern void lib_invalidate(void);
 
 #define CHECK_EVERY 900.0   /* Trakt's last activities: every 15 minutes */
 #define AFTER_FILM  5.0     /* and a few seconds after a film is closed (what was just watched) */
@@ -103,7 +104,7 @@ static void finish(int ok) { /* the new picture: what was asked again, what was 
       if (W.haveM) { d->m = W.m; d->nm = W.nm; W.m = NULL; } else if (D) { d->m = D->m; d->nm = D->nm; D->m = NULL; D->nm = 0; }
       if (W.haveE) { d->s = W.s; d->ns = W.ns; W.s = NULL; } else if (D) { d->s = D->s; d->ns = D->ns; D->s = NULL; D->ns = 0; }
       if (!d->m) d->m = calloc(1, sizeof *d->m); if (!d->s) d->s = calloc(1, sizeof *d->s);
-      data_free(D); D = d; ver++; fprintf(stderr, "[trakt] watched: %d films, %d shows%s%s\n", d->nm, d->ns, W.haveM ? " (films asked again)" : "", W.haveE ? " (episodes asked again)" : "");
+      data_free(D); D = d; ver++; lib_invalidate(); fprintf(stderr, "[trakt] watched: %d films, %d shows%s%s\n", d->nm, d->ns, W.haveM ? " (films asked again)" : "", W.haveE ? " (episodes asked again)" : "");
       Job *k = calloc(1, sizeof *k); if (k) { k->kind = 3; k->gen = (int)gen; disk_path(k->path, sizeof k->path); k->body = to_disk(D); if (k->body) { W.writes++; job_start(k); } else free(k); } } }
   free(W.m); W.m = NULL; if (W.s) { for (int i = 0; i < W.ns; i++) { free(W.s[i].se); free(W.s[i].eat); } free(W.s); W.s = NULL; }
   W.haveM = W.haveE = 0; W.busy = 0; }
@@ -123,7 +124,7 @@ static void on_playback(int st, const unsigned char *b, size_t n, void *ud) {
         if (ep) { const cJSON *x = js_obj(e, "episode"); int sn = (int)js_num(x, "season", -1), en = (int)js_num(x, "number", -1); if (sn < 0 || en < 0) continue; snprintf(o->vid, sizeof o->vid, "%s:%d:%d", id, sn, en); snprintf(o->type, sizeof o->type, "series"); }
         else { snprintf(o->vid, sizeof o->vid, "%s", id); snprintf(o->type, sizeof o->type, "movie"); }
         k++; }
-      qsort(p, k, sizeof *p, cmp_play); free(PB); PB = p; npb = k; snprintf(pbActs, sizeof pbActs, "%s", W.pa); ver++; fprintf(stderr, "[trakt] %d paused position(s)\n", k); } }
+      qsort(p, k, sizeof *p, cmp_play); free(PB); PB = p; npb = k; snprintf(pbActs, sizeof pbActs, "%s", W.pa); ver++; lib_invalidate(); fprintf(stderr, "[trakt] %d paused position(s)\n", k); } }
   else if (st) fprintf(stderr, "[trakt] paused positions not read (%d)\n", st);
   net_json_free(j); ask_next(); }
 static void ask_next(void) {

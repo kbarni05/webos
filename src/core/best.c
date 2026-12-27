@@ -44,20 +44,25 @@ static int js_space(const unsigned char *p) {
   if (p[0] == 0xef && p[1] == 0xbb && p[2] == 0xbf) return 3;
   return 0;
 }
-/* everything the addon says about a stream, as the web joins it: spaces folded, at most 600 UTF-16 units */
+/* everything the addon says about a stream, as the web joins it: spaces folded, always keeping filename */
 void best_stream_info(const Stream *s, char *out, size_t cap) {
-  char raw[1200]; snprintf(raw, sizeof raw, "%s %s %s", s->name[0] ? s->name : s->addon, s->title, s->filename);
+  char raw[2048];
+  snprintf(raw, sizeof raw, "%s %s %s", s->name[0] ? s->name : s->addon, s->title, s->filename);
   size_t o = 0; int units = 0, sp = 0; const unsigned char *p = (const unsigned char *)raw;
   while (*p == ' ' || js_space(p)) p += js_space(p);
   while (*p && o + 5 < cap) {
     int k = js_space(p); if (k) { sp = 1; p += k; continue; }
-    if (sp) { if (units >= 600) break; out[o++] = ' '; units++; sp = 0; }
+    if (sp) { if (units >= 900) break; out[o++] = ' '; units++; sp = 0; }
     int len = *p < 0x80 ? 1 : *p >= 0xf0 ? 4 : *p >= 0xe0 ? 3 : *p >= 0xc0 ? 2 : 1, u = len == 4 ? 2 : 1;
-    if (units + u > 600) break;
+    if (units + u > 900) break;
     for (int i = 0; i < len && p[i]; i++) out[o++] = (char)p[i];
     p += len; units += u;
   }
   out[o] = 0;
+  /* Ensure filename tags (codec/HDR/source) are never dropped by verbose descriptions */
+  if (s->filename[0] && !strstr(out, s->filename) && o + 2 < cap) {
+    snprintf(out + o, cap - o, " %s", s->filename);
+  }
 }
 
 const char *best_res_of(const char *label) {
@@ -70,11 +75,28 @@ const char *best_res_of(const char *label) {
   return "";
 }
 void best_hdr_of(const char *label, char *out, size_t cap) {
-  char s[2048]; lower(label, s, sizeof s); blank(s, "._");
+  char s[2048]; lower(label, s, sizeof s); blank(s, "._-");
   int dv = has_word(s, "dv") || has_word(s, "dovi") || has_word(s, "dolby vision") || has_word(s, "dolbyvision");
   const char *h = (strstr(s, "hdr10+") || strstr(s, "hdr10 +") || strstr(s, "hdr10plus") || strstr(s, "hdr10 plus") || find_w(s, "hdr10p", 0, 1)) ? "HDR10+"
     : has_word(s, "hdr10") ? "HDR10" : (has_word(s, "hdr") && !dv) ? "HDR" : has_word(s, "hlg") ? "HLG" : "";
   snprintf(out, cap, "%s%s%s", dv ? "DV" : "", dv && *h ? " · " : "", h);
+}
+const char *best_vcodec_of(const char *label) {
+  char s[2048]; lower(label, s, sizeof s); blank(s, "._-[]()");
+  if (has_word(s, "av1")) return "AV1";
+  if (has_word(s, "hevc") || has_word(s, "x265") || has_word(s, "h265") || strstr(s, "h 265")) return "HEVC";
+  if (has_word(s, "x264") || has_word(s, "h264") || strstr(s, "h 264") || has_word(s, "avc")) return "H.264";
+  if (has_word(s, "vp9")) return "VP9";
+  return "";
+}
+const char *best_source_of(const char *label) {
+  char s[2048]; lower(label, s, sizeof s); blank(s, "._-[]()");
+  if (strstr(s, "remux")) return "REMUX";
+  if (strstr(s, "bluray") || strstr(s, "blu ray") || strstr(s, "bdrip") || strstr(s, "brrip")) return "BluRay";
+  if (strstr(s, "webdl") || strstr(s, "web dl")) return "WEB-DL";
+  if (strstr(s, "webrip") || has_word(s, "web")) return "WEBRip";
+  if (strstr(s, "hdtv")) return "HDTV";
+  return "";
 }
 /* "dts", the web's " ?-?", then what must follow (and a word end after it when asked) */
 static int dts_then(const char *s, const char *tail, int end) {
@@ -101,13 +123,19 @@ void best_audio_of(const char *label, char *out, size_t cap) {
   const char *au = "";
   if (strstr(s, "truehd")) au = "TrueHD"; else if (dts_then(s, "x", 1)) au = "DTS:X"; else if (dts_hd_ma(s) || dts_then(s, "ma", 1)) au = "DTS-HD MA";
   else if (dts_then(s, "hd", 0)) au = "DTS-HD"; else if (has_word(s, "dts")) au = "DTS";
-  else if (find_w(s, "ddp", 1, 0) || strstr(s, "dd+") || strstr(s, "eac3") || strstr(s, "e-ac3") || strstr(s, "eac-3") || strstr(s, "e-ac-3") || strstr(s, "dolby digital plus")) au = "EAC3";
+  else if (find_w(s, "ddp", 1, 0) || strstr(s, "dd+") || strstr(s, "eac3") || strstr(s, "e-ac3") || strstr(s, "eac-3") || strstr(s, "e-ac-3") || strstr(s, "dolby digital plus")) au = "DD+";
   else if (has_word(s, "dd") || codec_ch(s, "dd", 1) || has_word(s, "ac3") || has_word(s, "ac-3") || strstr(s, "dolby digital")) au = "AC3";
-  else if (has_word(s, "aac") || codec_ch(s, "aac", 0) || strstr(s, "aac2")) au = "AAC"; else if (has_word(s, "opus")) au = "Opus"; else if (has_word(s, "flac")) au = "FLAC"; else if (has_word(s, "mp3")) au = "MP3";
+  else if (has_word(s, "aac") || codec_ch(s, "aac", 0) || strstr(s, "aac2")) au = "AAC"; else if (has_word(s, "opus")) au = "Opus"; else if (has_word(s, "flac")) au = "FLAC"; else if (has_word(s, "lpcm") || has_word(s, "pcm")) au = "PCM"; else if (has_word(s, "mp3")) au = "MP3";
   int atmos = strstr(s, "atmos") != NULL; char a[24]; snprintf(a, sizeof a, "%s%s%s", au, *au && atmos ? " " : "", atmos ? "Atmos" : "");
-  /* channels: the first "5 1" not glued to another number */
+  /* channels: the first "5 1" / "7 1" / "2 0" not followed by GB/MB/GiB/MiB size units */
   char ch[8] = "";
-  if (*a) for (const char *p = s; *p; p++) if (p[0] >= '1' && p[0] <= '9' && (p == s || (!is_dig((unsigned char)p[-1]) && p[-1] != '.')) && (p[1] == ' ' || p[1] == '.') && (p[2] == '0' || p[2] == '1') && !is_dig((unsigned char)p[3])) { snprintf(ch, sizeof ch, "%c.%c", p[0], p[2]); break; }
+  if (*a) for (const char *p = s; *p; p++) {
+    if (p[0] >= '1' && p[0] <= '9' && (p == s || (!is_dig((unsigned char)p[-1]) && p[-1] != '.' && p[-1] != 'v')) && (p[1] == ' ' || p[1] == '.') && (p[2] == '0' || p[2] == '1') && !is_dig((unsigned char)p[3])) {
+      const char *q = p + 3; while (*q == ' ') q++;
+      if (!strncmp(q, "gb", 2) || !strncmp(q, "gib", 3) || !strncmp(q, "mb", 2) || !strncmp(q, "mib", 3)) continue;
+      snprintf(ch, sizeof ch, "%c.%c", p[0], p[2]); break;
+    }
+  }
   snprintf(out, cap, "%s%s%s", a, ch[0] ? " " : "", ch);
 }
 /* the file size in MB from "29.26 GB", "700 MB", "1,4 GiB" */
@@ -127,9 +155,12 @@ static double size_mb(const char *t) {
 }
 static int ci_eq(const char *p, const char *w) { for (; *w; p++, w++) { char c = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p; if (c != *w) return 0; } return 1; }
 static int num_at(const char *p) { long v = 0; while (is_dig((unsigned char)*p) && v < 100000000) v = v * 10 + (*p++ - '0'); return (int)v; }
-/* the seeds a torrent stream announces ("👤 484", "Seeders: 12", "12 seeds"), -1 when it does not say */
+/* the seeds a torrent stream announces ("👤 484", "👥 163", "🌱 50", "Seeders: 12", "12 seeds"), -1 when it does not say */
 static int seeds_of(const char *t) {
-  for (const char *p = t; (p = strstr(p, "\xf0\x9f\x91\xa4")); p++) { const char *q = p + 4; while (*q == ' ') q++; if (is_dig((unsigned char)*q)) return num_at(q); }
+  static const char *const EM[] = { "\xf0\x9f\x91\xa4", "\xf0\x9f\x91\xa5", "\xf0\x9f\x8c\xb1" };
+  for (size_t e = 0; e < sizeof EM / sizeof EM[0]; e++) {
+    for (const char *p = t; (p = strstr(p, EM[e])); p += 4) { const char *q = p + 4; while (*q == ' ' || *q == ':') q++; if (is_dig((unsigned char)*q)) return num_at(q); }
+  }
   for (const char *p = t; *p; p++) {
     if (!ci_eq(p, "seed") || (p > t && wch((unsigned char)p[-1]))) continue;
     const char *q = p + 4; if (ci_eq(q, "er")) q += 2; if (*q == 's' || *q == 'S') q++; while (*q == ' ') q++; if (*q == ':' || *q == '=') q++; while (*q == ' ') q++;
@@ -137,6 +168,11 @@ static int seeds_of(const char *t) {
   }
   for (const char *p = t; *p; p++) { if (!is_dig((unsigned char)*p)) continue; const char *q = p; while (is_dig((unsigned char)*q)) q++; while (*q == ' ') q++; if (ci_eq(q, "seed")) return num_at(p); }
   return -1;
+}
+int best_seeds_of(const Stream *s) {
+  if (!s) return -1;
+  char t[2048]; best_stream_info(s, t, sizeof t);
+  return seeds_of(t);
 }
 static int res_n(const char *r) { return !strcmp(r, "4K") ? 2160 : !strcmp(r, "1440p") ? 1440 : !strcmp(r, "1080p") ? 1080 : !strcmp(r, "720p") ? 720 : !strcmp(r, "SD") ? 480 : 0; }
 static double by_res(int r, double r2160, double r1440, double r1080, double r720, double r480) { return r == 2160 ? r2160 : r == 1440 ? r1440 : r == 1080 ? r1080 : r == 720 ? r720 : r480; }
@@ -222,7 +258,7 @@ static int lang_score(const char *raw, const char *l) { int ia = lang_index(pref
 static const char *ui_to_lang3(const char *u) {
   if (!u || !*u) return "";
   static const struct { const char *u, *c; } M[] = {
-    { "hu", "hun" }, { "de", "ger" }, { "fr", "fre" }, { "es", "spa" }, { "it", "ita" },
+    { "en", "eng" }, { "hu", "hun" }, { "de", "ger" }, { "fr", "fre" }, { "es", "spa" }, { "it", "ita" },
     { "pt", "por" }, { "pl", "pol" }, { "ru", "rus" }, { "uk", "ukr" }, { "tr", "tur" },
     { "ar", "ara" }, { "nl", "dut" }, { "hi", "hin" }, { "ja", "jpn" }, { "ko", "kor" },
     { "zh", "chi" }, { "sv", "swe" }, { "he", "heb" }, { "cs", "cze" }, { "sk", "slo" },
@@ -287,16 +323,36 @@ int best_stream_res(const Stream *s) {
   char t[2048]; best_stream_info(s, t, sizeof t);
   return res_n(best_res_of(t));
 }
+static int is_uncached_text(const char *nt) {
+  return strstr(nt, "download]") || strstr(nt, "uncached") || strstr(nt, "not cached") || strstr(nt, "needs to download")
+    || strstr(nt, "[dl]") || strstr(nt, "\xe2\x8f\xb3") || strstr(nt, "\xe2\x8c\x9b") || strstr(nt, "\xe2\xac\x87") || strstr(nt, "\xf0\x9f\x94\x84") || strstr(nt, "\xe2\x98\x81");
+}
 int best_stream_cached(const Stream *s) {
   if (!s || s->p2p || !s->url[0]) return 0;
-  char raw[1100], nt[1100]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt);
-  if (strstr(nt, "download]") || strstr(nt, "uncached") || strstr(nt, "needs to download") || strstr(nt, "\xe2\x8f\xb3")) return 0;
+  char raw[1280], nt[1280]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt);
+  if (is_uncached_text(nt)) return 0;
   return 1;
+}
+const char *best_service_of(const Stream *s) {
+  if (!s || s->p2p || !s->url[0]) return "";
+  char raw[1280], nt[1280]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt);
+  if (is_uncached_text(nt)) return "Uncached";
+  if (strstr(nt, "[rd") || strstr(nt, "rd+") || strstr(nt, "realdebrid") || strstr(nt, "real-debrid")) return "RD+";
+  if (strstr(nt, "[tb") || strstr(nt, "tb+") || strstr(nt, "torbox")) return "TB+";
+  if (strstr(nt, "[ad") || strstr(nt, "ad+") || strstr(nt, "alldebrid")) return "AD+";
+  if (strstr(nt, "[pm") || strstr(nt, "pm+") || strstr(nt, "premiumize")) return "PM+";
+  if (strstr(nt, "[ed") || strstr(nt, "ed+") || strstr(nt, "easydebrid")) return "ED+";
+  if (strstr(nt, "[oc") || strstr(nt, "oc+") || strstr(nt, "offcloud")) return "OC+";
+  if (strstr(nt, "[dl") || strstr(nt, "debrid-link") || strstr(nt, "debridlink")) return "DL+";
+  if (strstr(nt, "instant") || strstr(nt, "cached") || strstr(nt, "\xe2\x9a\xa1")) return "Instant";
+  return "Instant";
 }
 double best_stream_mb(const Stream *s) {
   if (!s) return 0;
   char t[2048]; best_stream_info(s, t, sizeof t);
-  return size_mb(t);
+  double mb = size_mb(t);
+  if (mb <= 0 && s->size > 0) mb = s->size / (1024.0 * 1024.0);
+  return mb;
 }
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {
   char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");

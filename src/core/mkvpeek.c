@@ -335,7 +335,8 @@ static void *pk_thread(void *arg) {
               res.dvProfile = tr->dvProfile; res.dvEl = tr->dvEl;
             } else if (tr->type == 2 && res.naudio < 8) {
               char lg[8], ch[12] = ""; pk_lang_up(tr->bcp[0] ? tr->bcp : tr->lang, lg, sizeof lg);
-              if (tr->channels >= 3) snprintf(ch, sizeof ch, " %d.1", tr->channels - 1);
+              if (tr->channels == 6) snprintf(ch, sizeof ch, " 5.1");
+              else if (tr->channels == 8) snprintf(ch, sizeof ch, " 7.1");
               else if (tr->channels > 0) snprintf(ch, sizeof ch, " %d.0", tr->channels);
               snprintf(res.audio[res.naudio++], sizeof res.audio[0], "%s %s%s", lg, pk_acodec(tr->codec), ch);
             } else if (tr->type == 17 && res.nsubs < 16) {

@@ -31,4 +31,6 @@ void qrcard_show_trakt(void (*onClose)(int hasKey, void *ud), void *ud);
 void qrcard_show_ai(void (*onClose)(int hasKey, void *ud), void *ud);
 /* Settings > Playback > Torrent server: its page (this device only) */
 void qrcard_show_tserver(void (*onClose)(void *ud), void *ud);
+/* Settings > Tracking: connect SIMKL, MDBList, AniList, WeTrakr, or PublicMetaDB via phone QR */
+void qrcard_show_tracker(int svc, void (*onClose)(int connected, void *ud), void *ud);
 #endif

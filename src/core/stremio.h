@@ -15,6 +15,7 @@
 /* a catalog entry / library card */
 typedef struct {
   char id[SB_ID], type[16], name[256], poster[512], background[512], logo[512], description[1024], metaLine[96];
+  char genres[96], status[24], cert[16], origLang[8]; /* pre-detail badge fields (genres, release status, cert, original language) */
   char videoId[SB_VID]; float progress, left; int cw;
   int ep; char epName[256];      /* an episode card on a title page: its menu offers the streams */
   int newEp; double airAt;       /* Continue Watching: new episodes out since it was watched; Upcoming: when it airs */
@@ -41,6 +42,8 @@ int  sb_session_check(const cJSON *answer); /* an API answer saying the session 
 int  sb_session_gone_take(void);           /* 1 once after the session was found gone: the app opens the sign-in */
 void sb_forget_local(void);   /* this TV signs out (its kept account, addons, library), the session itself left alone */
 void sb_profiles_init(void);   /* once, before the account is entered: what a switch of person starts again (core) */
+double sb_watched_frac(void);  /* configured watched threshold as 0.70..0.98 (shared by player, CW, scrobblers) */
+void sb_meta_invalidate(void); /* drop in-memory meta cache when metaSource or language changes */
 int  sb_hidden_id(const char *id);   /* the app's own entries in the account (sealed, or plain from before): never a title in any list */
 void sb_sync_addons(void (*cb)(int changed, void *ud), void *ud); /* changed: 1 the list changed, 0 the same, -1 the account didn't answer, -2 signed out */
 void sb_addon_sync_counts(int *added, int *removed); /* the last sync's addons in and out */

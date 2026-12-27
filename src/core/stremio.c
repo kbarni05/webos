@@ -156,6 +156,15 @@ static void def_set(CatalogDef *d, const char *title, const char *type, const ch
 /* every installed catalog a board can show, in addon order (as the official board): one asked with nothing chosen,
    or with the first option of each required property (Cinemeta's "year" with this year); never one that needs a
    search or a list of ids. from: how many to pass over first */
+static void cat_title(char *out, size_t cap, const char *nm, const char *ctype) {
+  if (!nm || !*nm) { copy_str(out, cap, type_label(ctype)); return; }
+  /* First try combined English key ("Popular · Movies", "Top Rated · Series") before translating parts */
+  const char *enType = !strcmp(ctype, "movie") ? "Movies" : !strcmp(ctype, "series") ? "Series" : ctype;
+  char fullEn[96]; snprintf(fullEn, sizeof fullEn, "%s · %s", nm, enType);
+  const char *trFull = T(fullEn);
+  if (trFull != fullEn && strcmp(trFull, fullEn)) { copy_str(out, cap, trFull); return; }
+  snprintf(out, cap, "%s · %s", T(nm), type_label(ctype));
+}
 static int adult_skip(const cJSON *ad, const cJSON *cat);
 static int board_defs(CatalogDef *out, int max, int from) {
   int n = 0, seen = 0; cJSON *a = sb_addons(); const cJSON *ad; if (!a) return 0; int ai = 0;
@@ -164,7 +173,7 @@ static int board_defs(CatalogDef *out, int max, int from) {
       const char *ctype = js_str(cat, "type", NULL), *cid = js_str(cat, "id", NULL);
       if (ctype && cid && *ctype && *cid && js_bool(cat, "showInHome", 1) && addon_cat_accepts(cat, NULL, 0) && seen++ >= from && n < max) {
         CatalogDef *d = &out[n++]; const char *nm = js_str(cat, "name", ""); char title[96], key[48], path[SB_ADDON_REQ], te[96], ie[300];
-        snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ctype)); { const char *aid = js_str(js_obj(ad, "manifest"), "id", NULL); unsigned long long h = 1469598103934665603ull; const char *parts[3] = { aid ? aid : base, ctype, cid }; /* (stable: an addon installed or removed elsewhere in the list changes no other catalog's key) */
+        cat_title(title, sizeof title, nm, ctype); { const char *aid = js_str(js_obj(ad, "manifest"), "id", NULL); unsigned long long h = 1469598103934665603ull; const char *parts[3] = { aid ? aid : base, ctype, cid }; /* (stable: an addon installed or removed elsewhere in the list changes no other catalog's key) */
           for (int q = 0; q < 3; q++) { for (const char *c = parts[q]; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull; h = (h ^ 0x1f) * 1099511628211ull; }
           snprintf(key, sizeof key, "h%016llx", h); }
         addon_urlenc(ctype, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
@@ -336,7 +345,7 @@ int sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre
     if (cats) cJSON_ArrayForEach(cat, cats) { if (adult_skip(ad, cat)) { ci++; continue; } const char *ct = js_str(cat, "type", ""), *cid = js_str(cat, "id", ""); const cJSON *opts = NULL;
       if (n < max && *cid && type_ok(ct, type) && addon_cat_extra(cat, "genre", NULL, &opts, NULL) && opts && has_opt(opts, genre) && addon_cat_accepts(cat, G, 1)) {
         char ex[200] = "", title[96], key[48], path[SB_ADDON_REQ], te[96], ie[300]; const char *nm = js_str(cat, "name", ""); addon_extra_add(ex, sizeof ex, "genre", genre);
-        snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ct)); snprintf(key, sizeof key, "f%d_%d", ai, ci);
+        cat_title(title, sizeof title, nm, ct); snprintf(key, sizeof key, "f%d_%d", ai, ci);
         addon_urlenc(ct, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
         def_set(&out[n], title, ct, path, ex, addon_cat_extra(cat, "skip", NULL, NULL, NULL), key); def_q(&out[n], aq); n++; }
       ci++; }
@@ -364,9 +373,27 @@ void sb_meta_line(const cJSON *m, char *out, size_t cap) {
 void sb_fill_item(Item *it, const cJSON *m, const char *type) {
   memset(it, 0, sizeof *it);
   copy_str(it->id, sizeof it->id, js_str(m, "id", js_str(m, "_id", ""))); copy_str(it->type, sizeof it->type, js_str(m, "type", type ? type : ""));
-  copy_str(it->name, sizeof it->name, js_str(m, "name", "")); copy_str(it->poster, sizeof it->poster, js_str(m, "poster", "")); copy_str(it->background, sizeof it->background, js_str(m, "background", ""));
+  const char *locN = js_str(m, "locName", "");
+  copy_str(it->name, sizeof it->name, *locN ? locN : js_str(m, "name", ""));
+  copy_str(it->poster, sizeof it->poster, js_str(m, "poster", "")); copy_str(it->background, sizeof it->background, js_str(m, "background", ""));
   copy_str(it->logo, sizeof it->logo, js_str(m, "logo", "")); copy_str(it->description, sizeof it->description, js_str(m, "description", ""));
   const char *ml = js_str(m, "metaLine", NULL); if (ml) copy_str(it->metaLine, sizeof it->metaLine, ml); else sb_meta_line(m, it->metaLine, sizeof it->metaLine); /* the cached slim list keeps it ready-made */
+  { const char *gs = js_str(m, "genresLine", NULL);
+    if (gs && *gs) copy_str(it->genres, sizeof it->genres, gs);
+    else {
+      const cJSON *ga = js_arr(m, "genres"), *g; size_t o = 0; int ng = 0;
+      if (!ga) ga = js_arr(m, "genre");
+      cJSON_ArrayForEach(g, ga) {
+        if (!cJSON_IsString(g) || !g->valuestring[0] || ng >= 2) continue;
+        o += (size_t)snprintf(it->genres + o, sizeof it->genres - o, "%s%s", ng ? " · " : "", g->valuestring);
+        if (o >= sizeof it->genres) o = sizeof it->genres - 1;
+        ng++;
+      }
+    }
+    copy_str(it->status, sizeof it->status, js_str(m, "status", ""));
+    copy_str(it->cert, sizeof it->cert, js_str(m, "certification", js_str(m, "cert", "")));
+    copy_str(it->origLang, sizeof it->origLang, js_str(m, "origLang", js_str(m, "original_language", "")));
+  }
   { const char *ps = js_str(m, "posterShape", ""); it->shape = !strcmp(ps, "landscape") ? 1 : !strcmp(ps, "square") ? 2 : 0; } /* (#116: the card's shape, as the addon asks) */
 }
 void itemlist_free(ItemList *l) { if (l) { free(l->items); free(l); } }
@@ -427,7 +454,7 @@ static void on_catalog(int st, const unsigned char *b, size_t len, void *ud) {
     /* the slim list is what is cached; a copy under 12 h old stays on screen (the fresh order shows next launch) */
     cJSON *slim = cJSON_CreateArray(); for (int i = 0; i < l->n; i++) { Item *it = &l->items[i]; cJSON *o = cJSON_CreateObject();
       cJSON_AddStringToObject(o, "id", it->id); cJSON_AddStringToObject(o, "type", it->type); cJSON_AddStringToObject(o, "name", it->name); cJSON_AddStringToObject(o, "poster", it->poster);
-      cJSON_AddStringToObject(o, "background", it->background); cJSON_AddStringToObject(o, "logo", it->logo); cJSON_AddStringToObject(o, "description", it->description); if (it->shape) cJSON_AddStringToObject(o, "posterShape", it->shape == 1 ? "landscape" : "square"); /* (#116: only when not a poster: a plain list's copy stays as it was) */ cJSON_AddStringToObject(o, "metaLine", it->metaLine); cJSON_AddItemToArray(slim, o); }
+      cJSON_AddStringToObject(o, "background", it->background); cJSON_AddStringToObject(o, "logo", it->logo); cJSON_AddStringToObject(o, "description", it->description); if (it->shape) cJSON_AddStringToObject(o, "posterShape", it->shape == 1 ? "landscape" : "square"); if (it->genres[0]) cJSON_AddStringToObject(o, "genresLine", it->genres); if (it->status[0]) cJSON_AddStringToObject(o, "status", it->status); if (it->cert[0]) cJSON_AddStringToObject(o, "cert", it->cert); if (it->origLang[0]) cJSON_AddStringToObject(o, "origLang", it->origLang); cJSON_AddStringToObject(o, "metaLine", it->metaLine); cJSON_AddItemToArray(slim, o); }
     char *txt = cJSON_PrintUnformatted(slim); cJSON_Delete(slim);
     int same = r->cachedJson && !strcmp(r->cachedJson, txt);
     int fresh = r->cachedJson && cat_kept_fresh(r->key, j, r->type) && !shape_new(r->cachedJson, txt);
@@ -450,7 +477,7 @@ static void cat_work(CatJob *k) {
     ItemList *l = list_from_metas(metas, r->type, r->n);
     cJSON *slim = cJSON_CreateArray(); for (int i = 0; i < l->n; i++) { Item *it = &l->items[i]; cJSON *o = cJSON_CreateObject();
       cJSON_AddStringToObject(o, "id", it->id); cJSON_AddStringToObject(o, "type", it->type); cJSON_AddStringToObject(o, "name", it->name); cJSON_AddStringToObject(o, "poster", it->poster);
-      cJSON_AddStringToObject(o, "background", it->background); cJSON_AddStringToObject(o, "logo", it->logo); cJSON_AddStringToObject(o, "description", it->description); if (it->shape) cJSON_AddStringToObject(o, "posterShape", it->shape == 1 ? "landscape" : "square"); /* (#116: only when not a poster: a plain list's copy stays as it was) */ cJSON_AddStringToObject(o, "metaLine", it->metaLine); cJSON_AddItemToArray(slim, o); }
+      cJSON_AddStringToObject(o, "background", it->background); cJSON_AddStringToObject(o, "logo", it->logo); cJSON_AddStringToObject(o, "description", it->description); if (it->shape) cJSON_AddStringToObject(o, "posterShape", it->shape == 1 ? "landscape" : "square"); if (it->genres[0]) cJSON_AddStringToObject(o, "genresLine", it->genres); if (it->status[0]) cJSON_AddStringToObject(o, "status", it->status); if (it->cert[0]) cJSON_AddStringToObject(o, "cert", it->cert); if (it->origLang[0]) cJSON_AddStringToObject(o, "origLang", it->origLang); cJSON_AddStringToObject(o, "metaLine", it->metaLine); cJSON_AddItemToArray(slim, o); }
     char *txt = cJSON_PrintUnformatted(slim); cJSON_Delete(slim);
     k->same = r->cachedJson && txt && !strcmp(r->cachedJson, txt);
     k->fresh = r->cachedJson && cat_kept_fresh(r->key, k->j, r->type) && !shape_new(r->cachedJson, txt);
@@ -587,16 +614,26 @@ void sb_fmt_runtime(int mn, char *out, size_t cap) {
 }
 
 /* ---- metadata cache ------------------------------------------------------------------------ */
-typedef struct { char key[SB_ID + 32]; cJSON *meta; unsigned use, gen; } MetaEnt; /* gen: the addons' setup it came under */
+typedef struct { char key[SB_ID + 32]; cJSON *meta; unsigned use, gen; } MetaEnt; /* gen: addons + metaSource setup */
 static MetaEnt metaMem[40]; static unsigned metaUse, metaVer = 1; /* metaVer: bumps whenever an entry comes or goes */
-static int meta_slot(const char *type, const char *id) { char k[SB_ID + 32]; snprintf(k, sizeof k, "%s_%s", type, id); unsigned g = addon_gen(); for (int i = 0; i < 40; i++) if (metaMem[i].meta && metaMem[i].gen == g && !strcmp(metaMem[i].key, k)) { metaMem[i].use = ++metaUse; return i; } return -1; }
+static unsigned meta_gen(void) {
+  unsigned g = addon_gen();
+  const char *ms = store_get("metaSource", "auto");
+  for (const char *p = ms; *p; p++) g = (g ^ (unsigned char)*p) * 16777619u;
+  return g;
+}
+void sb_meta_invalidate(void) {
+  for (int i = 0; i < 40; i++) { cJSON_Delete(metaMem[i].meta); metaMem[i].meta = NULL; metaMem[i].gen = 0; }
+  metaVer++;
+}
+static int meta_slot(const char *type, const char *id) { char k[SB_ID + 32]; snprintf(k, sizeof k, "%s_%s", type, id); unsigned g = meta_gen(); for (int i = 0; i < 40; i++) if (metaMem[i].meta && metaMem[i].gen == g && !strcmp(metaMem[i].key, k)) { metaMem[i].use = ++metaUse; return i; } return -1; }
 cJSON *sb_meta_cached(const char *type, const char *id) { int i = meta_slot(type, id); return i >= 0 ? metaMem[i].meta : NULL; }
-static void meta_put(const char *k, cJSON *m) { metaVer++; unsigned g = addon_gen(); int slot = -1;
+static void meta_put(const char *k, cJSON *m) { metaVer++; unsigned g = meta_gen(); int slot = -1;
   for (int i = 0; i < 40; i++) if (metaMem[i].meta && metaMem[i].gen == g && !strcmp(metaMem[i].key, k)) { slot = i; break; } /* replace stale disk copy in place */
   if (slot < 0) { slot = 0; unsigned old = 0xffffffffu; for (int i = 0; i < 40; i++) { if (!metaMem[i].meta) { slot = i; break; } if (metaMem[i].use < old) { old = metaMem[i].use; slot = i; } } }
   if (metaMem[slot].meta) cJSON_Delete(metaMem[slot].meta); copy_str(metaMem[slot].key, sizeof metaMem[slot].key, k); metaMem[slot].meta = m; metaMem[slot].use = ++metaUse; metaMem[slot].gen = g; }
-/* a title page's disk copy: under the addons' setup too */
-static void meta_ck(char *out, size_t cap, const char *key) { snprintf(out, cap, "meta%08x:%s", addon_gen(), key); }
+/* a title page's disk copy: under the addons + metaSource setup */
+static void meta_ck(char *out, size_t cap, const char *key) { snprintf(out, cap, "meta%08x:%s", meta_gen(), key); }
 #define META_BASES 8
 #define META_RESCUE_MS 5000 /* an addon a worker has been on this long is taken for stuck */
 /* The addons are asked in turn as before, and the first answer is the one the caller gets (once). For an IMDb id
@@ -648,6 +685,7 @@ static void on_meta(int st, const unsigned char *b, size_t n, void *ud) {
   MetaReq *r = ud; r->cur = 0; cJSON *j = st >= 200 && st < 300 ? net_json(b) : NULL; cJSON *m = j ? cJSON_DetachItemFromObjectCaseSensitive(j, "meta") : NULL; net_json_free(j);
   fprintf(stderr, "[meta] %s %s: %s answered %s in %u ms\n", r->type, r->id, r->who, cJSON_IsObject(m) ? "its page" : st >= 200 && st < 300 ? "no page" : st > 0 ? "an HTTP error" : "nothing", (unsigned)(SDL_GetTicks() - r->at)); /* (which addon gave a title page, and how fast) */
   if (!cJSON_IsObject(m)) { cJSON_Delete(m); meta_try(r); return; }
+  if (strcmp(r->who, "cinemeta")) cJSON_AddNumberToObject(m, "_fromAddon", 1);
   if (r->won) { /* Cinemeta came first: the page keeps that one; this addon's answer is kept on disk for the next start */
     char ck[SB_ID + 48]; meta_ck(ck, sizeof ck, r->key); cache_write(ck, b, n); r->addonGot = 1; cJSON_Delete(m); meta_release(r); return; }
   meta_publish(r, m, b, n); meta_release(r);
@@ -681,12 +719,12 @@ static void on_meta_disk(int st, const unsigned char *b, size_t n, void *ud) {
 void sb_meta(const char *type, const char *id, void (*cb)(cJSON *, void *), void *ud) {
   cJSON *m = sb_meta_cached(type, id); if (m) { cb(m, ud); return; }
   MetaReq *r = calloc(1, sizeof *r); copy_str(r->type, sizeof r->type, type); copy_str(r->id, sizeof r->id, id); snprintf(r->key, sizeof r->key, "%s_%s", type, id); r->cb = cb; r->ud = ud; r->refs = 1;
-  cJSON *a = sb_addons(); const cJSON *ad; int cine = 0, addonFirst = !strcmp(store_get("metaSource", "auto"), "addon");
+  cJSON *a = sb_addons(); const cJSON *ad; int cine = 0, addonFirst = strcmp(store_get("metaSource", "auto"), "tmdb") != 0;
   if (a) {
     for (int pass = 0; pass < (addonFirst ? 2 : 1); pass++) cJSON_ArrayForEach(ad, a) {
       if (r->nb >= META_BASES || !addon_serves(ad, "meta", type, id)) continue;
       char base[SB_ADDON_BASE]; addon_base(ad, base, sizeof base); int isC = !strcmp(base, CINEMETA);
-      if (addonFirst && ((pass == 0 && isC) || (pass == 1 && !isC))) continue; /* (addon priority: custom meta addons e.g. AIOMetadata before Cinemeta) */
+      if (addonFirst && ((pass == 0 && isC) || (pass == 1 && !isC))) continue; /* custom meta addons (AIOMetadata / TMDB Addon) before Cinemeta in both Auto and Addon modes */
       copy_str(r->bases[r->nb], SB_ADDON_BASE, base); addon_query(ad, r->qs[r->nb], SB_ADDON_Q); if (isC) cine = 1; r->nb++; } }
   if (sb_is_imdb(id) && !cine && r->nb < META_BASES && (!strcmp(type, "movie") || !strcmp(type, "series"))) copy_str(r->bases[r->nb++], SB_ADDON_BASE, CINEMETA);
   for (int i = 0; i < r->nb; i++) if (!strcmp(r->bases[i], CINEMETA)) r->hasCine = 1; /* (a rescue only asks Cinemeta sooner, never in addition) */
@@ -706,7 +744,7 @@ int lib_has(const char *id) { cJSON *it = lib_get(id); return it && !js_bool(it,
 void lib_invalidate(void) { libVer++; }
 /* the person in use changed (profiles): what keeps a person's state outside the store starts again (their Trakt link,
    their marks, the rows from Trakt, the new episodes of their library) */
-static void on_person(void) { scrobble_reload(); tw_reload(); traktrows_forget(); libVer++; notify_refresh(); }
+static void on_person(void) { extern void tracking_reload(void); scrobble_reload(); tw_reload(); traktrows_forget(); tracking_reload(); libVer++; notify_refresh(); }
 void sb_profiles_init(void) { profiles_on_switch(on_person); profsync_init(); }
 unsigned lib_version(void) { return libVer; }
 static void push_raw(cJSON *it) { /* to the account's library (callers say it is the real one) */
@@ -769,11 +807,17 @@ typedef struct { cJSON *it; double at; int newEp; char vid[SB_VID]; const TwPlay
 #define TW_NEWER 60000.0 /* ms: Trakt's position counts as the newer only this much after the library's (our own pause reaches Trakt a moment after the library) */
 static double lib_last_ms(const cJSON *l) { return tms(cJSON_GetObjectItemCaseSensitive(js_obj(l, "state"), "lastWatched")); }
 static int cmp_cw(const void *a, const void *b) { double x = ((const CwPick *)a)->at, y = ((const CwPick *)b)->at; return x < y ? 1 : x > y ? -1 : 0; }
+double sb_watched_frac(void) {
+  int p = atoi(store_get("watchedPct", "90"));
+  if (p < 70 || p > 98) p = 90;
+  return p / 100.0;
+}
 int lib_cw_items(ItemList *out) {
+  double wf = sb_watched_frac();
   cJSON *lib = lib_arr(); const TwPlay *tp = NULL; int ntp = tw_plays(&tp); int cap = cJSON_GetArraySize(lib) + ntp, n = 0; const cJSON *it; CwPick *p = calloc((size_t)(cap ? cap : 1), sizeof *p); if (!p) { out->items = calloc(1, sizeof(Item)); out->n = 0; return 0; }
   cJSON_ArrayForEach(it, lib) { const cJSON *s = js_obj(it, "state"); const char *ty = js_str(it, "type", "");
     if (!strcmp(ty, "other") || !strcmp(ty, "tv") || !strcmp(ty, "channel") || (js_bool(it, "removed", 0) && !js_bool(it, "temp", 0)) || !js_str(it, "name", "")[0]) continue; /* (live channels: never, as in the official apps) */
-    double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); int part = to > 0 && !(d > 0 && to > d * 0.96);
+    double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); int part = to > 0 && !(d > 0 && to >= d * wf);
     char vid[SB_VID] = ""; double newest = 0; int ne = notify_new(it, vid, sizeof vid, &newest);
     if (!part && !ne) continue;
     if (notify_cw_hidden(it, ne ? newest : 0)) continue; /* dismissed by hand, nothing new since */
@@ -795,14 +839,14 @@ int lib_cw_items(ItemList *out) {
     item_from_lib(o, p[i].it); o->cw = 1; o->newEp = p[i].newEp;
     if (p[i].tw) { copy_str(o->videoId, sizeof o->videoId, p[i].tw->vid); o->progress = p[i].tw->pct; o->left = 0; continue; } /* (Trakt's is the newer: where it was paused) */
     const cJSON *s = js_obj(p[i].it, "state"); double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0);
-    if (p[i].newEp && !(to > 0 && !(d > 0 && to > d * 0.96))) { snprintf(o->videoId, sizeof o->videoId, "%s", p[i].vid); o->progress = 0; o->left = 0; } } /* nothing part watched: the first new episode, from its start */
+    if (p[i].newEp && !(to > 0 && !(d > 0 && to >= d * wf))) { snprintf(o->videoId, sizeof o->videoId, "%s", p[i].vid); o->progress = 0; o->left = 0; } } /* nothing part watched: the first new episode, from its start */
   free(p); return n;
 }
 int lib_cw_info(const Item *it, CwInfo *out) {
   cJSON *l = lib_get(it->id); const cJSON *s = js_obj(l, "state");
   const TwPlay *t = tw_play_of(it->id); if (t && (double)t->at * 1000 > (s ? lib_last_ms(l) : 0) + TW_NEWER) { copy_str(out->vid, sizeof out->vid, t->vid); out->pct = t->pct; out->leftMin = 0; return 1; } /* (Trakt's pause is the newer) */
   if (!s) return 0;
-  double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); if (!(to > 0) || !(d > 0) || to > d * 0.96) return 0;
+  double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); if (!(to > 0) || !(d > 0) || to >= d * sb_watched_frac()) return 0;
   const char *vid = js_str(s, "video_id", ""); if (!strcmp(it->type, "series") && !*vid) return 0;
   copy_str(out->vid, sizeof out->vid, *vid ? vid : it->id); out->pct = (float)(to / d); out->leftMin = (float)((d - to) / 60000.0); return 1;
 }
@@ -823,7 +867,7 @@ void lib_set_progress(const char *id, const Item *it, const char *vid, double to
   }
   if (js_bool(l, "removed", 0) && !js_bool(l, "temp", 0) && to > 0) { set_bool(l, "temp", 1); fprintf(stderr, "[lib] %s: out of the library and watched again: back in Continue Watching\n", id); } /* (as the official apps: watched again, it is in Continue Watching, still not in the library) */
   char iso[40]; now_iso(iso, sizeof iso);
-  if (to > 0 && !(dur > 0 && to > dur * 0.96)) { cJSON_DeleteItemFromObjectCaseSensitive(s, "flaggedWatched"); cJSON_AddNumberToObject(s, "flaggedWatched", 0); } /* (#166: rewatching a previously watched movie midway clears stale watched flag) */
+  if (to > 0 && !(dur > 0 && to >= dur * sb_watched_frac())) { cJSON_DeleteItemFromObjectCaseSensitive(s, "flaggedWatched"); cJSON_AddNumberToObject(s, "flaggedWatched", 0); } /* (#166: rewatching a previously watched movie midway clears stale watched flag) */
   cJSON_DeleteItemFromObjectCaseSensitive(s, "timeOffset"); cJSON_AddNumberToObject(s, "timeOffset", to); cJSON_DeleteItemFromObjectCaseSensitive(s, "duration"); cJSON_AddNumberToObject(s, "duration", dur);
   cJSON_DeleteItemFromObjectCaseSensitive(s, "video_id"); cJSON_AddStringToObject(s, "video_id", vid ? vid : ""); cJSON_DeleteItemFromObjectCaseSensitive(s, "lastWatched"); cJSON_AddStringToObject(s, "lastWatched", iso);
   /* kept here every time; sent to the account at most once a minute, and at a pause, the close and the end
@@ -1024,8 +1068,8 @@ static void series_mark_ep(cJSON *l, const cJSON *videos, const char *vid, int o
   }
 }
 static void series_mark_all(cJSON *l, const cJSON *videos, int on) {
-  double now = (double)time(NULL) * 1000; static const char *ids[2048]; int n = 0; const cJSON *v;
-  cJSON_ArrayForEach(v, videos) { if (on && ep_special(v)) continue; double r = ep_aired(v); if (on && (!r || r > now)) continue; if (n < 2048) ids[n++] = js_str(v, "id", ""); }
+  double now = (double)time(NULL) * 1000; static const char *ids[WATCH_MAX]; int n = 0; const cJSON *v;
+  cJSON_ArrayForEach(v, videos) { if (on && ep_special(v)) continue; double r = ep_aired(v); if (on && (!r || r > now)) continue; if (n < WATCH_MAX) ids[n++] = js_str(v, "id", ""); }
   if (n) lib_set_eps_watched(l, videos, ids, n, on); place_drop(l);
 }
 int lib_is_marked_watched(const Item *it) {
@@ -1457,12 +1501,15 @@ void sb_watch_stats(WatchStats *out) {
       int eps = 0;
       const char *wstr = js_str(st, "watched", "");
       if (wstr && *wstr) {
-        /* Stremio watched bitfield: "<lastVid>:<n>:<base64>" or count via overallTimeWatched */
-        const char *c1 = strchr(wstr, ':');
+        /* Stremio watched bitfield: "<lastVid>:<n>:<base64>" — lastVid itself contains colons (tt123:1:5), so scan from the right */
+        const char *c2 = strrchr(wstr, ':');
+        const char *c1 = NULL;
+        if (c2 && c2 > wstr) {
+          for (const char *q = c2 - 1; q >= wstr; q--) if (*q == ':') { c1 = q; break; }
+        }
         if (c1) {
           int nbits = atoi(c1 + 1);
           if (nbits > 0 && nbits < 5000) {
-            /* conservative count: if overallTimeWatched is present, prefer it; else estimate from timesWatched/bitfield */
             eps = (int)js_num(st, "timesWatched", 0);
             if (eps < 1) eps = 1;
           }

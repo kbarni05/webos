@@ -3,6 +3,7 @@
 #include "core/traktwatch.h"
 #include "screens/board.h"
 #include "core/scrobble.h"
+#include "core/tracking.h"
 #include "core/live.h"
 #include "screens/livepeek.h"
 #include "screens/livehub.h"
@@ -478,7 +479,7 @@ static int wrong_file(void) {
   if (!(d > 0 && to > 5 && dn < d * 0.5 && (dn < 600 || to > dn - 30))) { P.wrong = -1; return 0; }
   P.wrong = 1; fprintf(stderr, "[player] not the file this place was kept in (%.0f s long, that one %.0f s, the place at %.0f s): nothing kept or marked\n", dn, d, to); return 1;
 }
-static void save_progress(int push) { double d = dur(), vt = video_time(); if (d <= 0 && P.meta) d = best_dur(P.meta, P.type) * 60.0; if (!P.id[0] || no_lib() || P.isTrailer || d <= 0 || live_title() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; /* (a live broadcast: no place in Continue Watching, nothing to resume) */ /* (SB_PLAY_NOSAVE: development plays leave the library alone) */
+static void save_progress(int push) { if (!strcmp(store_get("privateViewing", "false"), "true")) return; double d = dur(), vt = video_time(); if (d <= 0 && P.meta) d = best_dur(P.meta, P.type) * 60.0; if (!P.id[0] || no_lib() || P.isTrailer || d <= 0 || live_title() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; /* (a live broadcast: no place in Continue Watching, nothing to resume) */ /* (SB_PLAY_NOSAVE: development plays leave the library alone) */
   if (!P.live && vt < 5) return; /* (#166: backing out while loading/buffering must never overwrite a saved position with 0) */
   if (!P.didResume && vt < 5 && P.played < 5) return; /* (#166: don't clobber existing CW position before resume completes) */
   ep_decide(); if (P.epState != 1) return; /* an earlier episode not watched long enough yet, or a special: the series keeps its place */
@@ -494,10 +495,12 @@ static void save_progress(int push) { double d = dur(), vt = video_time(); if (d
     setsync_handoff_send(P.type, P.id, P.vid, P.name, vt, d, 0);
   P.lastSave = now_(); }
 static void mark_watched(void) {
+  if (!strcmp(store_get("privateViewing", "false"), "true")) return;
   if (P.isTrailer || P.marked || live_title() || no_lib() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; P.marked = 1; Item it = lib_item(); cJSON *l = lib_get(P.id); if (!l) l = lib_new_item(&it);
   if (episodic() && P.videos && strcmp(P.vid, P.id)) { snprintf(it.videoId, sizeof it.videoId, "%s", P.vid); lib_episode_watched(&it, P.videos); } /* it and the aired ones before it; the show's place on to the next (a special: itself) */
   else if (!strcmp(P.type, "series") && P.vid[0] && strcmp(P.vid, P.id)) { snprintf(it.videoId, sizeof it.videoId, "%s", P.vid); lib_episode_watched(&it, NULL); } /* its episode list not here yet: from the cached one (never as a film) */
   else lib_set_movie_watched(l, 1);
+  { extern void tracking_on_watched(const char *type, const char *id, int season, int episode); tracking_on_watched(P.type, P.id, P.season, P.episode); }
   fprintf(stderr, "[lib] watched (%s)\n", P.ended ? "the end" : "the credits");
 }
 static char resumeMsg[80];
@@ -817,8 +820,9 @@ static void cur_audio_lang(char *out, size_t cap) {
   out[0] = 0;
   if (P.dts.conv && P.dts.convOrd >= 0 && mkv && mkv_listed(mkv)) {
     MkvAudio ma[16]; int m = mkv_audio_tracks(mkv, ma, 16);
-    if (P.dts.convOrd < m && ma[P.dts.convOrd].lang[0] && strcasecmp(ma[P.dts.convOrd].lang, "und")) {
-      snprintf(out, cap, "%s", ma[P.dts.convOrd].lang); return;
+    for (int i = 0; i < m; i++) if (ma[i].n == P.dts.convOrd) {
+      if (ma[i].lang[0] && strcasecmp(ma[i].lang, "und")) { snprintf(out, cap, "%s", ma[i].lang); return; }
+      break;
     }
   }
   VidTrack ts[16]; int n = aud_list(ts, 16);
@@ -1647,12 +1651,14 @@ static void dismiss_prompt(void) { if (P.prompt.k) P.dismissed[P.prompt.k] = 1; 
    from the middle, a ring goes out, its word comes in beside it; then it goes. Down: back to the buttons ---- */
 static double prPressAt = -10; static int prPressI = -1;
 static const int CMK[3] = { TASTE_NO, TASTE_LIKE, TASTE_LOVE };
-static struct { char id[64], type[16]; int picked, mark, sel, focus; double at, pressAt; Tween a, fk[3]; float cx[3], y, h, d; int n; } MK;
+static struct { char id[SB_ID], type[16]; int picked, mark, sel, focus; double at, pressAt; Tween a, fk[3]; float cx[3], y, h, d; int n; } MK;
 static uint32_t mk_col(int m) { return m == TASTE_LOVE ? RGB(0xF2, 0x3B, 0x55) : m == TASTE_LIKE ? RGB(0x2F, 0xC2, 0x6B) : m == TASTE_NO ? RGB(0xF5, 0x8C, 0x24) : WHITE_A(230); } /* (the phone's: Love red, Like green, Not for me orange) */
-static int mk_title(void) { return P.prompt.k == 3 && !P.isTrailer && !live_title() && !no_lib() && P.id[0]; }
+static int mk_title(void) { return strcmp(store_get("inAppRating", "true"), "false") != 0 && P.prompt.k == 3 && !P.isTrailer && !live_title() && !no_lib() && P.id[0]; }
 static int mk_want(void) { if (!mk_title()) return 0; if (strcmp(MK.id, P.id)) { snprintf(MK.id, sizeof MK.id, "%s", P.id); snprintf(MK.type, sizeof MK.type, "%s", P.type); MK.picked = 0; MK.focus = 0; MK.sel = 2; }
   return (taste_mark(P.id) == TASTE_NONE && !MK.picked) || (MK.picked && now_() - MK.at < 1.9); }
-static void mk_pick(int k) { if (k < 0 || k > 2 || MK.picked || !MK.id[0]) return; MK.mark = CMK[k]; taste_set_mark(MK.id, MK.type, MK.mark); sound_play(SND_TOGGLE); MK.picked = 1; MK.at = now_(); MK.focus = 0; app_refresh_boards(); } /* (the focus back on the buttons while it answers) */
+static void mk_pick(int k) { if (k < 0 || k > 2 || MK.picked || !MK.id[0]) return; MK.mark = CMK[k]; taste_set_mark(MK.id, MK.type, MK.mark);
+  { extern void tracking_on_rating(const char *type, const char *id, int score10); int sc = MK.mark == TASTE_LOVE ? 10 : MK.mark == TASTE_LIKE ? 8 : 4; tracking_on_rating(MK.type, MK.id, sc); }
+  sound_play(SND_TOGGLE); MK.picked = 1; MK.at = now_(); MK.focus = 0; app_refresh_boards(); } /* (the focus back on the buttons while it answers) */
 static void prompt_go(int i) {
   prPressAt = now_(); prPressI = i; /* (the button presses, as the phone's does) */
   if (!P.prompt.k || i >= P.prompt.nbtn) return; const char *id = P.prompt.b[i].id;
@@ -3314,7 +3320,9 @@ static void loc_apply(void) {
 /* a picture that stopped while the TV still says "playing": the time runs on between the TV's reports, so a frozen
    playhead shows as the time pulled back by each report (or, where it is not run on, as a time that does not move) */
 static int stalled(VidState vs) {
-  static double lastT = -1, backAt, sameSince; double t = video_time(), n = now_();
+  static double lastT = -1, backAt, sameSince; static unsigned lastSess;
+  if (lastSess != P.pg.sess) { lastSess = P.pg.sess; lastT = -1; backAt = 0; sameSince = 0; }
+  double t = video_time(), n = now_();
   if (vs != VID_PLAYING || P.seekT >= 0) { lastT = -1; backAt = 0; sameSince = 0; return 0; }
   if (lastT >= 0) { if (t < lastT - 0.25 && t > lastT - 5) backAt = n; /* (a bigger jump is a seek) */
     if (fabs(t - lastT) < 0.001) { if (!sameSince) sameSince = n; } else sameSince = 0; }
@@ -4260,6 +4268,9 @@ static void draw_osd(void) {
       else snprintf(ab, sizeof ab, "A-B  %s \xe2\x80\x93 ...", fa);
       float aby = 46 + text_line_height(38) / 2 + 38 + ((P.sleepAt > 0 || P.sleepEndEp) ? 74 : 44);
       txt_sh(ab, W - 64, aby, 19, 700, RGB(251, 191, 36), 1.0f, 0, ALIGN_RIGHT, 128); }
+    if (tracking_private()) { /* subtle Private Viewing badge under clock */
+      float pvy = 46 + text_line_height(38) / 2 + 38 + 44 + ((P.sleepAt > 0 || P.sleepEndEp) ? 30 : 0) + ((abA >= 0 && !live_bcast()) ? 30 : 0);
+      txt_sh(T("Private Viewing"), W - 64, pvy, 18, 700, RGB(0xa7, 0x8b, 0xfa), 1.0f, 0, ALIGN_RIGHT, 128); }
     gfx_offset_pop(); gfx_opacity_pop(); }
   /* bottom left: the title's art, S:E and its name, the info chips, year · genre · via addon (laid out from the bar up) */
   if (P.ttlA.v > 0.001f) { gfx_opacity_push(P.ttlA.v); gfx_offset_push(P.ttlX.v, P.ttlY.v);

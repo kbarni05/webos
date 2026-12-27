@@ -126,7 +126,7 @@ void scrobble_init(void) {
 }
 int scrobble_state(void) { if (!A.inited) scrobble_init(); return A.state; }
 const char *scrobble_user(void) { return A.user; }
-int scrobble_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktScrobble", "true"), "false") != 0; }
+int scrobble_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktScrobble", "true"), "false") != 0 && strcmp(store_get("privateViewing", "false"), "true") != 0; }
 
 /* ---- connecting with a device code ---- */
 static struct { int on, busy, done, over; unsigned tok; char device[160], code[24], url[160], err[160]; double interval, until, nextAt; void (*cb)(int, void *); void *ud; } L;
@@ -310,7 +310,8 @@ static void send(int kind, double p) {
 }
 static void item_end(double pos, double dur, int ended) {
   if (C.media && scrobble_on()) { double p = ended ? 100 : prog(pos, dur);
-    if (C.sent || p >= 80) { if (p >= 1) send(J_STOP, p); } } /* (under 1 %: Trakt ignores it; never started and not near the end: nothing to say) */
+    int wp = atoi(store_get("watchedPct", "90")); if (wp < 70 || wp > 98) wp = 90;
+    if (C.sent || p >= wp) { if (p >= 1) send(J_STOP, p); } } /* (under 1 %: Trakt ignores it; never started and not near the end: nothing to say) */
   cJSON_Delete(C.media); memset(&C, 0, sizeof C);
 }
 void scrobble_player(const ScrobbleItem *it, int state, double pos, double dur) {

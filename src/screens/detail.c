@@ -198,7 +198,13 @@ void detail_trailer(const char *type, const char *id, const char *name) {
 }
 
 /* ---- the best stream for this TV (Play, and OK on an episode when the setting is on): chosen behind the player's art ---- */
-static void play_best_vid(const char *vid) { player_choose_best(D.p.it.type, ID(), vid); }
+static void play_best_vid(const char *vid) {
+  cJSON *lb = lib_get(ID()); const cJSON *st = js_obj(lb, "state"); Stream r;
+  if (st && js_num(st, "timeOffset", 0) > 60000 && (!is_series() || !strcmp(js_str(st, "video_id", ""), vid)) && sb_resume_stream(ID(), vid, &r)) {
+    app_play(&r, D.p.it.type, ID(), vid, 0); return;
+  }
+  player_choose_best(D.p.it.type, ID(), vid);
+}
 /* Play: a film, or the episode in view (else where you left off / the first unwatched); a title being resumed keeps
    the exact stream it was playing */
 /* what Play plays: the film, or the episode in view, the one being watched, the first not yet seen; 0 none */
@@ -248,7 +254,9 @@ static int mk_index(int m) { for (int j = 0; j < 3; j++) if (MKS[j] == m) return
 static double mkPopAt = -10; static int mkPopJ = -1; static Tween mkOnT[NSEG]; /* a part taken: its icon pops (0.34 s), its ring fades in or out */
 static void eye_toggle(void);
 static void mk_set(int j) { char im[32]; if (j < 0 || j >= NSEG) return; if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
-  if (!imdb_of(im, sizeof im)[0]) return; int m = taste_mark(im) == MKS[j - 1] ? TASTE_NONE : MKS[j - 1]; sound_play(SND_TOGGLE); fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = j; /* (the focus pill presses as Play's does) */ taste_set_mark(im, D.p.it.type, m); D.ver++; app_refresh_boards(); }
+  if (!imdb_of(im, sizeof im)[0]) return; int m = taste_mark(im) == MKS[j - 1] ? TASTE_NONE : MKS[j - 1]; sound_play(SND_TOGGLE); fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = j; /* (the focus pill presses as Play's does) */ taste_set_mark(im, D.p.it.type, m);
+  if (m != TASTE_NONE) { extern void tracking_on_rating(const char *type, const char *id, int score10); tracking_on_rating(D.p.it.type, im, m == TASTE_LOVE ? 10 : m == TASTE_LIKE ? 8 : 4); }
+  D.ver++; app_refresh_boards(); }
 static int btn_stays_pill(int kind) {
   return kind == B_PLAY || kind == B_LIB || kind == B_TRAILER;
 }
@@ -261,7 +269,7 @@ static void make_btns(void) {
   if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL;
   kinds[n++] = B_SIMILAR;
   if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS;
-  if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; else kinds[n++] = B_EYE;
+  if (SB_TASTE_MARKS && strcmp(store_get("inAppRating", "true"), "false") != 0 && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; else kinds[n++] = B_EYE;
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
     for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); if (btn_stays_pill(b->kind)) tween_set(&b->la, 1); }
@@ -502,7 +510,7 @@ static void render0(void) {
     const char *av = D.p.it.videoId[0] && strcmp(D.p.it.videoId, ID()) ? D.p.it.videoId : NULL;
     if (!av) { cJSON *lib = lib_get(ID()); const cJSON *st = js_obj(lib, "state"); if (st && js_num(st, "timeOffset", 0) > 0 && *js_str(st, "video_id", "")) av = js_str(st, "video_id", ""); } /* the series' place: the episode being watched, or the next one once one ended */
     if (!av) av = first_unwatched();
-    char avb[80] = ""; if (av) snprintf(avb, sizeof avb, "%s", av); av = avb[0] ? avb : NULL; /* av may point into the params cleared next */
+    char avb[SB_VID] = ""; if (av) snprintf(avb, sizeof avb, "%s", av); av = avb[0] ? avb : NULL; /* av may point into the params cleared next */
     int oe = D.p.openStreams; D.p.openStreams = 0; D.p.it.videoId[0] = 0;
     /* landing on the episode list as the page opens: laid out that way from the first frame */
     /* the page opens on its words and buttons; the episode row already rests on where you left off (only a play
@@ -512,9 +520,19 @@ static void render0(void) {
   } else { int oe = D.p.openStreams; D.p.openStreams = 0; paint(); if (oe) detail_open_streams(D.p.it.videoId[0] ? D.p.it.videoId : ID()); } /* (Play is the way in, the best stream on or off; a channel's menu asks for its streams at once) */
 }
 /* the details as they come: held back while their translation is on its way (1.5 s at most) */
+static void on_parental(const ParGuide *g, void *ud);
+static void on_rating(const Rating *r, void *ud);
 static void adopt(void) {
   if (D.meta) cJSON_Delete(D.meta); D.meta = D.pend; D.pend = NULL; D.locDone = 0;
-  const TmdbLoc *L = tmdb_loc(D.p.it.type, ID(), 0); if (L) { tmdb_apply_meta(D.meta, L); D.locDone = 1; }
+  const TmdbLoc *L = tmdb_loc(D.p.it.type, ID(), 0);
+  if (L) { tmdb_apply_meta(D.meta, L); if (!L->light || !is_series()) D.locDone = 1; }
+  /* If meta revealed an IMDb ID for a non-tt item (e.g. tmdb:123), fetch parental & age cert now */
+  if (!D.pgGot && !D.cert[0]) {
+    char im[32]; if (imdb_of(im, sizeof im)[0] && strcmp(im, D.p.it.id)) {
+      parental_get(im, on_parental, (void *)(uintptr_t)D.gen);
+      rating_get(D.p.it.type, im, on_rating, (void *)(uintptr_t)D.gen);
+    }
+  }
   render();
 }
 static void on_meta(cJSON *m, void *ud) {
@@ -570,7 +588,10 @@ static void ep_label(const char *vid, char *out, size_t cap) {
   if (!is_series()) { char rt[32] = ""; int mn = sb_runtime_min(js_str(D.meta, "runtime", "")); if (mn) sb_fmt_runtime(mn, rt, sizeof rt); const char *y = js_str(D.meta, "releaseInfo", js_str(D.meta, "year", "")); snprintf(out, cap, "%s%s%s", y, *y && *rt ? "  " : "", rt); return; }
   /* the episode's own numbers; from its id only when the page doesn't list it, and an anime id ("kitsu:12:612") has no
      season: its last number is the episode (read as "id:season:episode" it showed as S12 · E612) */
-  const cJSON *ep = NULL; for (int i = 0; i < D.neps; i++) if (!strcmp(js_str(D.eps[i], "id", ""), vid)) { ep = D.eps[i]; break; }
+  const cJSON *ep = NULL;
+  for (int i = 0; i < D.neps && !ep; i++) if (!strcmp(js_str(D.eps[i], "id", ""), vid)) ep = D.eps[i];
+  for (int s = 0; s < D.nseasons && !ep; s++) for (int i = 0; i < D.seasons[s].n && !ep; i++)
+    if (!strcmp(js_str(D.seasons[s].eps[i], "id", ""), vid)) ep = D.seasons[s].eps[i];
   int se = -1, en = -1; out[0] = 0;
   if (ep) { se = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(ep, "season")) ? (int)js_num(ep, "season", -1) : -1; en = (int)js_num(ep, "episode", js_num(ep, "number", -1)); }
   else { const char *c = strrchr(vid, ':'); int anime = !strncmp(vid, "kitsu:", 6) || !strncmp(vid, "mal:", 4) || !strncmp(vid, "anilist:", 8);
@@ -742,13 +763,13 @@ static void tick(float dt) {
   if (D.epHold) { float k = (float)((app_now() - D.epHoldAt - 0.2) / 0.6); k = k < 0 ? 0 : k > 1 ? 1 : k; D.epK = k;
     if (k > 0 && !D.epSwell) { D.epSwell = 1; sound_play(SND_HOLD); }
     if (D.zone != 2 || D.epIdx >= D.neps || strcmp(js_str(D.eps[D.epIdx], "id", ""), D.epVid)) { D.epHold = 0; D.epK = 0; }
-    else if (!app_ok_down()) { D.epHold = 0; D.epK = 0; if (k < 0.35f) play_best_vid(D.epVid); }
+    else if (!app_ok_down()) { D.epHold = 0; D.epK = 0; play_best_vid(D.epVid); }
     else if (k >= 1) { D.epHold = 0; D.epK = 0; detail_open_streams(D.epVid); } }
   /* Play held: 0.2 s is still a tap, then its pill fills over 0.6 s and grows into "Hold for streams"; full, the list opens */
   if (D.playHold) { float k = (float)((app_now() - D.playHoldAt - 0.2) / 0.6); k = k < 0 ? 0 : k > 1 ? 1 : k;
     if (k > 0 && !D.holdSwell) { D.holdSwell = 1; sound_play(SND_HOLD); }
     if (D.zone != 0 || D.btnIdx >= D.nbtn || D.btn[D.btnIdx].kind != B_PLAY) D.playHold = 0;
-    else if (!app_ok_down()) { D.playHold = 0; if (k < 0.35f) { fpill_press(&D.pill); play_best(); } } /* let go early: Play; past a third: let go, nothing */
+    else if (!app_ok_down()) { D.playHold = 0; fpill_press(&D.pill); play_best(); }
     else if (k >= 1) { char vid[SB_VID]; D.playHold = 0; fpill_press(&D.pill); if (play_target(vid, sizeof vid)) detail_open_streams(vid); }
     tween_set(&D.hk, k); } else { tween_to(&D.hk, 0, 0.22f, EASE_IN_OUT); tween_tick(&D.hk, dt); }
   tween_to(&D.lblA, D.playHold && app_now() - D.playHoldAt > 0.2 ? 1 : 0, 0.1f, EASE_IN_OUT); tween_tick(&D.lblA, dt); /* the words the moment the hold is one */
@@ -767,7 +788,7 @@ static void tick(float dt) {
   if (D.pend && tmdb_wait(&D.tw, D.p.it.type, ID(), 0, TMDB_WAIT_PAGE)) adopt();
   /* a translation that came late: applied in place (the details, the logo, the episodes' names) */
   if (D.meta && !D.locDone) { int st = tmdb_state(D.p.it.type, ID(), 0); const TmdbLoc *L = st == TMDB_READY ? tmdb_loc(D.p.it.type, ID(), 0) : NULL;
-    if (L) { tmdb_apply_meta(D.meta, L); D.locDone = 1; D.ver++; logo_pick(); make_btns(); D.col = -1; paint(); } else if (st == TMDB_NONE || st == TMDB_OFF) D.locDone = 1; }
+    if (L) { tmdb_apply_meta(D.meta, L); if (!L->light || !is_series()) D.locDone = 1; D.ver++; logo_pick(); make_btns(); D.col = -1; paint(); } else if (st == TMDB_NONE || st == TMDB_OFF) D.locDone = 1; }
   if (tmdb_generation() != D.tgen) { D.tgen = tmdb_generation(); cJSON *mm = sb_meta_cached(D.p.it.type, ID()); if (mm && D.meta) { D.src = mm; if (D.pend) cJSON_Delete(D.pend); D.pend = cJSON_Duplicate(mm, 1); adopt(); } } /* a key added or removed: the details again */
   if (D.sPending && app_now() >= D.sT) { D.sPending = 0; build_eps(); paint(); }
   if (D.bgPending && app_now() >= D.bgT) bg_apply();

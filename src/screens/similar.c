@@ -17,6 +17,7 @@
 #include "core/coll.h"
 #include "core/taste.h"
 #include "core/tmdb.h"
+#include "core/store.h"
 
 #define COLS 6
 static struct { DetailParams p; ItemList items; int idx; char title[300], sub[200]; int loading, empty, person, coll, pendTmdb; double pendAt; unsigned collVer; char from[16], ckey[24]; double loadT0; struct { float x, y; int shown; Timer1 pop; } ring; Tween gridY; Timer1 fade; Nudge nudge; unsigned gen; } G;
@@ -60,7 +61,7 @@ static void on_tmdb_person(int st, const unsigned char *body, size_t len, void *
 static void person_load(void) {
   for (int i = 0; i < 8; i++) if (pmem[i].who[0] && !strcmp(pmem[i].who, G.p.it.id)) { person_show(&pmem[i]); return; } /* kept in memory */
   const char *id = G.p.it.id;
-  if (!strncmp(id, "tp:", 3) && atoi(id + 3) > 0) { char path[96]; snprintf(path, sizeof path, "/person/%d/combined_credits", atoi(id + 3)); if (tmdb_request(path, on_tmdb_person, (void *)(uintptr_t)G.gen)) return; G.loading = 0; G.empty = 1; return; }
+  if (!strncmp(id, "tp:", 3) && atoi(id + 3) > 0) { char path[128]; snprintf(path, sizeof path, "/person/%d/combined_credits?language=%s", atoi(id + 3), i18n_lang()); if (tmdb_request(path, on_tmdb_person, (void *)(uintptr_t)G.gen)) return; G.loading = 0; G.empty = 1; return; }
   if (strncmp(id, "nm", 2)) { G.loading = 0; G.empty = 1; return; } for (const char *q = id + 2; *q; q++) if (*q < '0' || *q > '9') { G.loading = 0; G.empty = 1; return; }
   static const char *FILM = "wd:Q11424 wd:Q24869 wd:Q506240 wd:Q93204 wd:Q202866 wd:Q29168811 wd:Q17123180", *SER = "wd:Q5398426 wd:Q1259759 wd:Q526877 wd:Q581714";
   char q[1600]; snprintf(q, sizeof q, "SELECT ?imdb (SAMPLE(?l) AS ?lab) (MIN(?yy) AS ?yr) (MAX(?ser) AS ?s) (MAX(?sl) AS ?pop) WHERE { ?p wdt:P345 \"%s\" . "
@@ -112,7 +113,15 @@ static void on_meta(cJSON *m, void *ud) {
   if (ge[0]) snprintf(u, sizeof u, CINEMETA "/catalog/%s/top/genre=%s.json", G.p.it.type, ge); else snprintf(u, sizeof u, CINEMETA "/catalog/%s/top.json", G.p.it.type);
   sb_catalog_url(u, G.p.it.type, 31, on_cat, (void *)(uintptr_t)G.gen);
 }
-static void sim_start(void) { itemlist_clear(&simG); itemlist_clear(&simC); simGot = catGot = 0; if (SB_TASTE_MORE && sb_is_imdb(G.p.it.id)) { if (!strcmp(G.p.it.type, "movie")) { char key[24]; const char *cn; coll_of(G.p.it.type, G.p.it.id, key, sizeof key, &cn); } taste_similar(G.p.it.type, G.p.it.id, on_sim, (void *)(uintptr_t)G.gen); } }
+static void sim_start(void) {
+  itemlist_clear(&simG); itemlist_clear(&simC); simGot = catGot = 0;
+  const char *src = store_get("moreLikeSource", "auto");
+  if (!strcmp(src, "addon")) { simGot = 1; return; } /* Addon/genre catalog only */
+  if (SB_TASTE_MORE && sb_is_imdb(G.p.it.id)) {
+    if (!strcmp(G.p.it.type, "movie")) { char key[24]; const char *cn; coll_of(G.p.it.type, G.p.it.id, key, sizeof key, &cn); }
+    taste_similar(G.p.it.type, G.p.it.id, on_sim, (void *)(uintptr_t)G.gen);
+  }
+}
 /* a collection (from a film's page or the Library's Collections): its films in the order they came out, the one it
    was opened from marked, the focus on the first not watched yet, over the collection's own backdrop */
 static void coll_show(void) {
@@ -132,7 +141,7 @@ static void coll_show(void) {
 static void enter(const void *pp) {
   if (pp) G.p = *(const DetailParams *)pp; G.gen++; itemlist_clear(&G.items); G.idx = 0; G.loading = 1; G.loadT0 = app_now(); G.empty = 0; G.ring.shown = 0; tween_set(&G.gridY, 0);
   G.person = !strcmp(G.p.it.type, "person"); G.coll = !strcmp(G.p.it.type, "collection"); G.sub[0] = 0;
-  if (G.coll) { snprintf(G.ckey, sizeof G.ckey, "%s", G.p.it.id + 5); G.loadT0 = app_now(); G.collVer = 0; snprintf(G.from, sizeof G.from, "%s", G.p.it.videoId); snprintf(G.title, sizeof G.title, "%s", G.p.it.name[0] ? G.p.it.name : T("Collection")); coll_show(); return; }
+  if (G.coll) { snprintf(G.ckey, sizeof G.ckey, "%s", !strncmp(G.p.it.id, "coll:", 5) ? G.p.it.id + 5 : G.p.it.id); G.loadT0 = app_now(); G.collVer = 0; snprintf(G.from, sizeof G.from, "%s", G.p.it.videoId); snprintf(G.title, sizeof G.title, "%s", G.p.it.name[0] ? G.p.it.name : T("Collection")); coll_show(); return; }
 
   if (G.person) { snprintf(G.title, sizeof G.title, "%s", G.p.it.name); person_load(); return; }
   snprintf(G.title, sizeof G.title, "%s", T(SB_TASTE_MORE ? "More like this" : "Similar"));
@@ -155,7 +164,10 @@ static int key(int k) {
 #define ROWH (CARD_H + 26.0f)
 /* the text art of the titles around the focus, for their pages (drawn there at 520x175): ready when one opens */
 static void logos_ahead(void) { static double at0; double now = app_now(); if (now - at0 < 0.5) return; at0 = now;
-  for (int i = G.idx - COLS; i <= G.idx + COLS; i++) { if (i < 0 || i >= G.items.n) continue; char lu[512]; sb_logo_of(&G.items.items[i], lu, sizeof lu); if (lu[0]) img_prefetch_pri(lu, 520, 175); } }
+  for (int i = G.idx - COLS; i <= G.idx + COLS; i++) { if (i < 0 || i >= G.items.n) continue; char lu[512]; const Item *it = &G.items.items[i];
+    const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
+    if (tl && tl->logo && tl->logo[0]) snprintf(lu, sizeof lu, "%s", tl->logo); else sb_logo_of(it, lu, sizeof lu);
+    if (lu[0]) img_prefetch_pri(lu, 520, 175); } }
 static void tick(float dt) {
   coll_show(); logos_ahead();
   if (!G.person && !G.coll && tmdb_wanted(G.p.it.id)) {

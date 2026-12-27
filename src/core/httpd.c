@@ -34,6 +34,7 @@ static struct { int seq; char text[2100]; } typed; static struct { int seq; char
 static struct { int seq; char url[2100]; } plink; /* a playback link sent from the page: the TV plays it at once */
 static unsigned hits;
 static int (*keyFn)(const char *key), (*traktFn)(const char *key), (*tsFn)(const char *key);
+static int (*trackerFn)(const char *svc, const char *token);
 static char aiCurProv[32], aiCurModel[128], aiCurUrl[320];
 static int aiCurHasKey;
 static char aiNewProv[32], aiNewKey[320], aiNewModel[128], aiNewUrl[320];
@@ -255,6 +256,18 @@ static void backup_page(Buf *b) { /* (#12: Export / Import TV settings JSON from
     "x.onload=function(){s.textContent=x.status===204?\"Restored! Settings updated on TV.\":\"Invalid backup file.\";};"
     "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send(r.result);};r.readAsText(fi.files[0]);};</script></body></html>");
 }
+static void tracker_page(Buf *b, const char *svc) {
+  const char *name = !strcasecmp(svc, "simkl") ? "SIMKL" : !strcasecmp(svc, "mdblist") ? "MDBList" : !strcasecmp(svc, "anilist") ? "AniList" : !strcasecmp(svc, "wetrakr") ? "WeTrakr" : !strcasecmp(svc, "pmdb") ? "PublicMetaDB" : "Tracker";
+  const char *help = !strcasecmp(svc, "simkl") ? "https://simkl.com/settings/developer/" : !strcasecmp(svc, "mdblist") ? "https://mdblist.com/preferences/" : !strcasecmp(svc, "anilist") ? "https://anilist.co/settings/developer" : !strcasecmp(svc, "wetrakr") ? "https://wetrakr.com" : "https://publicmetadb.com";
+  head(b, name);
+  b_s(b, "<h1>"); hx(b, name); b_s(b, "</h1><p>"); hx(b, pt("Paste your provider's API key. It stays on your TV."));
+  b_s(b, " <a href=\""); hx(b, help); b_s(b, "\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">"); hx(b, help); b_s(b, "</a></p>");
+  b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
+    "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
+    "x.open(\"GET\",location.pathname+\"/set?svc=\"+encodeURIComponent("); js(b, svc); b_s(b, ")+\"&token=\"+encodeURIComponent(k.value.trim()));"
+    "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+}
 static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / GitHub Gist / Cloudflare) */
   head(b, "Cloud Settings Sync");
   b_s(b, "<h1>Cloud Settings Sync</h1><p>Sync settings two-way between your LG TV and Android Phone, or restore after reinstall.</p>");
@@ -295,9 +308,9 @@ static void handle(int fd) {
   const char *rest = NULL;
   if (!strncmp(target, "/t/", 3) && strlen(target) >= 19 && !strncmp(target + 3, tok, 16)) {
     rest = target + 19;
-    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set") && strcmp(rest, "/backup") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai") && strcmp(rest, "/ai/set")) rest = NULL; }
+    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/tracker") && strcmp(rest, "/tracker/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set") && strcmp(rest, "/backup") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai") && strcmp(rest, "/ai/set")) rest = NULL; }
   if (!rest) { if (!strncmp(target, "/t/", 3) || !strcmp(target, "/")) { Buf b = { 0 }; pthread_mutex_lock(&mu); stale_page(&b); pthread_mutex_unlock(&mu); reply(fd, 404, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p); } else reply(fd, 404, NULL, NULL, 0); return; }
-  if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
+  if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/tracker/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
   if (!strcmp(rest, "/sync/set")) {
     char u[320], c[160]; qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c);
     int ok = strlen(c) >= 6 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8) || !strcasecmp(u, "github") || !strcasecmp(u, "gist"));
@@ -340,6 +353,11 @@ static void handle(int fd) {
     pthread_mutex_unlock(&mu);
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
+  if (!strcmp(rest, "/tracker/set")) {
+    char svc[32], tk[640]; qparam(q, "svc", svc, sizeof svc); qparam(q, "token", tk, sizeof tk);
+    pthread_mutex_lock(&mu); int (*fn)(const char *, const char *) = trackerFn; pthread_mutex_unlock(&mu);
+    reply(fd, fn && fn(svc, tk) ? 204 : 400, NULL, NULL, 0); return;
+  }
   if (!strcmp(rest, "/tmdb/set") || !strcmp(rest, "/trakt/set")) {
     char key[1024], sec[256] = "", combined[1300]; qparam(q, "key", key, sizeof key);
     if (!strcmp(rest, "/trakt/set")) { qparam(q, "secret", sec, sizeof sec); snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec); }
@@ -358,7 +376,8 @@ static void handle(int fd) {
     pthread_mutex_lock(&mu); typed.seq++; snprintf(typed.text, sizeof typed.text, "%s", t); pthread_mutex_unlock(&mu);
     reply(fd, 204, NULL, NULL, 0); return; }
   Buf b = { 0 };
-  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/ai")) ai_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else if (!strcmp(rest, "/backup")) backup_page(&b); else if (!strcmp(rest, "/sync")) sync_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
+  char trkSvc[32] = ""; if (!strcmp(rest, "/tracker")) qparam(q, "svc", trkSvc, sizeof trkSvc);
+  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/ai")) ai_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/tracker")) tracker_page(&b, trkSvc); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else if (!strcmp(rest, "/backup")) backup_page(&b); else if (!strcmp(rest, "/sync")) sync_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
   reply(fd, 200, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p);
 }
 static void *conn_main(void *arg) {
@@ -453,6 +472,7 @@ int httpd_typed(int since, char *out, size_t cap) {
 unsigned httpd_hits(void) { pthread_mutex_lock(&mu); unsigned h = hits; pthread_mutex_unlock(&mu); return h; }
 void httpd_set_key_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); keyFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_trakt_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); traktFn = fn; pthread_mutex_unlock(&mu); }
+void httpd_set_tracker_handler(int (*fn)(const char *svc, const char *token)) { pthread_mutex_lock(&mu); trackerFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_ts_handler(int (*fn)(const char *key)) { pthread_mutex_lock(&mu); tsFn = fn; pthread_mutex_unlock(&mu); }
 void httpd_set_ai_cur(const char *provider, const char *model, const char *url, int hasKey) {
   pthread_mutex_lock(&mu);

@@ -1,5 +1,20 @@
 # Changelog (recent releases)
 
+## v1.2.76
+- **Pre-Detail Badges on Home & Explore (`src/ui/widgets.c`, `board.c`, `home_classic.c`, `home_marquee.c`, `home_cinema.c`):**
+  - Added pre-detail hero badge strip (`Movie/Series · Cert | Status · Original Language`) across all 5 Home presets and Explore, plus top-leading `★ 8.6` / `★ 8.6 · 16+` micro-badges on poster cards before opening Detail (with automatic width fallback to `★ 8.6` on compact cards).
+- **TMDB & Custom Addon Language Localization Fixes (`src/core/tmdb.c`, `stremio.c`, `lib.c`, `detail.c`, `cwmenu.c`, `similar.c`, `saver.c`, `settings.c`):**
+  - Fixed BCP-47 locale (`hu-HU`) & `home_country()` region mapping, fetched `release_dates`/`content_ratings` in the existing TMDB request (zero extra HTTP calls), added `tmdb:<id>` support, Hungarian episode placeholder filtering, and `ver: 2` disk cache.
+  - Prioritized custom non-Cinemeta metadata addons (e.g. AIOMetadata) in both `Auto` and `Addon` modes without overwriting RPDB/TopPosters artwork, fixed mixed-language catalog headers (`"Popular · Filmek"`), fixed series episode localization (`D.locDone`), and cleared all metadata/provider/board caches on language or `metaSource` switch.
+- **Stream Tech Badges & Redesigned Stream Picker (`src/core/best.c`, `src/screens/streams.c`):**
+  - Added video codec (`HEVC`/`AV1`/`H.264`), source (`REMUX`/`WEB-DL`/`BluRay`), debrid service, cache status (`Instant`/`Uncached`/`P2P · seeds`), and audio/size extraction fixes (preventing `2.1 GB`/`5.1 GB` false channel matches and filename truncation).
+  - Rebuilt the Streams sheet with editorial episode header (`S1 E1` → Episode Title → Show Name), `[↻]` Refresh + `All` + Addon pills, full-width accent **`Play best for this device`** CTA with live spec summary, two-column **Sort & Filters** bar, stream count strip, cached per-row tech badge strips, and grounded `"Hold for details"` pill.
+- **New Tracking Hub Page (`src/core/tracking.c`, `src/screens/settings.c`, `httpd.c`, `qrcard.c`, `player.c`):**
+  - Replaced the single-service Trakt view with a unified **Tracking** hub featuring branded 2×3 account cards for **Trakt**, **SIMKL**, **MDBList**, **AniList**, **WeTrakr**, and **PublicMetaDB** with per-profile credentials, live phone QR setup, SIMKL history/rating sync, and AniList username lookup.
+  - Added **Private Viewing** (disables watch progress, Continue Watching, watched marks, and tracker scrobbling, with a subtle player OSD badge), **Sources** (*Library Source*, *Watch Progress*, *More Like This source*), **In-app rating**, **Anime ID preference**, and **Watched threshold**.
+- **Core Reliability & Security Fixes (`src/core/net.c`, `store.c`, `traktwatch.c`, `reviews.c`, `mkvpeek.c`, `player.c`):**
+  - Fixed multi-line HTTP/2 header splitting in `net_fetch_sync_hdr()`, excluded `Authorization:` requests from shared ETag cache (preventing cross-profile cache leaks), ensured `store_flush()` waits for queued disk writes, preserved root preference fallback for secondary profiles on upgrade, refreshed Home immediately on background Trakt CW sync, and fixed player audio track index & stall-detector resets.
+
 ## v1.2.75
 - **Design System & WCAG AA Contrast Tokens (`design-system/stremio-origin/MASTER.md`, `src/ui/ds.h`):**
   - Added a persistent OLED cinema design-system specification (`MASTER.md`) and raised `DS_TEXT_2` (`#B8B8C0`, ~8.5:1) and `DS_TEXT_3` (`#94949E`, ~5.4:1, fixing WCAG AA failure on dark surfaces), plus `DS_HAIRLINE`, `DS_FOCUS_RING`, `DS_MODAL_SCRIM`, semantic status (`DS_OK`/`DS_WARN`/`DS_ERR`), motion, and icon-size tokens.

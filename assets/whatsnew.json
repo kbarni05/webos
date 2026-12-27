@@ -1,20 +1,20 @@
 {
-  "version": "1.2.75",
+  "version": "1.2.76",
   "items": [
     {
-      "icon": "st_look",
-      "title": "OLED Contrast & Settings Surface Upgrade",
-      "text": "Upgraded design tokens for WCAG AA readability, replaced Settings panels and pickers with neutral matte obsidian surfaces and crisp hairline borders, and fixed untranslated Play best stream & Torrent server labels."
+      "icon": "star",
+      "title": "Pre-Detail Badges & Accurate Localized Metadata",
+      "text": "See rating, age certification, release status, and language badges right on Home, Explore, and poster cards — with fixed Hungarian/UI language handling across TMDB, custom addons, Library, and episode lists."
     },
     {
-      "icon": "lib_all",
-      "title": "Library Filter Icons & Grounded Empty State",
-      "text": "Resolved duplicate filter icons on the Library rail (distinct icons for Not watched and Upcoming), refined filter disc rings, and replaced bare empty-library text with a clean matte-frosted card."
+      "icon": "set_play",
+      "title": "Stream Tech Badges & Redesigned Picker",
+      "text": "Streams now display color-coded Debrid/P2P, 4K UHD, Dolby Vision, HDR10+, HEVC/AV1, Atmos, language, and REMUX/WEB-DL badges, with a one-click Play best for this device button, quick Sort & Filters, and Refresh."
     },
     {
-      "icon": "qr",
-      "title": "Accessible OLED Phone Companion Web UI",
-      "text": "Upgraded all 9 phone companion pages with dark OLED surfaces, 48px+ touch targets, WCAG focus-visible rings, ARIA live status announcements, safe-area padding, and reduced-motion support."
+      "icon": "set_trakt",
+      "title": "Unified Tracking Hub & Private Viewing",
+      "text": "Connect Trakt, SIMKL, MDBList, AniList, WeTrakr, and PublicMetaDB via QR code, enable Private Viewing, and customize watch sources, in-app ratings, anime ID preference, and watched threshold."
     },
     "And much more."
   ],

@@ -18,6 +18,7 @@
 #include "core/traktwatch.h"
 #include "ui/subfonts.h"
 #include "core/trakt.h"
+#include "core/tracking.h"
 #include "core/keys.h"
 #include "core/httpd.h"
 #include "core/i18n.h"
@@ -42,6 +43,7 @@
 #include "core/tmdb.h"
 #include "core/ai.h"
 #include "core/trakt.h"
+#include "core/tracking.h"
 #include "screens/revpanel.h"
 #include "ui/qrcard.h"
 #include "core/update.h"
@@ -56,8 +58,9 @@
 #define LOOK_H 300.0f
 #define KEYS_H 446.0f
 #define ACCT_H 150.0f
-#define TRAKT_H 250.0f      /* not connected: what it brings and the way in */
-#define TRAKT_HC 144.0f     /* connected: who, since when, what was watched (its switch and Disconnect are the rows under it) */
+#define TC_COLS 2
+#define TC_H 108.0f
+#define TC_GAP 14.0f
 static int wnBtn; /* About: What's new, beside the update pill, has the focus (Up from the first row) */
 static Tween supK; static int supWant; /* the support row: which code shows (0 the coffee, 1 GitHub); OK turns it over */
 #include "ui/img.h"
@@ -146,7 +149,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[42], playS[16], subS[16], audS[8], pgS[4], dispS[8], remS[16], netS[12], syncS[16], lookS[12], langS[44], langOpt, keyS[10], traktS[6], addonS[44], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[42], playS[16], subS[16], audS[8], pgS[4], dispS[8], remS[16], netS[12], syncS[16], lookS[12], langS[44], langOpt, keyS[10], traktS[24], addonS[44], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -250,22 +253,58 @@ static int keys_opts(void) {
   } else set_act(&keyS[n++], "__ai", "AI assistant", "Add a key from your phone: Gemini, OpenAI-compatible or a local Ollama");
   return n;
 }
-/* Trakt: connect this TV with a code, then a switch for what you watch and a way out */
-/* Trakt, at the end of Playback: one row to connect (OK: its code on a card); connected, a switch and Disconnect under it */
-static int trakt_st(void) { return getenv("SB_TRAKT_DEMO") ? TRAKT_LINKED : scrobble_state(); } /* (SB_TRAKT_DEMO, development: the page as connected, with sample figures, for a picture of it) */
+/* Tracking hub: 6 branded tracker account cards (Trakt, SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB)
+   + Privacy, Sources, Ratings, Tracker options, and Trakt sync toggles when connected. */
+static int trakt_st(void) { return getenv("SB_TRAKT_DEMO") ? TRAKT_LINKED : scrobble_state(); }
+static int is_tcard(const Setting *o) { return !strncmp(o->k, "__trk:", 6); }
+static float tc_w(void) { return (CLW - 48 - (TC_COLS - 1) * TC_GAP) / TC_COLS; }
+static float tc_x(float clx, int i) { int c = i % TC_COLS; if (app_rtl()) c = TC_COLS - 1 - c; return clx + 24 + c * (tc_w() + TC_GAP); }
+static unsigned trkSeen; static int trkStSeen = -1;
 static int trakt_opts(void) {
+  static const Opt LIBS[] = { { "stremio", "Stremio Library" }, { "trakt", "Trakt" }, { "simkl", "SIMKL" } };
+  static const Opt PRGS[] = { { "auto", "Auto" }, { "stremio", "Stremio Sync" }, { "trakt", "Trakt" }, { "simkl", "SIMKL" } };
+  static const Opt MLTS[] = { { "auto", "Auto" }, { "tmdb", "TMDB" }, { "trakt", "Trakt" }, { "addon", "Addon" } };
+  static const Opt ANIO[] = { { "imdb", "Prefer IMDb" }, { "kitsu", "Prefer Kitsu" }, { "mal", "Prefer MAL" }, { "anilist", "Prefer AniList" } };
+  static const Opt WPO[]  = { { "80", "80%" }, { "85", "85%" }, { "90", "90%" }, { "95", "95%" } };
   int n = 0, st = trakt_st();
-  if (!trakt_client_id()[0] && st != TRAKT_LINKED) return 0; /* (no client id: the card says so, and OK adds one) */
-  if (st == TRAKT_LINKED) { set_s(&traktS[n++], "traktScrobble", "Track what you watch on Trakt", "", OO, 2, "true");
+  trkSeen = tracking_gen(); trkStSeen = st;
+  for (int i = 0; i < TRK_COUNT; i++) {
+    const TrackerInfo *ti = tracking_info(i);
+    char k[48]; snprintf(k, sizeof k, "__trk:%s", ti->key);
+    int on = (i == TRK_TRAKT) ? (st == TRAKT_LINKED) : tracking_connected(i);
+    const char *u = (i == TRK_TRAKT) ? (scrobble_user()[0] ? scrobble_user() : "") : tracking_user(i);
+    char sub[120];
+    if (on && u[0]) snprintf(sub, sizeof sub, "%s", T1("Connected as {u}", "u", u));
+    else if (on) snprintf(sub, sizeof sub, "%s", T("Connected"));
+    else snprintf(sub, sizeof sub, "%s", T("Not connected"));
+    set_act(&traktS[n], k, ti->name, sub); traktS[n].raw = 1;
+    if (i == 0) traktS[n].sec = "Accounts";
+    n++;
+  }
+  set_s(&traktS[n], "privateViewing", "Private Viewing", "Don\xe2\x80\x99t save watch progress, Continue Watching or watched status, and don\xe2\x80\x99t sync playback to connected trackers", OO, 2, "false");
+  traktS[n++].sec = "Privacy";
+  set_s(&traktS[n], "librarySource", "Library Source", "Choose which source powers your Library", LIBS, 3, "stremio");
+  traktS[n++].sec = "Sources";
+  set_s(&traktS[n++], "progressSource", "Watch Progress", "Choose which progress source powers resume and continue watching", PRGS, 4, "auto");
+  set_s(&traktS[n++], "moreLikeSource", "More Like This source", "Choose where recommendations come from on detail pages", MLTS, 4, "auto");
+  set_s(&traktS[n], "inAppRating", "In-app rating", "Show your rating on the details page and a rating button in the player. Ratings are saved to your connected trackers", OO, 2, "true");
+  traktS[n++].sec = "Ratings";
+  set_s(&traktS[n], "animeIdPref", "Anime ID preference", "Choose which external ID is used as the primary identifier for anime entries", ANIO, 4, "imdb");
+  traktS[n++].sec = "Tracker options";
+  set_s(&traktS[n++], "watchedPct", "Watched threshold", "Playback percentage required to mark a title as watched. End-credits markers take priority when available", WPO, 4, "90");
+  if (st == TRAKT_LINKED) {
+    set_s(&traktS[n], "traktScrobble", "Track what you watch on Trakt", "Scrobble live playback to your Trakt history", OO, 2, "true");
+    traktS[n++].sec = "Trakt sync";
     set_s(&traktS[n++], "traktMarks", "Watched marks from Trakt", "What you watched anywhere shows as watched here. Marking by hand adds it to Trakt", OO, 2, "true");
     set_s(&traktS[n++], "traktCw", "Continue Watching from Trakt", "What you paused in other apps, to carry on here", OO, 2, "true");
-    if (!traktrows_official()) set_s(&traktS[n++], "traktRows", "Trakt rows on Home", "History, Watchlist and Recommendations, for films and series", OO, 2, "true"); /* (the account's own Trakt addon gives them: no second set, no switch) */
-    set_act(&traktS[n], "__traktUnlink", "Disconnect Trakt", ""); traktS[n].danger = 1; n++; }
-  /* (not connected, or signed out by Trakt: no rows; OK on Trakt pops the code) */
+    if (!traktrows_official()) set_s(&traktS[n++], "traktRows", "Trakt rows on Home", "History, Watchlist and Recommendations, for films and series", OO, 2, "true");
+    set_act(&traktS[n], "__traktUnlink", "Disconnect Trakt", ""); traktS[n].danger = 1; n++;
+  }
   return n;
 }
 static void play_layout(void);
 static void trakt_relayout(void) { play_layout(); S.dirty = 1; }
+static void on_tracker_card(int connected, void *ud) { (void)connected; (void)ud; trakt_relayout(); }
 static void trakt_go(void); /* (Trakt's card: further down) */
 static int iUsb = 5; /* the USB row's place in Playback */
 static int trakt_card_check(void *ud) { (void)ud; int r = scrobble_link_poll(); if (r == 1) { traktrows_forget(); tw_forget(); board_invalidate(); } /* (connected: Trakt's rows on Home, never another account's kept copy first) */ if (r < 0) { if (scrobble_link_error()[0]) toast(scrobble_link_error(), 3000, NULL); qrcard_close(); } return r == 1; } /* (cancelled: nothing to say) */
@@ -566,7 +605,7 @@ static void build(void) {
     { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },
     { "Sync & Account", "Profiles", "wn_people", "Switch, add or PIN-lock viewer profiles", NULL, profS, prof_opts(), 0 },
     { "Sync & Account", "Addons", "set_addon", "Sync and enable or disable installed Stremio addons", NULL, addonS, na, 0 },
-    { "Sync & Account", "Trakt", "set_trakt", "Track what you watch and sync Trakt lists", "trakt", traktS, 1, 0 },
+    { "Sync & Account", "Tracking", "set_trakt", "Trakt, SIMKL, MDBList, AniList, Private Viewing & watch sources", NULL, traktS, 1, 0 },
     { "Sync & Account", "Keys", "set_keys", "Titles in your language (TMDB), ratings & reviews (Trakt), the AI assistant", "keys", keyS, nk, 0 },
     { "System", "About", "info", "Version, updates, watch stats, logs & support", "about", supS, nab, 0 },
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } };
@@ -624,9 +663,11 @@ static void on_speed(int ok, double mbps, void *ud) { (void)mbps; (void)ud;
 int settings_apply_pref(const char *k, const char *v) {
   if (!strcmp(store_get(k, ""), v)) return 0;
   if (!strcmp(k, "autoBest") && !strcmp(v, "true") && !best_on()) { if (!best_speed_busy()) { best_caps_probe(NULL, NULL); best_speed_run(on_speed, NULL); } return 1; } /* (on only once this TV's line is measured, as here) */
-  if (!strcmp(k, "uiLang")) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate(); /* the whole app in the phone's language, at once */
+  if (!strcmp(k, "uiLang")) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate(); /* the whole app in the phone's language, at once */
     if (SCR == SCR_SET) { int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return 1; }
   store_set(k, v); S.dirty = 1;
+  if (!strcmp(k, "metaSource")) { tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate(); }
+  if (!strcmp(k, "privateViewing") || !strcmp(k, "librarySource") || !strcmp(k, "progressSource") || !strcmp(k, "watchedPct")) { lib_invalidate(); board_invalidate(); }
   if (!strcmp(k, "bingeWatch")) store_set("enableNextVideo", v);
   if (!strcmp(k, "p2pTcpOnly")) p2p_connections_changed();
   if (!strcmp(k, "bgTrailer") || !strcmp(k, "seekPreviews") || !strcmp(k, "uiSound")) play_layout();
@@ -655,9 +696,11 @@ static void set_val(Setting *o, const char *v, int dir) {
   if (!strcmp(o->k, "__profAsk")) { int on = !strcmp(v, "true"); if (on != profiles_ask_at_start()) { profiles_set_ask_at_start(on); sound_play(SND_TOGGLE); orbs_pulse(ORB_DONE, 0.45f); } return; } /* (kept in the account's list of profiles, not a setting) */
   if (strcmp(store_get(o->k, o->d ? o->d : ""), v)) { sound_play(SND_TOGGLE); orbs_pulse(ORB_DONE, is_switch(o) ? 0.45f : 0.3f); } /* a switch or a choice: its own tone, and the glows feel it */
   if (!strcmp(o->k, "autoBest") && !strcmp(v, "true") && !best_on()) { if (!best_speed_busy()) { best_caps_probe(NULL, NULL); best_speed_run(on_speed, NULL); } return; }
-  if (!strcmp(o->k, "uiLang")) { if (strcmp(v, store_get("uiLang", "auto"))) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate();
+  if (!strcmp(o->k, "uiLang")) { if (strcmp(v, store_get("uiLang", "auto"))) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate();
       int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return; } /* the same place, in the new language */
   store_set(o->k, v); S.dirty = 1;
+  if (!strcmp(o->k, "metaSource")) { tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate(); }
+  if (!strcmp(o->k, "privateViewing") || !strcmp(o->k, "librarySource") || !strcmp(o->k, "progressSource") || !strcmp(o->k, "watchedPct")) { lib_invalidate(); board_invalidate(); }
   if (!strcmp(o->k, "defaultAudioTrack")) store_set("enableDefaultAudioTrack", strcmp(v, "orig") ? "true" : "false"); /* (a language: picked by itself; Original: the film's own. Kept for the phone's remote and older builds) */
   if (!strcmp(o->k, "playFromHome")) board_invalidate(); /* (Home's buttons come and go with it) */
   if (!strcmp(o->k, "bgTrailer") || !strcmp(o->k, "seekPreviews") || !strcmp(o->k, "uiSound")) play_layout(); /* its volume row comes and goes with it, right under it */
@@ -697,7 +740,7 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
 #define DS_PX 26     /* a setting's description: 26 px on 34 px lines, at most 3 lines */
 #define DS_LH 34.0f
 /* the words under a row: only About's rows and the best stream's (its connection measured) keep them */
-static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
+static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || (o >= traktS && o < traktS + sizeof traktS / sizeof *traktS && !is_tcard(o)) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
 static int ds_lines(const Setting *o) { if (!o->ds[0] || !keep_ds(o)) return 0; int n = text_wrap_count(o->raw ? o->ds : T(o->ds), CLW - 48 - right_w(o, 0), 3, DS_PX, 400, 0); return n < 1 ? 1 : n; }
 static unsigned hash_s(const char *s, unsigned h) { while (*s) h = h * 31 + (unsigned char)*s++; return h; }
 /* what a row draws beside its words, measured once: again when the layout is redone, its value or the language
@@ -729,7 +772,7 @@ static void layout(void) {
     S.catY[i] = y; S.catK[i] = k++; y += 64 + ROWGAP; }
   S.catsH = y - ROWGAP;
   /* the shown category's settings: the heading, a preview, then the rows (68 at least, 16 above and below the words) */
-  const Cat *c = &cats[S.shown]; S.prevH = !c->prev ? 0 : !strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo") ? CLW * 9 / 16 + 14 : !strcmp(c->prev, "about") ? about_h() + 14 : !strcmp(c->prev, "look") ? LOOK_H + 6 : !strcmp(c->prev, "keys") ? KEYS_H + 14 : !strcmp(c->prev, "acct") ? ACCT_H + 14 : !strcmp(c->prev, "trakt") ? (trakt_st() == TRAKT_LINKED ? TRAKT_HC : TRAKT_H) + 18 : 210 + 14; /* (the colour's picture sits right on its row) */
+  const Cat *c = &cats[S.shown]; S.prevH = !c->prev ? 0 : !strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo") ? CLW * 9 / 16 + 14 : !strcmp(c->prev, "about") ? about_h() + 14 : !strcmp(c->prev, "look") ? LOOK_H + 6 : !strcmp(c->prev, "keys") ? KEYS_H + 14 : !strcmp(c->prev, "acct") ? ACCT_H + 14 : 210 + 14; /* (the colour's picture sits right on its row) */
   y = 12 + S.prevH; S.optN = c->n < MAXROWS ? c->n : MAXROWS;
   int same = S.raShown == S.shown;
   static RowA old[MAXROWS]; static float oldY[MAXROWS]; int oldN = S.optN0; memcpy(old, S.ra, sizeof old); memcpy(oldY, S.optY, sizeof oldY);
@@ -739,6 +782,7 @@ static void layout(void) {
     if (!strcmp(o->k, "__support")) h = SUP_H; /* the support row: brief, first in About */
     if (o->danger) y += 19; /* (under a line, as Log out) */
     if (is_pcard(o)) { h = PC_H; S.optY[i] = y; S.optH[i] = h; int last = i + 1 >= S.optN || !is_pcard(&c->opts[i + 1]); if (i % PC_COLS == PC_COLS - 1 || last) y += h + (last ? 22 : PC_GAP); } /* (a card: the row's place moves on after every 4th) */
+    else if (is_tcard(o)) { h = TC_H; S.optY[i] = y; S.optH[i] = h; int last = i + 1 >= S.optN || !is_tcard(&c->opts[i + 1]); if (i % TC_COLS == TC_COLS - 1 || last) y += h + (last ? 16 : TC_GAP); }
     else { S.optY[i] = y; S.optH[i] = h; y += h + ROWGAP; }
     RowA *r = &S.ra[i]; unsigned hs = hash_s(o->ds, hash_s(o->lb, 7)), kh = hash_s(o->k, 3); int on = is_switch(o) && !strcmp(cur_val(o), "true");
     if (!same) { memset(r, 0, sizeof *r); tween_set(&r->swK, on); tween_set(&r->swC, on); r->vAt = r->txAt = -10; }
@@ -795,10 +839,8 @@ static int key(int k) {
     else if (k == K_LEFT || k == K_BACK) { close_pick(); return 1; }
     return 1; }
   if (S.zone == 0) { int c = S.cat;
-    int toPage = k == K_RIGHT, trk = cats[c].opts == traktS && trakt_st() != TRAKT_LINKED;
-    if (trk && k == K_OK) { trakt_go(); return 1; } /* Trakt, not connected: OK pops the code at once (the right side only tells) */
-    else if (trk && toPage) { nudge_start(&S.nudge, k); return 1; }
-    else if (cats[c].go && (k == K_OK || toPage)) { if (k == K_OK) go_open(cats[c].go); else nudge_start(&S.nudge, k); return 1; } /* (the tab itself opens it: one press) */
+    int toPage = k == K_RIGHT;
+    if (cats[c].go && (k == K_OK || toPage)) { if (k == K_OK) go_open(cats[c].go); else nudge_start(&S.nudge, k); return 1; } /* (the tab itself opens it: one press) */
     else if (cats[c].out && (k == K_OK || toPage)) { if (k == K_OK) logout(); else nudge_start(&S.nudge, k); return 1; } /* Log out: OK signs out, nothing to open */
     if (k == K_DOWN) { if (c < ncat - 1) S.cat++; else nudge_start(&S.nudge, k); }
     else if (k == K_LEFT) nudge_start(&S.nudge, k);
@@ -814,6 +856,15 @@ static int key(int k) {
     else { if (k == K_OK) welcome_show_whatsnew(); else if (k == K_DOWN) wnBtn = 0; else if (k == K_LEFT || k == K_BACK) { wnBtn = 0; S.zone = 0; } else nudge_start(&S.nudge, k); return 1; } }
   if (k == K_UP && S.idx == 0 && cat->opts == supS) { wnBtn = 1; return 1; } /* up from About's first row: What's new */
   if (op && op->off && (k == K_OK || k == K_RIGHT)) { nudge_start(&S.nudge, k); return 1; } /* a greyed row: read, not changed */
+  if (cat->opts == traktS && (k == K_LEFT || k == K_RIGHT || k == K_UP || k == K_DOWN)) { /* branded tracker cards: 2-column grid */
+    int nc = 0; while (nc < cat->n && is_tcard(&cat->opts[nc])) nc++; int i = S.idx;
+    if (i < nc) { int col = i % TC_COLS;
+      if (k == K_LEFT) { if (col > 0) S.idx--; else S.zone = 0; }
+      else if (k == K_RIGHT) { if (col < TC_COLS - 1 && i + 1 < nc) S.idx++; else nudge_start(&S.nudge, k); }
+      else if (k == K_UP) { if (i >= TC_COLS) S.idx -= TC_COLS; else nudge_start(&S.nudge, k); }
+      else { if (i + TC_COLS < nc) S.idx += TC_COLS; else if ((i / TC_COLS) < (nc - 1) / TC_COLS) S.idx = nc - 1; else if (nc < cat->n) S.idx = nc; else nudge_start(&S.nudge, k); }
+      return 1; }
+    if (k == K_UP && i == nc && nc > 0) { S.idx = ((nc - 1) / TC_COLS) * TC_COLS; return 1; } }
   if (cat->opts == profS && (k == K_LEFT || k == K_RIGHT || k == K_UP || k == K_DOWN)) { /* the cards: a grid */
     int nc = 0; while (nc < cat->n && is_pcard(&cat->opts[nc])) nc++; int i = S.idx;
     if (i < nc) { int col = i % PC_COLS;
@@ -867,6 +918,18 @@ static int key(int k) {
       if (!strcmp(op->k, "__lookList")) { lookList = 1; play_layout(); S.idx = 0; S.dirty = 1; return 1; } /* the plain list, in place (Back: the two rows again) */
       if (!strcmp(op->k, "__pstudio")) { pstudio_open(PSTUDIO_SUBS); return 1; } /* over Settings, on this page's stop; closing: this row again */
       if (!strcmp(op->k, "__homeEdit")) { resumeAt.on = 1; resumeAt.cat = S.cat; resumeAt.idx = S.idx; homeedit_open_home(); return 1; }
+      if (!strncmp(op->k, "__trk:", 6)) {
+        int svc = tracking_by_key(op->k + 6);
+        if (svc == TRK_TRAKT) {
+          if (trakt_st() == TRAKT_LINKED) { scrobble_unlink(); board_invalidate(); trakt_relayout(); toast(T("Trakt is disconnected"), 2000, NULL); }
+          else trakt_go();
+        } else if (svc >= 0) {
+          const TrackerInfo *ti = tracking_info(svc);
+          if (tracking_connected(svc)) { tracking_disconnect(svc); trakt_relayout(); toast(T1("{s} disconnected", "s", ti->name), 2200, NULL); }
+          else qrcard_show_tracker(svc, on_tracker_card, NULL);
+        }
+        return 1;
+      }
       if (!strcmp(op->k, "__traktUnlink")) { scrobble_unlink(); board_invalidate(); trakt_relayout(); toast(T("Trakt is disconnected"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__ahTest")) { if (!sb_addon_health_probing()) { sb_addon_health_probe_all(on_ah_probe_ui, NULL); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Testing addons…"), 1800, NULL); } } else if (!strcmp(op->k, "__ahReset")) { sb_addon_health_reset(); set_count(addonS, addon_opts()); S.dirty = 1; toast(T("Addon health reset"), 2000, NULL); } else if (!strcmp(op->k, "__handoffGo")) { SyncHandoff hf; if (setsync_handoff_get(&hf)) { setsync_handoff_dismiss(); set_count(syncS, sync_opts()); S.dirty = 1; player_cast_best(hf.type, hf.id, hf.vid, hf.pos); } } else if (!strcmp(op->k, "__handoffDismiss")) { setsync_handoff_dismiss(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Handoff cleared"), 1800, NULL); } else if (!strcmp(op->k, "__snapSave")) { setsync_save_snapshot(); store_flush(); set_count(syncS, sync_opts()); S.dirty = 1; toast(T("Restore point saved"), 2200, NULL); } else if (!strcmp(op->k, "__snapRest")) { int n = setsync_restore_snapshot(0); set_count(syncS, sync_opts()); play_layout(); S.dirty = 1; toast(n ? T("Snapshot restored") : T("Settings already match snapshot"), 2400, NULL); } else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__backup")) { /* (#12: Backup / Restore via phone QR card) */
         cJSON *tr = store_tree(1); char *snap = tr ? cJSON_PrintUnformatted(tr) : NULL; httpd_set_backup_snapshot(snap ? snap : "{}"); free(snap);
@@ -914,6 +977,7 @@ static void tick(float dt) {
   { static unsigned aiSeen; ai_poll(); if (ai_generation() != aiSeen) { aiSeen = ai_generation(); relang(); } }
   if (update_serial() != aboutSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == supS) { cats[i].n = about_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
   if (setsync_serial() != syncSeen) { for (int i = 0; i < ncat; i++) if (cats[i].opts == syncS) { cats[i].n = sync_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
+  if (tracking_gen() != trkSeen || trakt_st() != trkStSeen) { trakt_relayout(); }
   { int fr = (S.zone == 1 || S.zone == 2) && S.cat == S.shown && S.idx < cats[S.shown].n && S.idx < MAXROWS && pv_kind(&cats[S.shown].opts[S.idx]) ? S.idx : -1; if (fr != pvFocusRow) { pvFocusRow = fr; pvFocusAt = app_now(); if (fr >= 0) pvKindFocusAt[pv_kind(&cats[S.shown].opts[fr])] = pvFocusAt; } } /* (a preview row focused: its scene plays from here) */
   if (S.dirty) layout();
   nudge_tick(&S.nudge, dt); tween_tick(&S.catsY, dt); tween_tick(&S.optsY, dt); tween_tick(&S.pickY, dt); tween_tick(&S.pkA, dt); tween_tick(&S.pkX, dt); tween_tick(&S.loA, dt);
@@ -929,7 +993,7 @@ static void tick(float dt) {
   if (oz) { float b = S.optY[S.idx] + S.optH[S.idx]; if (b > BODY_H - 64) { oy = b - BODY_H + 64; float mx = S.optTot - BODY_H; if (mx < 0) mx = 0; if (oy > mx) oy = mx; } }
   tween_to(&S.optsY, -oy, 0.22f, EASE_CSS_EASE);
   if (S.zone != 1) wnBtn = 0;
-  hlIn = oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].sub ? SUBIN : 0; hl_to(&S.ho, oz ? S.optY[S.idx] : 0, oz ? S.optH[S.idx] : 68, oz && !wnBtn && !(S.idx < cats[S.cat].n && is_pcard(&cats[S.cat].opts[S.idx])), oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].off ? WHITE_A(34) : oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].danger ? RGB(0xc7, 0x5a, 0x5a) : ACC); /* a greyed row: a quiet glass highlight, not the accent */
+  hlIn = oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].sub ? SUBIN : 0; hl_to(&S.ho, oz ? S.optY[S.idx] : 0, oz ? S.optH[S.idx] : 68, oz && !wnBtn && !(S.idx < cats[S.cat].n && (is_pcard(&cats[S.cat].opts[S.idx]) || is_tcard(&cats[S.cat].opts[S.idx]))), oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].off ? WHITE_A(34) : oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].danger ? RGB(0xc7, 0x5a, 0x5a) : ACC); /* a greyed row: a quiet glass highlight, not the accent */
   if (S.zone == 2) { const Setting *o = &cats[S.cat].opts[S.idx]; float pb = S.pick * 72.0f + 68, pt = o->nopts * 72.0f - ROWGAP + 28, py = 0;
     if (pb > PKH - 72) { py = pb - PKH + 72; float mx = pt - PKH; if (mx < 0) mx = 0; if (py > mx) py = mx; }
     tween_to(&S.pickY, -py, 0.22f, EASE_SNAP); hl_to(&S.hp, S.pick * 72.0f, 68, 1, ACC); }
@@ -1078,45 +1142,6 @@ static void preview_acct(float x, float y, float w) {
     text_draw(bl, rtl ? ix - 8 : ix + is + 8, by + bh / 2 - text_line_height(19) / 2.0f, 19, 700, bc, 0.3f, 0, al);
     char since[64]; month_year(js_str(u, "dateRegistered", ""), since, sizeof since);
     if (since[0]) { char sl[128]; snprintf(sl, sizeof sl, "%s %s", T("Member since"), since); float sx = rtl ? bx - 18 : bx + bw + 18; text_draw(sl, sx, by + bh / 2 - text_line_height(20) / 2.0f, 20, 600, WHITE_A(150), 0, tw - bw - 18, al); } }
-}
-/* Trakt's page, on top: what it is and does, in the page's own glass and the accent (Trakt's red only in its mark).
-   Connected: the name, @user, VIP, what has been watched there, whether this TV tells it, since when; its switch and
-   Disconnect under it (the page's rows). Not connected: what it brings; OK on Trakt itself pops the code (no client id:
-   the card to add one), nothing on the right to focus */
-static void trakt_hit(int a, int b) { (void)a; (void)b; trakt_go(); }
-static void trakt_hover(int a, int b) { (void)a; (void)b; } /* (the card takes no focus: a pointer over it changes nothing) */
-static void preview_trakt(float x, float y, float w) {
-  int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT, ar = rtl ? ALIGN_LEFT : ALIGN_RIGHT; scrobble_profile_ask();
-  int st0 = trakt_st(); float kh = st0 == TRAKT_LINKED ? TRAKT_HC : TRAKT_H, kr = 22; int st = st0, hasId = trakt_client_id()[0] != 0; const TraktProfile *tp = scrobble_profile();
-  static TraktProfile demo = { "moviebuff", "Sam Carter", "2019-03-14", 1, 412, 3210, 1, 1, 136500 }; if (getenv("SB_TRAKT_DEMO")) tp = &demo; /* (development: the connected card, for a picture of it) */
-  gfx_rrect(x, y, w, kh, kr, WHITE_A(10)); gfx_rrect_v(x, y, w, kh * 0.6f, kr, WHITE_A(12), WHITE_A(0)); gfx_ring(x, y, w, kh, kr, 1, WHITE_A(26)); /* (the page's own glass) */
-  if (st != TRAKT_LINKED) hit_add(x, y, w, kh, trakt_hover, trakt_hit, 0, 0);
-  float L = 30, D = 64, lx = rtl ? x + w - L - D : x + L, ly = st0 == TRAKT_LINKED ? y + kh / 2 - D / 2 : y + 28;
-  gfx_circle(lx + D / 2, ly + D / 2, D / 2, RGB(0xed, 0x1c, 0x24)); icon_draw("trakt", lx + D / 2 - 21, ly + D / 2 - 21, 42, WHITE_A(255)); /* (Trakt's mark: its own red, the only red) */
-  float hx = rtl ? lx - 22 : lx + D + 22, hw = w - L * 2 - D - 22, t1 = ly + D / 2 - (text_line_height(30) + 4 + text_line_height(21)) / 2;
-  if (st == TRAKT_LINKED) {
-    const char *nm = tp->name[0] ? tp->name : tp->user[0] ? tp->user : scrobble_user(); char at[120]; snprintf(at, sizeof at, "@%s", tp->user[0] ? tp->user : scrobble_user());
-    char jn[64], jl[120] = ""; month_year(tp->joined, jn, sizeof jn); if (jn[0]) snprintf(jl, sizeof jl, "%s %s", T("Member since"), jn);
-    float lh1 = text_line_height(30), lh2 = text_line_height(21), lh3 = jl[0] ? text_line_height(19) + 4 : 0, ty = y + kh / 2 - (lh1 + 4 + lh2 + lh3) / 2;
-    text_draw(nm && *nm ? nm : "Trakt", hx, ty, 30, 800, WHITE_A(255), -0.5f, hw * 0.5f, al);
-    { float aw = text_width(at, 21, 600, 0), vy = ty + lh1 + 4; text_draw(at, hx, vy, 21, 600, WHITE_A(160), 0, hw * 0.5f, al);
-      if (tp->vip) { float vx = rtl ? hx - aw - 10 - 46 : hx + aw + 10; gfx_rrect(vx, vy, 46, 26, 13, acc_a(0.3f)); gfx_ring(vx, vy, 46, 26, 13, 1, acc_a(0.7f)); text_draw("VIP", vx + 23, vy + 13 - text_line_height(15) / 2.0f, 15, 800, ACC3, 1, 0, ALIGN_CENTER); } }
-    if (jl[0]) text_draw(jl, hx, ty + lh1 + 4 + lh2 + 4, 19, 600, WHITE_A(130), 0, hw * 0.5f, al);
-    if (tp->haveStats) { char a[24], b[24], c2[24], h[24]; thousands(tp->movies, a, sizeof a); thousands(tp->episodes, b, sizeof b); thousands(tp->minutes / 60, h, sizeof h); snprintf(c2, sizeof c2, "%s h", h);
-      const char *v[3] = { a, b, c2 }, *cp[3] = { T("Films"), T("Episodes"), T("Watched") }; float fx = rtl ? x + L : x + w - L, fy = y + kh / 2 - (text_line_height(38) + 2 + text_line_height(18)) / 2;
-      for (int i = 2; i >= 0; i--) { float fwd = fmaxf(text_width(v[i], 38, 800, -0.6f), text_width(cp[i], 18, 700, 1.2f) + 8); figure(v[i], cp[i], fx, fy, ar, 38); fx += rtl ? fwd + 34 : -(fwd + 34); } }
-  } else {
-    text_draw("Trakt", hx, t1, 30, 800, WHITE_A(255), -0.5f, hw, al);
-    const char *sub = st == TRAKT_RELINK ? T("Trakt signed this TV out. OK shows a new code") : !hasId ? T("Needs a Trakt client id under Keys") : T("OK shows a code for your phone or computer");
-    text_draw(sub, hx, t1 + text_line_height(30) + 4, 21, 600, WHITE_A(160), 0, hw, al);
-    const char *bl[2] = { T("Films and episodes show on Trakt as you watch"), T("Ratings and reviews from Trakt") }; float by = ly + D + 24;
-    for (int i = 0; i < 2; i++) { float bx = rtl ? x + w - L - 24 : x + L; icon_draw("check", bx, by + 3, 24, ACC3);
-      text_draw(bl[i], rtl ? bx - 14 : bx + 24 + 14, by + 15 - text_line_height(23) / 2.0f, 23, 600, WHITE_A(220), 0, w - 2 * L - 320, al); by += 42; }
-    /* the way in: a glass pill with OK's key (the card takes no focus: OK on Trakt itself) */
-    const char *cta = st == TRAKT_RELINK ? T("Connect Trakt again") : T("Connect Trakt"); float cw = 28 + 30 + 12 + text_width(cta, 23, 700, 0) + 28, ch = 58, ccx = rtl ? x + L : x + w - L - cw, ccy = y + kh - 28 - ch;
-    gfx_rrect(ccx, ccy, cw, ch, ch / 2, WHITE_A(16)); gfx_ring(ccx, ccy, cw, ch, ch / 2, 1, WHITE_A(46));
-    uint32_t cc = WHITE_A(240); float kx = rtl ? ccx + cw - 28 - 30 : ccx + 28; gfx_ring(kx, ccy + ch / 2 - 15, 30, 30, 15, 1.5f, col_alpha(cc, 0.8f)); icon_draw("k_ok", kx + 5, ccy + ch / 2 - 10, 20, cc);
-    text_draw(cta, rtl ? kx - 12 : kx + 30 + 12, ccy + ch / 2 - text_line_height(23) / 2.0f, 23, 700, cc, 0, 0, al); }
 }
 /* OK on Trakt's card (not connected): the code to connect; no client id: the card to add one */
 static void trakt_go(void) { if (trakt_st() == TRAKT_LINKED) return;
@@ -1306,6 +1331,62 @@ static void discord_card(void) {
 /* a profile's card: its face (alive), its name, a lock when it has one; the one in use says so with a ring in its own
    colour. Focused it lifts a little and takes the face's colour, as the clock's glass does */
 static Tween pcK[PROF_MAX + 2];
+/* Branded tracker account card (Trakt, SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB) */
+static Tween tcK[TRK_COUNT];
+static void draw_tcard(const Setting *o, int i, float x, float y, float w, float h, int f, float nx, float ny) {
+  int svc = tracking_by_key(o->k + 6);
+  const TrackerInfo *ti = tracking_info(svc >= 0 ? svc : 0);
+  int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
+  float k = (i >= 0 && i < TRK_COUNT) ? (tween_to(&tcK[i], f ? 1 : 0, 0.2f, EASE_CSS_EASE), tween_tick(&tcK[i], app_dt()), tcK[i].v) : (float)f;
+  x += nx; y += ny;
+  int on = (svc == TRK_TRAKT) ? (trakt_st() == TRAKT_LINKED) : tracking_connected(svc);
+  if (svc == TRK_TRAKT && on) scrobble_profile_ask();
+  float sc = 1.0f + 0.025f * k;
+  gfx_scale_push(sc, sc, x + w * 0.5f, y + h * 0.5f);
+  if (k > 0.02f) gfx_shadow(x, y + 6, w, h, 20, 26, col_alpha(ti->accent, 0.32f * k));
+  /* Branded gradient surface + specular sheen */
+  gfx_rrect_v(x, y, w, h, 20, ti->bgTop, ti->bgBot);
+  gfx_rrect_v(x, y, w, h * 0.52f, 20, WHITE_A(18 + (int)(18 * k)), WHITE_A(0));
+  /* Subtle watermark monogram on the trailing side (clear of trailing chevron) */
+  gfx_clip_push(x, y, w, h);
+  if (svc == TRK_TRAKT) {
+    float wx = rtl ? x + 36 : x + w - 110;
+    icon_draw("trakt", wx, y + h * 0.5f - 36, 72, WHITE_A(26 + (int)(16 * k)));
+  } else {
+    float wx = rtl ? x + 42 : x + w - 42;
+    text_draw(ti->mono, wx, y + h * 0.5f - text_line_height(52) * 0.5f + 2, 52, 800,
+              col_alpha(ti->accent, 0.18f + 0.10f * k), -1.0f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+  }
+  gfx_clip_pop();
+  /* Focus ring / crisp hairline border */
+  if (k > 0.01f) gfx_ring(x, y, w, h, 20, 2.4f, col_mix(WHITE_A(80), WHITE_A(250), k));
+  else gfx_ring(x, y, w, h, 20, 1.0f, on ? col_alpha(RGB(0x34, 0xd3, 0x99), 0.65f) : WHITE_A(34));
+  /* Leading brand badge (44x44) */
+  float bsz = 44.0f, bx = rtl ? x + w - 20 - bsz : x + 20, by = y + (h - bsz) * 0.5f;
+  gfx_rrect(bx, by, bsz, bsz, 12, col_alpha(ti->accent, svc == TRK_TRAKT ? 0.30f : 0.24f));
+  gfx_ring(bx, by, bsz, bsz, 12, 1.0f, col_alpha(ti->accent, 0.55f));
+  if (svc == TRK_TRAKT) icon_draw("trakt", bx + 9, by + 9, 26, WHITE_A(255));
+  else text_draw(ti->mono, bx + bsz * 0.5f, by + bsz * 0.5f - text_line_height(18) * 0.5f, 18, 800, WHITE_A(248), -0.4f, bsz - 4, ALIGN_CENTER);
+  /* Brand title + connection status */
+  float tx = rtl ? bx - 16 : bx + bsz + 16;
+  float tw = w - 20 - bsz - 16 - 48;
+  float lh1 = text_line_height(26), lh2 = text_line_height(19);
+  float ty = y + (h - (lh1 + 4 + lh2)) * 0.5f;
+  text_draw(ti->name, tx, ty, 26, 800, WHITE_A(255), -0.4f, tw, al);
+  float sy = ty + lh1 + 4;
+  if (on) {
+    float dotX = rtl ? tx - 5 : tx + 5;
+    gfx_circle(dotX, sy + lh2 * 0.5f, 4.5f, RGB(0x34, 0xd3, 0x99));
+    text_draw(o->ds, rtl ? tx - 16 : tx + 16, sy, 19, 600, WHITE_A(232), 0, tw - 16, al);
+  } else {
+    text_draw(o->ds, tx, sy, 19, 500, WHITE_A(176), 0, tw, al);
+  }
+  /* Trailing chevron */
+  float chx = rtl ? x + 22 : x + w - 22;
+  text_draw(rtl ? "\xe2\x80\xb9" : "\xe2\x80\xba", chx, y + h * 0.5f - text_line_height(28) * 0.5f - 2,
+            28, 700, col_mix(WHITE_A(130), WHITE_A(250), k), 0, 0, ALIGN_CENTER);
+  gfx_scale_pop();
+}
 static void draw_pcard(const Setting *o, int i, float x, float y, float w, float h, int f, float nx, float ny) {
   float k = i < PROF_MAX + 2 ? (tween_to(&pcK[i], f ? 1 : 0, 0.22f, EASE_CSS_EASE), tween_tick(&pcK[i], app_dt()), pcK[i].v) : (float)f; x += nx; y += ny;
   const Profile *p = !strncmp(o->k, "__prof:", 7) ? profiles_get(o->k + 7) : NULL; float cx = x + w / 2, fd = 112, fy = y + 30 + fd / 2;
@@ -1442,7 +1523,7 @@ static void draw(void) {
     if (oe < 1) { gfx_opacity_push(oe); gfx_offset_push(0, 14 * S.optsDir * (1 - oe)); }
     { float y = 12;
       if (c->prev && (!strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo"))) go_preview(c, clx, y, CLW, CLW * 9 / 16);
-      else if (c->prev) { if (!strcmp(c->prev, "about")) preview_about(clx, y, CLW); else if (!strcmp(c->prev, "acct")) preview_acct(clx, y, CLW); else if (!strcmp(c->prev, "trakt")) preview_trakt(clx, y, CLW); else if (!strcmp(c->prev, "keys")) preview_keys(clx, y, CLW, KEYS_H); else preview_look(clx, y, CLW, LOOK_H); } }
+      else if (c->prev) { if (!strcmp(c->prev, "about")) preview_about(clx, y, CLW); else if (!strcmp(c->prev, "acct")) preview_acct(clx, y, CLW); else if (!strcmp(c->prev, "keys")) preview_keys(clx, y, CLW, KEYS_H); else preview_look(clx, y, CLW, LOOK_H); } }
     float vis0 = -S.optsY.v - 120, vis1 = -S.optsY.v + BODY_H + 20;
     for (int i = 0; i < S.optN; i++) {
       if (S.optSecY[i] >= 0 && S.optSecY[i] + 34 >= vis0 && S.optSecY[i] <= vis1) {
@@ -1457,6 +1538,8 @@ static void draw(void) {
       float ry = S.optY[i] + S.ra[i].dy.v; int f = inZ && i == S.idx && !wnBtn; /* (What's new holding the focus: no row drawn focused, its highlight hidden, so none drawn in its colours) */
       if (is_pcard(&c->opts[i])) { float cx0 = pc_x(clx, i); if (S.zone != 2 && S.cat == S.shown) hit_add(cx0, ry, pc_w(), S.optH[i], opt_focus, NULL, i, 0);
         draw_pcard(&c->opts[i], i, cx0, ry, pc_w(), S.optH[i], f, f && S.zone == 1 ? nudge_x(&S.nudge) : 0, f && S.zone == 1 ? nudge_y(&S.nudge) : 0); continue; }
+      if (is_tcard(&c->opts[i])) { float cx0 = tc_x(clx, i); if (S.zone != 2 && S.cat == S.shown) hit_add(cx0, ry, tc_w(), S.optH[i], opt_focus, NULL, i, 0);
+        draw_tcard(&c->opts[i], i, cx0, ry, tc_w(), S.optH[i], f, f && S.zone == 1 ? nudge_x(&S.nudge) : 0, f && S.zone == 1 ? nudge_y(&S.nudge) : 0); continue; }
       if (S.zone != 2 && S.cat == S.shown) hit_add(clx, ry, CLW, S.optH[i], opt_focus, NULL, i, 0);
       float nx = f && S.zone == 1 ? nudge_x(&S.nudge) : 0, ny = f && S.zone == 1 ? nudge_y(&S.nudge) : 0;
       draw_row(&c->opts[i], i, clx, ry, S.optH[i], f, nx, ny); }
@@ -1490,8 +1573,14 @@ static void draw(void) {
     gfx_clip_pop(); gfx_offset_pop(); gfx_opacity_pop(); }
   /* ---- the key hints: each new set fades in ---- */
   { struct { int k, k2; const char *l; } ks[3]; int n = 0; /* the remote's keys, as everywhere */
-    if (S.zone == 0) { ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = cats[S.cat].out ? T("Log out") : cats[S.cat].opts == traktS && trakt_st() != TRAKT_LINKED ? T("Connect Trakt") : T("Open"); /* (on Log out, OK signs out; on Trakt not connected, it shows the code) */ ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Leave settings"); }
+    if (S.zone == 0) { ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = cats[S.cat].out ? T("Log out") : T("Open"); ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Leave settings"); }
     else if (S.zone == 1 && best_speed_busy()) { ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Stop the test"); }
+    else if (S.zone == 1 && S.idx < cats[S.cat].n && is_tcard(&cats[S.cat].opts[S.idx])) {
+      int svc = tracking_by_key(cats[S.cat].opts[S.idx].k + 6);
+      int on = (svc == TRK_TRAKT) ? (trakt_st() == TRAKT_LINKED) : tracking_connected(svc);
+      ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = on ? T("Disconnect") : T("Connect");
+      ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Go to the categories");
+    }
     else if (S.zone == 1 && S.idx < cats[S.cat].n && is_pcard(&cats[S.cat].opts[S.idx])) { ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = T("Open"); ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Go to the categories"); } /* (a profile's card: OK opens its page) */
     else if (S.zone == 1 && S.idx < cats[S.cat].n && (!strcmp(cats[S.cat].opts[S.idx].k, "__homeEdit") || !strcmp(cats[S.cat].opts[S.idx].k, "__lookList"))) { ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = T("Open"); ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Go to the categories"); } /* (Edit Home: OK opens it; the yellow key is told on the row itself) */
     else if (S.zone == 1) { ks[n].k = K_LEFT; ks[n].k2 = K_RIGHT; ks[n++].l = T("Change"); ks[n].k = K_OK; ks[n].k2 = 0; ks[n++].l = T("All choices"); ks[n].k = K_BACK; ks[n].k2 = 0; ks[n++].l = T("Go to the categories"); }

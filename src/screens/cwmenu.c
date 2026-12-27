@@ -200,7 +200,7 @@ static void draw_menu(void) {
   if (M.open && !M.closing && rk <= 0.001f && a >= 0.999f && fabsf(M.x.v) < 0.01f && sc >= 0.9999f && M.glass.ok && M.glass.a.v >= 0.999f) app_occluder(cx + 24, cy + 24, CW - 48, M.h - 48); /* still and opaque */
   float W = CW - 2 * PX, x0 = cx + PX, lx = rtl ? x0 + W : x0; int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float y = cy + 40; text_draw(M.kind, lx, y + (30 - text_line_height(24)) / 2, 24, 600, WHITE_A(184), 0, W, al); y += 30 + 6;
-  text_draw_wrapped(M.it.name, lx, y + (46 - text_line_height(38)) / 2, W, 2, 38, 700, WHITE_A(255), -0.5f, al, 46); y += M.titleLines * 46;
+  text_draw_wrapped(card_loc_name(&M.it), lx, y + (46 - text_line_height(38)) / 2, W, 2, 38, 700, WHITE_A(255), -0.5f, al, 46); y += M.titleLines * 46;
   if (M.sub[0]) { y += 4; text_draw(M.sub, lx, y, 24, 400, WHITE_A(199), 0, W, al); y += text_line_height(24); }
   y += 26;
   gfx_offset_push(x0 + nudge_x(&M.nudge), y + nudge_y(&M.nudge)); fpill_draw(&M.pill, 16, 0.97f); gfx_offset_pop();
@@ -241,7 +241,7 @@ void cwmenu_picture(const Item *it, float sel, float press, int inLib, float a) 
   add(A_WATCHED, "eye", T("Mark as watched")); add(A_TRAILER, "trailer", T("Trailer")); add(A_SIMILAR, "similar", T(SB_TASTE_MORE ? "More like this" : "Watch something similar")); add(A_REVIEWS, "reviews", T("Reviews"));
   if (home_edit_available()) add(A_EDITHOME, "pf_edit", T(home_rows_only() ? "Arrange rows" : "Home Studio"));
   if (M.idx >= M.n) M.idx = M.n - 1; if (sel > M.n - 1) sel = (float)(M.n - 1);
-  M.titleLines = (float)text_wrap_count(it->name, CW - 2 * PX, 2, 38, 700, -0.5f); if (M.titleLines < 1) M.titleLines = 1; M.h = items_y() + M.n * (IH + 4) + 30;
+  M.titleLines = (float)text_wrap_count(card_loc_name(it), CW - 2 * PX, 2, 38, 700, -0.5f); if (M.titleLines < 1) M.titleLines = 1; M.h = items_y() + M.n * (IH + 4) + 30;
   tween_set(&M.op, a); tween_set(&M.grow, 1); M.openAt = now - 5;
   qt_set(&M.pill.x, 0); qt_set(&M.pill.y, sel * (IH + 4)); qt_set(&M.pill.w, CW - 2 * PX); qt_set(&M.pill.h, IH); M.pill.shown = 1; tween_set(&M.pill.a, 1);
   if (press > 0.001f) { M.pill.pressing = 1; M.pill.pt = 0.09f * (press < 1 ? press : 1); }
@@ -284,7 +284,7 @@ void cwmenu_show(const Item *it) {
   if (it->cw || it->airAt > 0) add(A_DISMISS, "close", T("Dismiss")); /* always the last: out of Continue Watching (until it is watched or marked again, or a newer episode is out) or Upcoming (until the next episode is another) */
   if (getenv("SB_SLOWLOG")) fprintf(stderr, "[menu] options in %u ms\n", SDL_GetTicks() - tm0);
 laid:
-  M.titleLines = (float)text_wrap_count(it->name, CW - 2 * PX, 2, 38, 700, -0.5f); if (M.titleLines < 1) M.titleLines = 1;
+  M.titleLines = (float)text_wrap_count(card_loc_name(it), CW - 2 * PX, 2, 38, 700, -0.5f); if (M.titleLines < 1) M.titleLines = 1;
   M.h = items_y() + M.n * (IH + 4) + 30; /* as tall as its options */
   /* from closed: it slides in once with its glass baked (the card's own part of the page); reopened mid-close: it turns back */
   if (cur < 0.01f) { tween_set(&M.op, 0); tween_set(&M.x, 40); tween_set(&M.grow, 0); fpill_snap(&M.pill); Uint32 b0 = SDL_GetTicks(); sglass_bake(&M.glass, card_x(), SB_H / 2 - M.h / 2, CW, M.h); M.openAt = app_now() + (SDL_GetTicks() - b0) / 1000.0 + 0.016; } /* the options start once the glass is made */

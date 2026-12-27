@@ -18,6 +18,10 @@ typedef struct { char name[128], imdb[16], year[24], rt[32], rest[96], genres[12
 void  meta_prep(MetaParts *p, const char *metaLine, const char *genres, const char *name, int px);
 int   meta_stale(const MetaParts *p);
 float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int align);
+/* Pre-detail hero badge strip: [ Type ] · [ Cert | STATUS ] · [ IMDb 8.6 ] · [ LANG ]; returns row height drawn (0 if empty) */
+float hero_badges_draw(const Item *it, float x, float y, int align, int px, int withImdb);
+/* Format raw metaLine ("2026   159 min   IMDb 8.6") with localized runtime ("2026 · 2 ó 39 perc · IMDb 8.6") */
+void  meta_line_loc(const char *ml, char *out, size_t cap);
 
 /* a poster card (264x396) or a wide Continue Watching card (430x242). label: the title under the art (library rows) */
 #define CARD_W 264
@@ -52,6 +56,7 @@ int  ph_picture(GLuint tex, float x, float y, float w, float h, float r, uint32_
 void card_standin(const Item *it, float x, float y, float w, float h, float r, int wide, float foot); /* a title with no art to show: its backdrop (wide: its poster) or a colour of its name, the title over it (foot: room kept clear under it, for a tag) */
 int  card_marks(const Item *it, float bx, float by, int dir); /* a title's watched and saved discs (42) from there, the second beside the first (dir -1 left, 1 right) */
 const char *card_loc_name(const Item *it); /* localized display title (TMDB cache or it->name) */
+const char *card_loc_poster(const Item *it); /* localized TMDB w342 poster URL (or NULL to keep addon/RPDB poster) */
 void card_draw_round(const Item *it, float x, float y, float d); /* a live channel's round badge (All channels: the one marked LIVE) */
 int  ph_hold(void);   /* development (SB_PH_HOLD=1): pictures are held back, every placeholder stays */
 

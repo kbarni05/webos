@@ -297,7 +297,7 @@ static CURLcode perform_once(Req *r) {
   else { f_easy_setopt(c, CURLOPT_HEADERFUNCTION, on_common_header); f_easy_setopt(c, CURLOPT_HEADERDATA, r); }
   /* one header per line; one the caller names (User-Agent...) replaces curl's own */
   for (char *h = r->hdr, *nl; h && *h; h = nl ? nl + 1 : NULL) { nl = strchr(h, '\n'); if (nl) *nl = 0; if (*h) hs = f_slist_append(hs, h); if (nl) *nl = '\n'; }
-  int canEtag = !r->post && !r->method && !r->size && (!r->hdr || (!strstr(r->hdr, "If-None-Match") && !strstr(r->hdr, "Range")));
+  int canEtag = !r->post && !r->method && !r->size && (!r->hdr || (!strstr(r->hdr, "If-None-Match") && !strstr(r->hdr, "Range") && !strstr(r->hdr, "Authorization") && !strstr(r->hdr, "authorization")));
   if (canEtag) { char et[128]; if (etag_find_hdr(r->url, et, sizeof et)) { char inm[160]; snprintf(inm, sizeof inm, "If-None-Match: %s", et); hs = f_slist_append(hs, inm); } }
   if (r->post) { if (r->ctype) { if (*r->ctype) { char ct[160]; snprintf(ct, sizeof ct, "Content-Type: %s", r->ctype); hs = f_slist_append(hs, ct); } } else if (!r->postLen) hs = f_slist_append(hs, "Content-Type: application/json");
     f_easy_setopt(c, CURLOPT_POSTFIELDS, r->post); f_easy_setopt(c, CURLOPT_POSTFIELDSIZE, (long)(r->postLen ? r->postLen : strlen(r->post))); }
@@ -512,7 +512,18 @@ void net_fetch_stats(long *n, long *fresh) { *n = __atomic_load_n(&fetchN, __ATO
 unsigned char *net_fetch_sync_hdr(const char *url, const char *hdr, size_t *len, int *status, int timeoutMs) {
   Req r; memset(&r, 0, sizeof r); r.url = (char *)url;
   int keep; CURL *c = thread_handle(&keep); if (!c) { *status = 0; *len = 0; return NULL; }
-  struct curl_slist *hs = hdr ? f_slist_append(NULL, hdr) : NULL; if (hs) f_easy_setopt(c, CURLOPT_HTTPHEADER, hs);
+  struct curl_slist *hs = NULL;
+  if (hdr && *hdr) {
+    char *hc = strdup(hdr);
+    if (hc) {
+      for (char *h = hc, *nl; h && *h; h = nl ? nl + 1 : NULL) {
+        nl = strchr(h, '\n'); if (nl) *nl = 0;
+        if (*h) hs = f_slist_append(hs, h);
+      }
+      free(hc);
+    }
+  }
+  if (hs) f_easy_setopt(c, CURLOPT_HTTPHEADER, hs);
   f_easy_setopt(c, CURLOPT_URL, url); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data); f_easy_setopt(c, CURLOPT_WRITEDATA, &r); struct curl_slist *pin = host_pin(c, url);
   f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 8L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 8000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);

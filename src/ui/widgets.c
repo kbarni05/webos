@@ -12,6 +12,8 @@
 #include "core/keys.h"
 #include "core/i18n.h"
 #include "core/tmdb.h"
+#include "core/json.h"
+#include "core/store.h"
 #include "core/live.h"
 #include "ui/livewall.h"
 #include <stdio.h>
@@ -76,6 +78,142 @@ float meta_draw(const char *ml, const char *genres, const char *name, float x, f
 void meta_prep(MetaParts *p, const char *ml, const char *genres, const char *name, int px) { meta_parse(ml, genres, name, p); p->px = px; p->lg = i18n_gen(); p->w = meta_draw_at(p, 0, 0, px, 0, 0); }
 int meta_stale(const MetaParts *p) { return p->lg != i18n_gen(); }
 float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int align) { return meta_place(p, p->w, x, y, p->px, color, align); }
+
+void meta_line_loc(const char *ml, char *out, size_t cap) {
+  out[0] = 0; if (!ml || !*ml) return;
+  MetaParts p; meta_parse(ml, NULL, NULL, &p);
+  size_t o = 0;
+  if (p.year[0]) o += (size_t)snprintf(out + o, cap - o, "%s", p.year);
+  if (p.rt[0]) o += (size_t)snprintf(out + o, cap - o, "%s%s", o ? "  \xc2\xb7  " : "", p.rt);
+  if (p.imdb[0]) o += (size_t)snprintf(out + o, cap - o, "%sIMDb %s", o ? "  \xc2\xb7  " : "", p.imdb);
+  if (!o && p.rest[0]) snprintf(out, cap, "%s", p.rest);
+}
+
+static void extract_imdb_score(const char *ml, char *out, size_t cap) {
+  out[0] = 0; if (!ml || !*ml) return;
+  const char *im = strstr(ml, "IMDb"); if (!im) im = strstr(ml, "imdb");
+  if (!im) return;
+  const char *q = im + 4; while (*q == ' ') q++;
+  size_t i = 0; while ((isdigit((unsigned char)*q) || *q == '.') && i + 1 < cap) out[i++] = *q++;
+  out[i] = 0;
+}
+
+static const char *status_label(const char *raw, uint32_t *colOut) {
+  if (!raw || !*raw) return "";
+  if (!strcasecmp(raw, "Released")) { if (colOut) *colOut = RGB(0x6e, 0xe7, 0xb7); return T("Released"); }
+  if (!strcasecmp(raw, "Returning Series") || !strcasecmp(raw, "Continuing")) { if (colOut) *colOut = RGB(0x6e, 0xe7, 0xb7); return T("Continuing"); }
+  if (!strcasecmp(raw, "Ended")) { if (colOut) *colOut = WHITE_A(205); return T("Ended"); }
+  if (!strcasecmp(raw, "Canceled") || !strcasecmp(raw, "Cancelled")) { if (colOut) *colOut = RGB(0xf8, 0x71, 0x71); return T("Canceled"); }
+  if (!strcasecmp(raw, "Upcoming") || !strcasecmp(raw, "In Production") || !strcasecmp(raw, "Post Production") || !strcasecmp(raw, "Planned")) {
+    if (colOut) *colOut = RGB(0xfb, 0xbf, 0x24); return T("Upcoming");
+  }
+  if (colOut) *colOut = WHITE_A(215);
+  return T(raw);
+}
+
+/* Pre-detail hero badge strip matching: [ Type ] · [ Cert | STATUS ] · [ IMDb 8.6 ] · [ LANG ] */
+float hero_badges_draw(const Item *it, float x, float y, int align, int px, int withImdb) {
+  if (!it || !it->id[0] || live_type(it->type) || !strcmp(it->type, "collection")) return 0.0f;
+  const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
+  const cJSON *m = sb_meta_cached(it->type, it->id);
+
+  const char *typeTxt = !strcmp(it->type, "series") ? T("Series") : !strcmp(it->type, "movie") ? T("Movie") : "";
+  const char *cert = (tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert[0] ? it->cert : (m ? js_str(m, "certification", "") : "");
+  const char *stRaw = (tl && tl->status && tl->status[0]) ? tl->status : it->status[0] ? it->status : (m ? js_str(m, "status", "") : "");
+  /* Derive Released/Upcoming from year/released date if no explicit status yet */
+  if (!stRaw[0] && m) {
+    const char *rel = js_str(m, "released", "");
+    if (rel && strlen(rel) >= 10) {
+      int ry = 0, rm = 0, rd = 0;
+      if (sscanf(rel, "%d-%d-%d", &ry, &rm, &rd) == 3) {
+        time_t now = time(NULL); struct tm tm; memset(&tm, 0, sizeof tm);
+        tm.tm_year = ry - 1900; tm.tm_mon = rm - 1; tm.tm_mday = rd;
+        stRaw = (timegm(&tm) > now) ? "Upcoming" : "Released";
+      }
+    }
+  }
+  uint32_t stCol = WHITE_A(220);
+  const char *stTxt = status_label(stRaw, &stCol);
+  char stUp[48] = "";
+  if (stTxt && stTxt[0]) { snprintf(stUp, sizeof stUp, "%s", stTxt); text_upper(stUp, sizeof stUp); }
+
+  const char *olRaw = (tl && tl->origLang && tl->origLang[0]) ? tl->origLang : it->origLang[0] ? it->origLang : (m ? js_str(m, "origLang", "") : "");
+  char olUp[12] = "";
+  if (olRaw && olRaw[0]) { snprintf(olUp, sizeof olUp, "%.*s", 3, olRaw); text_upper(olUp, sizeof olUp); }
+
+  char imdb[16] = "";
+  if (withImdb) {
+    extract_imdb_score(it->metaLine, imdb, sizeof imdb);
+    if (!imdb[0] && tl && tl->rating > 0.5f) snprintf(imdb, sizeof imdb, "%.1f", tl->rating);
+  }
+
+  if (!typeTxt[0] && !cert[0] && !stUp[0] && !imdb[0] && !olUp[0]) return 0.0f;
+
+  float lh = text_line_height(px);
+  float bh = lh + 10.0f; if (bh < 28.0f) bh = 28.0f;
+  float gap = 10.0f;
+
+  /* Measure pass */
+  float wType = typeTxt[0] ? text_width(typeTxt, px, 700, 0.2f) + 20.0f : 0;
+  float wCert = cert[0] ? text_width(cert, px, 700, 0.2f) : 0;
+  float wStat = stUp[0] ? text_width(stUp, px - 1, 700, 0.6f) : 0;
+  float wCombo = (wCert > 0 && wStat > 0) ? (wCert + wStat + 36.0f) : (wCert > 0 ? wCert + 20.0f : wStat > 0 ? wStat + 20.0f : 0);
+  float wImdbTag = imdb[0] ? text_width("IMDb", px - 2, 800, -0.3f) + 12.0f : 0;
+  float wImdb = imdb[0] ? (wImdbTag + 7.0f + text_width(imdb, px, 700, 0) + 14.0f) : 0;
+  float wLang = olUp[0] ? text_width(olUp, px - 1, 700, 0.6f) + 18.0f : 0;
+
+  float tot = 0; int cnt = 0;
+  if (wType > 0) { tot += (cnt++ ? gap : 0) + wType; }
+  if (wCombo > 0) { tot += (cnt++ ? gap : 0) + wCombo; }
+  if (wImdb > 0) { tot += (cnt++ ? gap : 0) + wImdb; }
+  if (wLang > 0) { tot += (cnt++ ? gap : 0) + wLang; }
+  if (tot <= 0) return 0.0f;
+
+  if (align == ALIGN_START) align = app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT;
+  if (align == ALIGN_END) align = app_rtl() ? ALIGN_LEFT : ALIGN_RIGHT;
+  float cx = align == ALIGN_CENTER ? x - tot * 0.5f : align == ALIGN_RIGHT ? x - tot : x;
+  float ty = y + (bh - lh) * 0.5f;
+  float tySm = y + (bh - text_line_height(px - 1)) * 0.5f;
+
+  if (wType > 0) {
+    gfx_rrect(cx, y, wType, bh, 8.0f, RGBA(14, 15, 20, 198));
+    gfx_ring(cx, y, wType, bh, 8.0f, 1.0f, WHITE_A(44));
+    text_draw(typeTxt, cx + 10.0f, ty, px, 700, WHITE_A(235), 0.2f, 0, ALIGN_LEFT);
+    cx += wType + gap;
+  }
+  if (wCombo > 0) {
+    gfx_rrect(cx, y, wCombo, bh, 8.0f, RGBA(14, 15, 20, 208));
+    gfx_ring(cx, y, wCombo, bh, 8.0f, 1.1f, WHITE_A(58));
+    float ix = cx + 10.0f;
+    if (wCert > 0) {
+      text_draw(cert, ix, ty, px, 700, WHITE_A(248), 0.2f, 0, ALIGN_LEFT);
+      ix += wCert;
+    }
+    if (wCert > 0 && wStat > 0) {
+      gfx_rect(ix + 8.0f, y + 6.0f, 1.0f, bh - 12.0f, WHITE_A(64));
+      ix += 16.0f;
+    }
+    if (wStat > 0) {
+      text_draw(stUp, ix, tySm, px - 1, 700, stCol, 0.6f, 0, ALIGN_LEFT);
+    }
+    cx += wCombo + gap;
+  }
+  if (wImdb > 0) {
+    gfx_rrect(cx, y, wImdb, bh, 8.0f, RGBA(14, 15, 20, 208));
+    gfx_ring(cx, y, wImdb, bh, 8.0f, 1.0f, RGBA(245, 197, 24, 115));
+    float ibh = bh - 8.0f;
+    gfx_rrect(cx + 4.0f, y + 4.0f, wImdbTag, ibh, 5.0f, RGB(0xf5, 0xc5, 0x18));
+    text_draw("IMDb", cx + 10.0f, y + (bh - text_line_height(px - 2)) * 0.5f, px - 2, 800, RGB(0, 0, 0), -0.3f, 0, ALIGN_LEFT);
+    text_draw(imdb, cx + 4.0f + wImdbTag + 7.0f, ty, px, 700, WHITE_A(250), 0, 0, ALIGN_LEFT);
+    cx += wImdb + gap;
+  }
+  if (wLang > 0) {
+    gfx_rrect(cx, y, wLang, bh, 8.0f, RGBA(255, 255, 255, 22));
+    gfx_ring(cx, y, wLang, bh, 8.0f, 1.0f, WHITE_A(52));
+    text_draw(olUp, cx + 9.0f, tySm, px - 1, 700, WHITE_A(232), 0.6f, 0, ALIGN_LEFT);
+  }
+  return bh;
+}
 
 /* ---- the waiting look ----
    Every picture or text still on its way shows the same thing: the app's surface (#1e1c27, lit a little from the
@@ -296,19 +434,21 @@ const char *card_loc_name(const Item *it) {
   const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
   return (L && L->name && L->name[0]) ? L->name : it->name;
 }
-static const char *card_loc_poster(const Item *it, char *buf, size_t cap) {
+const char *card_loc_poster(const Item *it) {
+  static char buf[512];
   if (!it || !it->id[0] || live_type(it->type) || !tmdb_wanted(it->id)) return NULL;
+  /* Never clobber custom RPDB / TopPosters rating artwork in Auto mode */
+  if (it->poster[0] && (strstr(it->poster, "ratingposterdb") || strstr(it->poster, "top-posters")) && strcmp(store_get("metaSource", "auto"), "tmdb")) return NULL;
   const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
   if (!L || !L->poster || !L->poster[0]) return NULL;
-  snprintf(buf, cap, "%s", L->poster);
+  snprintf(buf, sizeof buf, "%s", L->poster);
   char *p = strstr(buf, "/t/p/w500/");
   if (p) memcpy(p, "/t/p/w342/", 10);
   return buf;
 }
 void card_prep(CardPrep *cp, const Item *it, int wide, const char *artOverride) {
   cp->lg = i18n_gen(); cp->lbl[0] = cp->left[0] = 0; cp->leftW = 0; cp->cat = 0;
-  char locBuf[512];
-  const char *ao = artOverride ? artOverride : (!wide ? card_loc_poster(it, locBuf, sizeof locBuf) : NULL);
+  const char *ao = artOverride ? artOverride : (!wide ? card_loc_poster(it) : NULL);
   if (ao) { Item *tmp = malloc(sizeof *tmp); if (tmp) { *tmp = *it; snprintf(tmp->poster, sizeof tmp->poster, "%s", ao); sb_poster_of(tmp, cp->art, sizeof cp->art); free(tmp); } else cp->art[0] = 0;
     snprintf(cp->pre, sizeof cp->pre, "%s", ao); } /* the card shows the address as a poster; the fetch ahead asks for it as given */
   else { if (wide) sb_bg_small(it, cp->art, sizeof cp->art); else sb_poster_of(it, cp->art, sizeof cp->art); snprintf(cp->pre, sizeof cp->pre, "%s", cp->art); }
@@ -400,6 +540,33 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
   int rtl = app_rtl(); if (!wide) card_marks(it, rtl ? x + 12 : x + w - 12 - 42, y + 12, rtl ? 1 : -1);
+  /* Pre-detail poster micro-badge: IMDb rating (and cert if cached) in top-leading corner before clicking into Detail */
+  if (!wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
+    char sc[16] = ""; extract_imdb_score(it->metaLine, sc, sizeof sc);
+    const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
+    if (!sc[0] && tl && tl->rating > 0.5f) snprintf(sc, sizeof sc, "%.1f", tl->rating);
+    const char *ct = (tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert;
+    if (sc[0] || (ct && ct[0])) {
+      char bd[32];
+      if (sc[0] && ct && ct[0] && strlen(ct) <= 6) snprintf(bd, sizeof bd, "%s \xc2\xb7 %s", sc, ct);
+      else if (sc[0]) snprintf(bd, sizeof bd, "%s", sc);
+      else snprintf(bd, sizeof bd, "%s", ct);
+      float bh = 30.0f, starW = sc[0] ? 18.0f : 0.0f;
+      float maxW = w - 68.0f;
+      float bw = 18.0f + starW + text_width(bd, 17, 700, 0.1f);
+      if (bw > maxW && sc[0] && ct && ct[0]) {
+        snprintf(bd, sizeof bd, "%s", sc);
+        bw = 18.0f + starW + text_width(bd, 17, 700, 0.1f);
+      }
+      if (bw <= maxW) {
+        float bx = rtl ? x + w - 10.0f - bw : x + 10.0f, by = y + 10.0f;
+        gfx_rrect(bx, by, bw, bh, 9.0f, RGBA(9, 9, 11, 212));
+        gfx_ring(bx, by, bw, bh, 9.0f, 1.0f, WHITE_A(40));
+        if (sc[0]) icon_draw("star", bx + 7.0f, by + 7.0f, 16.0f, RGB(0xf5, 0xc5, 0x18));
+        text_draw(bd, bx + 9.0f + starW, by + (bh - text_line_height(17)) * 0.5f, 17, 700, WHITE_A(245), 0.1f, 0, ALIGN_LEFT);
+      }
+    }
+  }
   if (live_type(it->type)) { /* a channel: LIVE, small, on dark glass in the top corner */
     static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 20, 800, 1.2f); }
     float cw = 12 + 10 + 8 + lw + 13, ch = 8 + text_line_height(20), cx = rtl ? x + w - 12 - cw : x + 12;

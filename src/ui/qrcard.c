@@ -161,3 +161,23 @@ void qrcard_show_trakt(void (*onClose)(int hasKey, void *ud), void *ud) {
   o.onClose = trakt_closed;
   qrcard_show(&o); tk.cb = onClose; tk.ud = ud; tk.gen = trakt_generation();
 }
+/* Settings > Tracking: connect SIMKL / MDBList / AniList / WeTrakr / PublicMetaDB via phone QR */
+#include "core/tracking.h"
+static struct { int svc; void (*cb)(int, void *); void *ud; unsigned gen; } trkQr;
+static int trk_qr_check(void *ud) { (void)ud; return tracking_connected(trkQr.svc) && tracking_gen() != trkQr.gen; }
+static void trk_qr_closed(void *ud) { (void)ud; void (*cb)(int, void *) = trkQr.cb; trkQr.cb = NULL; if (cb) cb(tracking_connected(trkQr.svc), trkQr.ud); }
+void qrcard_show_tracker(int svc, void (*onClose)(int connected, void *ud), void *ud) {
+  tracking_init();
+  const TrackerInfo *inf = tracking_info(svc);
+  if (!inf) return;
+  char suf[64], url[640], sub[220];
+  snprintf(suf, sizeof suf, "/tracker?svc=%s", inf->key);
+  httpd_url(suf, url, sizeof url);
+  snprintf(sub, sizeof sub, "%s", T1("Scan with your phone to connect your {name} account.", "name", inf->name));
+  QrCardOpts o; memset(&o, 0, sizeof o);
+  o.title = inf->name; o.sub = sub; o.url = url;
+  o.check = trk_qr_check; o.doneTitle = T("Connected"); o.doneSub = inf->name; o.doneHold = 1.5f;
+  o.onClose = trk_qr_closed; o.badgeBg = inf->bgTop;
+  qrcard_show(&o);
+  trkQr.svc = svc; trkQr.cb = onClose; trkQr.ud = ud; trkQr.gen = tracking_gen();
+}

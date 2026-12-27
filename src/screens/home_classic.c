@@ -144,6 +144,7 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   y += 14;
   meta_draw_p(h->mp, x, y, WHITE_A(222), align);
   y += metaH;
+  { float bdgH = hero_badges_draw(h->it, x, y + 2.0f, align, 16, 0); if (bdgH > 0) y += bdgH + 8.0f; }
   float castH = 0;
   if (h->castLine && h->castLine[0]) {
     char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), h->castLine);

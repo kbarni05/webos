@@ -49,8 +49,9 @@ static const char *const SYNC_KEYS[] = {
   "trailerPlace", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiSound", "libSort", "hideAdult", "playSpeed", "seekPrevSize",
   /* TV <-> Phone 1-Click Handoff */
   "handoffState",
-  /* Trakt preferences (toggles only, never OAuth tokens) */
+  /* Tracking & Privacy preferences (toggles/sources only, never OAuth tokens) */
   "traktScrobble", "traktMarks", "traktCw", "traktRows",
+  "privateViewing", "librarySource", "progressSource", "moreLikeSource", "inAppRating", "animeIdPref",
   /* Optional TMDB, Trakt & AI assistant config synced end-to-end encrypted across TV & phone */
   "tmdbKey", "traktClientId", "traktClientSecret", "aiProvider", "aiKey", "aiModel", "aiUrl",
   NULL

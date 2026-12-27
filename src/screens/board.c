@@ -73,7 +73,7 @@ typedef struct { char title[96]; ItemList items; int col, wide, lcat, label, hid
   unsigned char shape, answered, cpLand, home, ukSet, dim; Tween uk, fc; } Row; /* (dim: hidden by the person, made and shown dimmed only while Arrange rows is open) */ /* shape: a layout's own (SH_*); answered: its catalog has answered; cpLand: its cards prepared with landscape art; home: one of Home's rows (its layout applies); uk: Unfold's opening (0 compact, 1 the stage); fc: the column its unit is at, as drawn (gliding from card to card) */ /* skipAlt: the offset to try instead when the first next page brought nothing new (an addon that pages only by its page size) */
 #define NFEAT 12 /* (For you's picks, or the trending titles when there are none yet) */
 /* what the hero shows: put in while it is invisible, all together */
-typedef struct { char id[SB_ID], type[24], name[256], metaName[256], metaLine[96], castLine[180], desc[1024], logo[512]; int wait; unsigned sig; } HeroView;
+typedef struct { char id[SB_ID], type[24], name[256], metaName[256], metaLine[96], genres[128], castLine[180], desc[1024], logo[512]; int wait; unsigned sig; } HeroView;
 /* what the drawing measures in the view, made once per view (and language): wrap counts, the meta line */
 typedef struct { unsigned ver, lg, fg; int spot, discName, discDesc, homeName, st, lyName; MetaParts mp, mpL; } HeroLay; /* (lyName, mpL: the layout's name lines and facts) */
 typedef struct {
@@ -1055,10 +1055,36 @@ static void hero_view(Board *b, HeroView *v) {
   snprintf(v->name, sizeof v->name, "%s", L && L->name && L->name[0] ? L->name : it->name);
   snprintf(v->metaName, sizeof v->metaName, "%s", L && L->name && L->name[0] && !(L->logo && L->logo[0]) && strcmp(L->name, it->name) ? L->name : "");
   snprintf(v->metaLine, sizeof v->metaLine, "%s", it->metaLine);
+  v->genres[0] = 0;
+  if (L && L->ngenres > 0) {
+    size_t go = 0;
+    for (int i = 0; i < L->ngenres && i < 2; i++) go += (size_t)snprintf(v->genres + go, sizeof v->genres - go, "%s%s", i ? " · " : "", L->genres[i]);
+  } else {
+    const cJSON *mm = sb_meta_cached(it->type, it->id);
+    const cJSON *ga = mm ? js_arr(mm, "genres") : NULL;
+    if (ga && cJSON_GetArraySize(ga) > 0) {
+      size_t go = 0; int ng = 0; const cJSON *g;
+      cJSON_ArrayForEach(g, ga) {
+        if (!cJSON_IsString(g) || !g->valuestring[0] || ng >= 2) continue;
+        go += (size_t)snprintf(v->genres + go, sizeof v->genres - go, "%s%s", ng ? " · " : "", T(g->valuestring));
+        ng++;
+      }
+    } else if (it->genres[0]) {
+      /* Translate individual " · "-separated catalog genres */
+      char tmp[96]; snprintf(tmp, sizeof tmp, "%s", it->genres);
+      char *p = tmp; size_t go = 0; int ng = 0;
+      while (*p && ng < 2) {
+        char *sep = strstr(p, " · "); if (sep) *sep = 0;
+        if (*p) { go += (size_t)snprintf(v->genres + go, sizeof v->genres - go, "%s%s", ng ? " · " : "", T(p)); ng++; }
+        if (!sep) break;
+        p = sep + 4;
+      }
+    }
+  }
   hero_cast_fill(it, v->castLine, sizeof v->castLine);
   snprintf(v->desc, sizeof v->desc, "%s", L && L->overview && L->overview[0] ? L->overview : it->description);
-  unsigned h = 2166136261u; const char *parts[7] = { v->logo, v->wait ? "W" : "T", v->logo[0] ? "" : v->name, v->metaName, v->metaLine, v->castLine, hero_live(it) ? "" : v->desc }; /* (a channel's words arriving late never fade it again) */
-  for (int i = 0; i < 7; i++) { for (const char *p = parts[i]; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; h = (h ^ 0x1f) * 16777619u; }
+  unsigned h = 2166136261u; const char *parts[8] = { v->logo, v->wait ? "W" : "T", v->logo[0] ? "" : v->name, v->metaName, v->metaLine, v->genres, v->castLine, hero_live(it) ? "" : v->desc }; /* (a channel's words arriving late never fade it again) */
+  for (int i = 0; i < 8; i++) { for (const char *p = parts[i]; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; h = (h ^ 0x1f) * 16777619u; }
   v->sig = h;
 }
 /* a description fitted to at most maxL lines of w (px, weight 400), never cut inside a word: whole when it fits; else as
@@ -1228,8 +1254,8 @@ static HeroLay *hero_lay(Board *b) {
   l->discDesc = v->desc[0] ? text_wrap_count(v->desc, 1500, 2, DD_PX, 500, 0) : 0; /* (wide: the spotlight spans the screen) */
   l->homeName = text_wrap_count(v->name, HERO_W, 2, 76, 800, -1.6f);
   l->lyName = st == LY_CINEMA ? text_wrap_count(v->name, 720, 2, 80, 800, -1.6f) : (st == LY_MARQUEE || st == LY_GALLERY) ? text_wrap_count(v->name, 760, 2, 70, 800, -1.4f) : st == LY_SPATIAL ? text_wrap_count(v->name, 720, 2, 54, 800, -1.2f) : 1;
-  meta_prep(&l->mp, v->metaLine, NULL, v->metaName, META_PX);
-  if (st) meta_prep(&l->mpL, v->metaLine, NULL, v->metaName, st == LY_UNFOLD ? 24 : st == LY_SPATIAL ? 22 : 26);
+  meta_prep(&l->mp, v->metaLine, v->genres[0] ? v->genres : NULL, v->metaName, META_PX);
+  if (st) meta_prep(&l->mpL, v->metaLine, v->genres[0] ? v->genres : NULL, v->metaName, st == LY_UNFOLD ? 24 : st == LY_SPATIAL ? 22 : 26);
   return l;
 }
 /* the spotlight's label, upper-cased once per language */
@@ -1273,6 +1299,7 @@ static void hero_draw_disc(Board *b, float a, float ta, float ma) {
     if (drewLogo) sx_image(sk, lt, cx - lw / 2, y, lw, lh, 0, WHITE_A((int)(255 * b->logoIn.v * la)), 0, 0, 1, 1); } /* the name as text art moves across like a logo */
   gfx_opacity_pop(); gfx_opacity_push(a * ma);
   y += headH + 14; meta_draw_p(&hl->mp, cx, y, WHITE_A(245), ALIGN_CENTER); y += metaH;
+  { float bdgH = hero_badges_draw(&b->hero, cx, y + 3.0f, ALIGN_CENTER, 16, 0); if (bdgH > 0) y += bdgH + 8.0f; }
   if (v->castLine[0]) {
     char cl[240]; snprintf(cl, sizeof cl, "%s: %s", T("Starring"), v->castLine);
     text_draw(cl, cx, y + 4.0f, 21, 500, WHITE_A(196), 0, 1440.0f, ALIGN_CENTER);
@@ -2997,8 +3024,10 @@ static void sp_draw(Board *b, float A) {
       hy += text_draw_wrapped(card_loc_name(hi), tx, hy, maxW, 2, 50, 700, DS_TEXT_1, -1.1f, al, 54) * 54 + 12;
     }
     if (match && v->metaLine[0]) {
-      char mlBuf[320];
-      snprintf(mlBuf, sizeof mlBuf, "%s", v->metaLine);
+      char mlLoc[192], mlBuf[320];
+      meta_line_loc(v->metaLine, mlLoc, sizeof mlLoc);
+      if (v->genres[0] && mlLoc[0]) snprintf(mlBuf, sizeof mlBuf, "%s  \xc2\xb7  %s", mlLoc, v->genres);
+      else snprintf(mlBuf, sizeof mlBuf, "%s", mlLoc[0] ? mlLoc : v->metaLine);
       if (!isLive) {
         int rtMin = sb_runtime_min(hi->metaLine[0] ? hi->metaLine : v->metaLine);
         if (rtMin > 0 && rtMin < 600) {
@@ -3023,8 +3052,9 @@ static void sp_draw(Board *b, float A) {
         }
       }
       text_draw(mlBuf, tx, hy, 20, 400, WHITE_A(226), 0.1f, maxW, al);
-      hy += text_line_height(20) + 12;
+      hy += text_line_height(20) + 8;
     }
+    if (!isLive) { float bdgH = hero_badges_draw(hi, tx, hy, al, 15, 0); if (bdgH > 0) hy += bdgH + 10; }
     const char *desc = match && v->desc[0] ? v->desc : sp_item_desc(hi);
     if (desc && desc[0]) {
       int dn = 0; const char *fit = desc_fit_w(desc, maxW, 2, (int)tok->heroDescPx, 400, &dn);
@@ -3085,7 +3115,9 @@ static void sp_draw(Board *b, float A) {
       unsigned long long lk = lift_key(r, i);
       lift_begin_z(lk, foc, 0, x, cTop, cw, ch, tok->cardRadius, 0.03f);
       float artH = ch - 54.0f;
-      char pu[512]; const char *ps = WIDE(r) ? sb_bg_mid(it, pu, sizeof pu) : sb_poster_of(it, pu, sizeof pu);
+      char pu[512];
+      const char *locP = WIDE(r) ? NULL : card_loc_poster(it);
+      const char *ps = WIDE(r) ? sb_bg_mid(it, pu, sizeof pu) : (locP && locP[0]) ? locP : sb_poster_of(it, pu, sizeof pu);
       GLuint t = ps[0] ? img_get_shaped(ps, (int)cw, (int)artH, (int)tok->cardRadius, 1) : 0;
       if (t) gfx_image(t, x, cTop, cw, artH, tok->cardRadius, WHITE_A(255), 0, 0, 1, 1);
       else card_standin(it, x, cTop, cw, artH, tok->cardRadius, WIDE(r), 0);
@@ -3094,7 +3126,7 @@ static void sp_draw(Board *b, float A) {
       if (foc) ds_focus_ring(x, cTop, cw, artH, tok->cardRadius, 2.5f);
       float tx = rtl ? x + cw : x;
       text_draw(card_loc_name(it), tx, cTop + artH + 10, 19, foc ? 700 : 600, foc ? DS_TEXT_1 : WHITE_A(232), -0.1f, cw - 4, al);
-      if (it->metaLine[0]) text_draw(it->metaLine, tx, cTop + artH + 34, 15, 400, WHITE_A(168), 0, cw - 4, al);
+      if (it->metaLine[0]) { char mlLoc[128]; meta_line_loc(it->metaLine, mlLoc, sizeof mlLoc); text_draw(mlLoc[0] ? mlLoc : it->metaLine, tx, cTop + artH + 34, 15, 400, WHITE_A(168), 0, cw - 4, al); }
       lift_end(lk, x, cTop, cw, ch, tok->cardRadius);
     }
     gfx_clip_pop();
@@ -3399,9 +3431,11 @@ static void sc_draw(Board *b, float A) {
       }
       const char *meta = (match && v->metaLine[0]) ? v->metaLine : it->metaLine;
       if (meta && meta[0]) {
-        text_draw(meta, SB_W * 0.5f, cy, 22, 400, WHITE_A(222), 0.2f, capW, al);
+        char mlLoc[192]; meta_line_loc(meta, mlLoc, sizeof mlLoc);
+        text_draw(mlLoc[0] ? mlLoc : meta, SB_W * 0.5f, cy, 22, 400, WHITE_A(222), 0.2f, capW, al);
         cy += text_line_height(22) + 6;
       }
+      { float bdgH = hero_badges_draw(it, SB_W * 0.5f, cy, ALIGN_CENTER, 15, 0); if (bdgH > 0) cy += bdgH + 8; }
       const char *ds = match && v->desc[0] ? v->desc : sp_item_desc(it);
       if (ds && ds[0]) {
         int dn = 0; const char *fit = desc_fit_w(ds, 920.0f, 1, 20, 400, &dn);
@@ -3824,11 +3858,12 @@ static void board_draw(void) {
     const Row *gr = &b->rows[b->rowIdx];
     if (gr->col >= 0 && gr->col < gr->items.n) {
       const Item *it = &gr->items.items[gr->col];
-      char cap[360];
+      char cap[360], mlLoc[128] = "";
+      if (it->metaLine[0]) meta_line_loc(it->metaLine, mlLoc, sizeof mlLoc);
       const char *nm = card_loc_name(it);
       int watched = lib_item_watched(it);
-      if (it->metaLine[0] && watched) snprintf(cap, sizeof cap, "%s  \xc2\xb7  %s  \xc2\xb7  %s", nm, it->metaLine, T("Watched"));
-      else if (it->metaLine[0]) snprintf(cap, sizeof cap, "%s  \xc2\xb7  %s", nm, it->metaLine);
+      if (mlLoc[0] && watched) snprintf(cap, sizeof cap, "%s  \xc2\xb7  %s  \xc2\xb7  %s", nm, mlLoc, T("Watched"));
+      else if (mlLoc[0]) snprintf(cap, sizeof cap, "%s  \xc2\xb7  %s", nm, mlLoc);
       else if (watched) snprintf(cap, sizeof cap, "%s  \xc2\xb7  %s", nm, T("Watched"));
       else snprintf(cap, sizeof cap, "%s", nm);
       float cw = text_width(cap, 22, 600, 0) + 52.0f;
@@ -3887,7 +3922,7 @@ void tabs_warm_tick(void) {
   int done = step == 0 ? board_warm(&boards[1]) : step == 1 ? board_warm(&boards[0]) : lib_warm();
   if (done || now - tabAt > 10) { static const char *const nm[3] = { "Discover", "Home", "Library" }; fprintf(stderr, "[warm] %s %s in %.1f s\n", nm[step], done ? "ready" : "gave up", now - tabAt); step++; tabAt = 0; }
 }
-void board_invalidate(void) { boards[0].built = 0; }
+void board_invalidate(void) { boards[0].built = 0; boards[1].built = 0; boards[1].nfeat = 0; FL.restored = 0; }
 /* Home's rows of one source asked again where they are (their items stay until the answer replaces them): Trakt's
    watchlist changed elsewhere. A Home not made yet asks them anyway when it is */
 void board_reask_url_prefix(const char *pfx) { Board *b = &boards[0]; if (!b->built) return; size_t n = strlen(pfx);

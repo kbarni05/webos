@@ -42,4 +42,6 @@ int  httpd_take_restore(char **outJson);
 /* Cloud settings sync setup via phone QR page "/sync" (Google Drive / GitHub Gist / Cloudflare) */
 void httpd_set_sync_cur(const char *url, const char *code);
 int  httpd_take_sync_cfg(char *url, size_t uc, char *code, size_t cc);
+/* Multi-tracker token/key setup via phone QR page "/tracker?svc=<key>" (SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB) */
+void httpd_set_tracker_handler(int (*fn)(const char *svc, const char *token));
 #endif

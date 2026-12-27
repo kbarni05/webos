@@ -14,9 +14,11 @@
 typedef struct { int s, e; const char *name, *overview; } TmdbEp;
 typedef struct {
   const char *name, *overview, *logo, *poster;   /* "" when TMDB has none in the app's language */
-  const char *genres[8]; int ngenres;             /* TMDB's genre names, in the app's language */
-  int light;                                      /* a row's lookup: no episode list (the page asks again) */
-  const TmdbEp *eps; int neps;                    /* sorted by season, episode; TMDB's stand-in names left out */
+  const char *status, *cert, *origLang;          /* release status, regional cert (e.g. PG-13 / 16), ISO-639 original language */
+  float rating;                                  /* TMDB vote_average (0 when absent) */
+  const char *genres[8]; int ngenres;            /* TMDB's genre names, in the app's language */
+  int light;                                     /* a row's lookup: no episode list (the page asks again) */
+  const TmdbEp *eps; int neps;                   /* sorted by season, episode; TMDB's stand-in names left out */
 } TmdbLoc;
 
 enum { TMDB_OFF = 0, TMDB_PENDING, TMDB_READY, TMDB_NONE };
@@ -50,7 +52,8 @@ int  tmdb_set_key_local(const char *raw); /* save a user TMDB API key directly (
 /* changes whenever lookups start again (a key added or removed, another language): screens drop what they
    applied */
 unsigned tmdb_generation(void);
-int  tmdb_wanted(const char *id);     /* the UI is not English, there is a key, and it is an IMDb id */
+void tmdb_reset(void);                /* force cache reset (e.g. when metaSource or language changes) */
+int  tmdb_wanted(const char *id);     /* lookups active for this id (IMDb tt... or tmdb:...) */
 
 /* the title in the app's language: NULL while unknown (then it is asked for), when TMDB has nothing for it
    or when lookups are off. light = 1 for rows (no episodes); 0 for a title page (a series' episodes too). */
@@ -61,7 +64,7 @@ void tmdb_first(const char *type, const char *id, int light);   /* the focused t
 /* the wait pattern: a screen keeps one TmdbWait per thing it holds back (the focused card, the hero, the page).
    1 = go ahead (the translation is in, there is none, lookups are off, or maxSec went by since this id was
    first asked here); 0 = keep waiting (draw the placeholder). A new id restarts the clock and goes first. */
-typedef struct { char id[24]; int light; double at; } TmdbWait;
+typedef struct { char id[32]; int light; double at; } TmdbWait;
 int  tmdb_wait(TmdbWait *w, const char *type, const char *id, int light, float maxSec);
 
 /* one episode's name / overview ("" when there is none); 0 when the episode is unknown */

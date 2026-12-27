@@ -5,6 +5,7 @@
 #include "screens/home_layouts.h"
 #include "core/i18n.h"
 #include "core/live.h"
+#include "core/tmdb.h"
 #include "screens/btrailer.h"
 #include "ui/ds.h"
 #include "ui/gfx.h"
@@ -78,7 +79,8 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   } else {
     float fw = ops->facts_draw(ops->board, h->mpL, ix, curY, 22, WHITE_A(222), resume ? maxW - 210.0f : maxW, 1);
     if (resume) ds_progress(rtl ? ix - fw - 20.0f - 170.0f : ix + fw + 20.0f, curY + text_line_height(22) * 0.5f - 2.0f, 170.0f, 4.0f, h->it->progress, ACC2 | 0xff000000u);
-    curY += text_line_height(22) + 18.0f;
+    curY += text_line_height(22) + 10.0f;
+    { float bdgH = hero_badges_draw(h->it, ix, curY, al, 15, 0); if (bdgH > 0) curY += bdgH + 12.0f; else curY += 8.0f; }
 
     gfx_rect(info.x + padX, curY, maxW, 1.0f, WHITE_A(28));
     curY += 18.0f;
@@ -120,7 +122,10 @@ void home_cinema_card_words(const HomeHostOps *ops, int shape, int idx, const It
   int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float pad = 16, sx = rtl ? x + w - pad : x + pad;
   gfx_rrect_v(x, y + h * 0.40f, w, h * 0.60f, 16.0f, BLACK_A(0), BLACK_A(225));
-  char lu[512]; sb_logo_of(it, lu, sizeof lu);
+  char lu[512];
+  const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
+  if (tl && tl->logo && tl->logo[0]) snprintf(lu, sizeof lu, "%s", tl->logo);
+  else sb_logo_of(it, lu, sizeof lu);
   float lw, lh; GLuint lt;
   if (lu[0] && !img_failed(lu) && ops->logo_fit(lu, w * 0.56f, h * 0.30f, &lw, &lh, &lt))
     gfx_image(lt, rtl ? sx - lw : sx, y + h - pad - lh, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
