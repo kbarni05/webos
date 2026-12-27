@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.75",
+  "version": "1.2.76",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.75 upgrades OLED WCAG AA contrast tokens, refines Settings panels/pickers to neutral matte obsidian, fixes untranslated Play best stream & Torrent server labels, fixes duplicate Library filter icons + adds a grounded Empty Library card, and overhauls all 9 phone companion web pages for OLED contrast, touch targets, focus rings, and reduced motion.",
+  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.76 adds pre-detail badges across Home, Explore, and poster cards, fixes TMDB and custom addon Hungarian/UI localization, redesigns the Stream picker with color-coded tech badges & Play best CTA, introduces the unified Tracking hub (Trakt, SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB + Private Viewing), and fixes HTTP/2, ETag cache, profile upgrade, and player stability bugs.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.75/tv.stremioorigin.app_1.2.75_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.76/tv.stremioorigin.app_1.2.76_arm.ipk",
   "ipkHash": {
-    "sha256": "6c368d3610899864d7fbe5a395b0027d761408e2ce93aace68e918185cd0f9aa"
+    "sha256": "ca386857e0af6b26bde3dd74d0877ced5e6cee5a68d026c2c59b8c4770c0b735"
   }
 }
