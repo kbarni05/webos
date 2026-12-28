@@ -6,7 +6,7 @@
 #define MAX_PAGES 10
 #define MAX_SHELVES 96
 typedef struct { int y, h, x; } Shelf;
-typedef struct { GLuint tex; int nshelf, top, live; unsigned gen, lastUse; int sx, sy; Shelf shelf[MAX_SHELVES]; } Page;
+typedef struct { GLuint tex; int nshelf, top, live, temp; unsigned gen, lastUse; int sx, sy; Shelf shelf[MAX_SHELVES]; } Page;
 static Page pages[MAX_PAGES]; static int npages; static unsigned frameNo = 1;
 
 void atlas_frame(void) { frameNo++; }
@@ -21,7 +21,7 @@ static int fit(Page *p, int w, int h, int *ox, int *oy) {
 }
 /* every page keeps a 6x6 block that is fully on: plain fills and the straight parts of shapes sample its middle */
 static void reset(Page *p, int clear) {
-  p->nshelf = 0; p->top = 0; p->live = 0; p->gen++;
+  p->nshelf = 0; p->top = 0; p->live = 0; p->temp = 0; p->gen++;
   (void)clear; /* nothing to wipe: every piece brings its own empty border */
   int x, y; fit(p, 6, 6, &x, &y); unsigned char on[36]; memset(on, 255, sizeof on); gfx_tex_update(p->tex, on, x, y, 6, 6, 1); p->sx = x + 3; p->sy = y + 3;
 }
@@ -39,10 +39,10 @@ int atlas_put(const unsigned char *alpha, int w, int h, int preferPage, int keep
   if (preferPage >= 0 && preferPage < npages && fit(&pages[preferPage], pw, ph, &ox, &oy)) at = preferPage;
   for (int i = 0; at < 0 && i < npages; i++) if (i != preferPage && fit(&pages[i], pw, ph, &ox, &oy)) at = i;
   if (at < 0) { int n = new_page(); if (n >= 0 && fit(&pages[n], pw, ph, &ox, &oy)) at = n; }
-  if (at < 0) { /* all full: the page drawn least recently starts over, unless it was drawn this frame or the last (its words
-                   would be gone for a frame while they are drawn again: Settings' own, as a big picture of a studio filled
-                   the pages); then the piece takes a texture of its own (the caller's) */
-    int old = -1; for (int i = 0; i < npages; i++) if (pages[i].lastUse + 1 < frameNo && (old < 0 || pages[i].lastUse < pages[old].lastUse)) old = i;
+  if (at < 0) { /* all full: prefer evicting least-recently-used pages without active pinned items, never one drawn this/last frame */
+    int old = -1;
+    for (int i = 0; i < npages; i++) if (pages[i].lastUse + 1 < frameNo && pages[i].live == 0 && (old < 0 || pages[i].lastUse < pages[old].lastUse)) old = i;
+    if (old < 0) for (int i = 0; i < npages; i++) if (pages[i].lastUse + 1 < frameNo && (old < 0 || pages[i].lastUse < pages[old].lastUse)) old = i;
     if (old < 0) return 0;
     reset(&pages[old], 1);
     if (!fit(&pages[old], pw, ph, &ox, &oy)) return 0;
@@ -52,7 +52,7 @@ int atlas_put(const unsigned char *alpha, int w, int h, int preferPage, int keep
   { /* the piece with its 1 px empty border: a reused page needs no clearing (a 1 MB upload was a stall) */
     unsigned char *pad = calloc((size_t)pw * ph, 1); for (int y = 0; y < h; y++) memcpy(pad + (size_t)(y + 1) * pw + 1, alpha + (size_t)y * w, w);
     gfx_tex_update(p->tex, pad, ox, oy, pw, ph, 1); free(pad); }
-  if (keep) p->live++;
+  if (keep) p->live++; else p->temp++;
   p->lastUse = frameNo;
   out->page = at; out->gen = p->gen; out->x = ox + 1; out->y = oy + 1; out->w = w; out->h = h;
   return 1;
@@ -62,7 +62,9 @@ void atlas_touch(const AtlasSlot *s) { if (atlas_valid(s)) pages[s->page].lastUs
 void atlas_release(const AtlasSlot *s) {
   if (!atlas_valid(s)) return;
   Page *p = &pages[s->page];
-  if (--p->live <= 0 && p->lastUse != frameNo) reset(p, 1); /* nothing kept on it: the page is free again */
+  if (p->live > 0) p->live--;
+  /* Only reclaim immediately when no live kept items AND no temp items (or page has been idle > 1 frame) */
+  if (p->live == 0 && p->temp == 0 && p->lastUse + 1 < frameNo) reset(p, 1);
 }
 void atlas_uv(const AtlasSlot *s, float *u0, float *v0, float *u1, float *v1) {
   *u0 = (float)s->x / ATLAS_W; *v0 = (float)s->y / ATLAS_H; *u1 = (float)(s->x + s->w) / ATLAS_W; *v1 = (float)(s->y + s->h) / ATLAS_H;

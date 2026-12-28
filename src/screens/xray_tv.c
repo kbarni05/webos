@@ -9,6 +9,7 @@
 #include "core/store.h"
 #include "core/tmdb.h"
 #include "core/video.h"
+#include "ui/ds.h"
 #include "ui/gfx.h"
 #include "ui/glass.h"
 #include "ui/icon.h"
@@ -50,6 +51,7 @@ static struct {
   float cardX[32], chipY[32], chipW[32], cardY, cardW, cardH;
   float follX[3], follW[3], follY, follH; int follMode[3], nfoll;
   float okX, okY, okW, okH, cnX, cnY, cnW, cnH;
+  float qsX, qsY, qsW, qsH;
   int n, ntab;
 } XRZ;
 static int xrFollIdx;
@@ -170,7 +172,9 @@ static void ai_ask(int mode) {
   const char *type = "", *id = "", *vid = "", *name = "", *year = "", *epTitle = "", *genre = "";
   int season = 0, episode = 0; double duration = 0; const cJSON *meta = NULL, *videos = NULL;
   if (H.meta_info) H.meta_info(&type, &id, &vid, &name, &year, &epTitle, &season, &episode, &genre, &duration, &meta, &videos);
-  XR.ai.tok = ai_xray(name, type, id, season, episode, (int)(video_time() / 60), mode, ai_reply, (void *)(uintptr_t)XR.ai.sess);
+  char subCtx[512] = "";
+  if (H.recent_subs) H.recent_subs(subCtx, sizeof subCtx);
+  XR.ai.tok = ai_xray_ctx(name, type, id, season, episode, (int)(video_time() / 60), mode, subCtx[0] ? subCtx : NULL, ai_reply, (void *)(uintptr_t)XR.ai.sess);
 }
 
 static void xray_open_actor(int idx) {
@@ -255,8 +259,18 @@ void xray_tv_key(int k) {
   if (XR.zone == 1) {
     if (k == K_LEFT) { if (XR.tab > 0) { XR.tab--; XR.idx = 0; tween_set(&XR.x, 0); } else if (H.nudge) H.nudge(k); }
     else if (k == K_RIGHT) { if (XR.tab < 4) { XR.tab++; XR.idx = 0; tween_set(&XR.x, 0); } else if (H.nudge) H.nudge(k); }
-    else if (k == K_DOWN || k == K_OK) { if (XR.tab != 2) XR.zone = 0; }
+    else if (k == K_DOWN || k == K_OK) {
+      if (XR.tab == 1 && H.has_subs && H.has_subs()) XR.zone = 3;
+      else if (XR.tab != 2) XR.zone = 0;
+    }
     else if (k == K_UP) xray_tv_close();
+    return;
+  }
+  if (XR.tab == 1 && XR.zone == 3) { /* Visible Quote Search button in Scenes tab */
+    if (k == K_UP) { XR.zone = 1; return; }
+    if (k == K_DOWN) { if (xrSN > 0) XR.zone = 0; else xray_tv_close(); return; }
+    if (k == K_OK) { if (H.has_subs && H.has_subs()) { xrQuoteOn = 1; osk_open(&xrOsk); } return; }
+    if (H.nudge) H.nudge(k);
     return;
   }
   if (XR.tab == 4 && XR.zone == 2) {
@@ -270,7 +284,7 @@ void xray_tv_key(int k) {
     return;
   }
   int cnt = XR.tab == 0 ? XR.n : XR.tab == 1 ? xrSN : XR.tab == 3 ? PG_CATS : XR.tab == 4 ? AI_XR_N : 0;
-  if (k == K_UP) { XR.zone = 1; return; }
+  if (k == K_UP) { XR.zone = (XR.tab == 1 && H.has_subs && H.has_subs()) ? 3 : 1; return; }
   if (k == K_DOWN) {
     if (XR.tab == 4 && XRZ.nfoll > 0) { XR.zone = 2; xrFollIdx = 0; return; }
     xray_tv_close(); return;
@@ -306,6 +320,11 @@ void xray_tv_ptr(float x, float y, int down) {
         if (down && XR.tab != i) { XR.tab = i; XR.idx = 0; tween_set(&XR.x, 0); }
         return;
       }
+    }
+    if (XR.tab == 1 && !XR.personOn && XRZ.qsH > 0 && xr_in_box(x, y, XRZ.qsX, XRZ.qsY, XRZ.qsW, XRZ.qsH)) {
+      XR.zone = 3;
+      if (down && H.has_subs && H.has_subs()) { xrQuoteOn = 1; osk_open(&xrOsk); }
+      return;
     }
     if (XR.tab == 4 && !XR.personOn && XRZ.nfoll > 0 && y >= XRZ.follY && y <= XRZ.follY + XRZ.follH) {
       for (int i = 0; i < XRZ.nfoll; i++) if (x >= XRZ.follX[i] && x <= XRZ.follX[i] + XRZ.follW[i]) {
@@ -352,17 +371,18 @@ void xray_tv_draw(void) {
   int active = H.is_active && H.is_active();
 
   const float W = 1520, Hh = 566, x = (SB_W - W) / 2, y = SB_H - 64 - Hh + 32 * (1 - a);
-  XRZ.x = x; XRZ.y = y; XRZ.w = W; XRZ.h = Hh; XRZ.n = 0;
+  XRZ.x = x; XRZ.y = y; XRZ.w = W; XRZ.h = Hh; XRZ.n = 0; XRZ.qsH = 0;
   gfx_opacity_push(a);
   gfx_offset_push((H.nudge_x ? H.nudge_x() : 0) * active, (H.nudge_y ? H.nudge_y() : 0) * active);
-  gfx_shadow(x, y + 14, W, Hh, 28, 44, BLACK_A(155));
-  lglass_shell(x, y, W, Hh, 28, RGBA(14, 12, 22, 226), 1);
-  gfx_rrect_v(x, y, W, Hh, 28, WHITE_A(16), WHITE_A(3));
-  gfx_ring(x, y, W, Hh, 28, 1.5f, WHITE_A(44));
+  gfx_shadow(x, y + 14, W, Hh, 28, 44, BLACK_A(165));
+  lglass_shell(x, y, W, Hh, 28, DS_FROST_TINT_SOLID, 1);
+  gfx_rrect_v(x, y, W, Hh, 28, WHITE_A(14), WHITE_A(2));
+  gfx_ring(x, y, W, Hh, 28, 1.5f, DS_HAIRLINE_STRONG);
+  int rtl = app_rtl();
   float pad = 34, hy = y + 26, icy = hy + 26;
   XRZ.ntab = 0; XRZ.bh = 0;
 
-  XRZ.cr = 22; XRZ.cx = x + W - pad - XRZ.cr; XRZ.cy = icy;
+  XRZ.cr = 22; XRZ.cx = rtl ? x + pad + XRZ.cr : x + W - pad - XRZ.cr; XRZ.cy = icy;
   gfx_circle(XRZ.cx, XRZ.cy, XRZ.cr, WHITE_A(18));
   gfx_ring(XRZ.cx - XRZ.cr, XRZ.cy - XRZ.cr, 2 * XRZ.cr, 2 * XRZ.cr, XRZ.cr, 1.2f, WHITE_A(42));
   text_draw("\xc3\x97", XRZ.cx, XRZ.cy - text_line_height(28) / 2.0f - 1, 28, 700, WHITE_A(225), 0, 0, ALIGN_CENTER);
@@ -477,14 +497,14 @@ void xray_tv_draw(void) {
   }
 
   /* ---- Top Bar ---- */
-  float icx = x + pad + 22;
+  float icx = rtl ? x + W - pad - 22 : x + pad + 22;
   gfx_circle(icx, icy, 22, col_alpha(ACC, 0.24f));
   gfx_ring(icx - 22, icy - 22, 44, 44, 22, 1.2f, col_alpha(ACC2, 0.58f));
   icon_draw("info", icx - 12, icy - 12, 24, ACC2);
   const char *tLbl[5] = { T("Overview & Cast"), T("Scenes"), T("Stream"), T("Parents guide"), T("AI") };
   float tW[5], tX[5], tabsTot = 0, tH = 44, tY = icy - tH / 2;
   for (int i = 0; i < 5; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
-  float tabsX0 = XRZ.cx - XRZ.cr - 24 - tabsTot;
+  float tabsX0 = rtl ? (XRZ.cx + XRZ.cr + 24) : (XRZ.cx - XRZ.cr - 24 - tabsTot);
   float txCur = tabsX0;
   XRZ.ntab = 5; XRZ.tabY = tY; XRZ.tabH = tH;
   for (int i = 0; i < 5; i++) {
@@ -504,14 +524,17 @@ void xray_tv_draw(void) {
     int on = i == XR.tab, tf = XR.zone == 1;
     text_draw(tLbl[i], tX[i] + tW[i] / 2, icy - text_line_height(21) / 2.0f, 21, 700, on ? (tf ? ACC_FG : WHITE_A(255)) : WHITE_A(210), 0, 0, ALIGN_CENTER);
   }
-  float tx = x + pad + 58, twMax = tabsX0 - tx - 22;
+  float tx = rtl ? (x + W - pad - 58) : (x + pad + 58);
+  float twMax = rtl ? (tx - (tabsX0 + tabsTot) - 22) : (tabsX0 - tx - 22);
+  if (twMax < 120) twMax = 120;
+  int tal = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   char epLn[260] = "";
   if (pSeason > 0 || pEpisode > 0) {
     if (pSeason >= 0) snprintf(epLn, sizeof epLn, "S%d:E%d%s%s", pSeason, pEpisode, pEpTitle[0] ? "  \xc2\xb7  " : "", pEpTitle);
     else snprintf(epLn, sizeof epLn, "E%d%s%s", pEpisode, pEpTitle[0] ? "  \xc2\xb7  " : "", pEpTitle);
   } else if (pYear[0]) snprintf(epLn, sizeof epLn, "%s", pYear);
-  text_draw(pName, tx, hy - 4, 29, 800, WHITE_A(255), -0.3f, twMax, ALIGN_LEFT);
-  if (epLn[0]) text_draw(epLn, tx, hy + text_line_height(29) + 1, 20, 700, ACC2, 0, twMax, ALIGN_LEFT);
+  text_draw(pName, tx, hy - 4, 29, 800, WHITE_A(255), -0.3f, twMax, tal);
+  if (epLn[0]) text_draw(epLn, tx, hy + text_line_height(29) + 1, 20, 700, ACC2, 0, twMax, tal);
   float divY = hy + 68;
   gfx_rect(x + pad, divY, W - 2 * pad, 1, WHITE_A(20));
 
@@ -656,9 +679,20 @@ void xray_tv_draw(void) {
     if (xrSN > 0 && XR.idx >= xrSN) XR.idx = xrSN - 1;
     float cy0 = divY + 26;
     static XrUpper xScU; const char *shd = xrQuoteQ[0] ? xrQuoteQ : xr_upper(&xScU, T("Chapters & Scenes"));
-    text_draw(shd, x + pad, cy0, 19, 800, ACC2, 1.8f, 520, ALIGN_LEFT);
-    if (hasSubs) key_hint(x + W - pad, cy0 + 10, K_YELLOW, xrQuoteQ[0] ? T("Search another quote") : T("Search subtitle quotes"), WHITE_A(210), 1);
-    else if (xrSN > 0) text_draw(T("Press OK to jump"), x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
+    text_draw(shd, rtl ? x + W - pad : x + pad, cy0, 19, 800, ACC2, 1.8f, 520, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+    if (hasSubs) {
+      const char *ql = xrQuoteQ[0] ? T("Search another quote") : T("Search subtitle quotes");
+      float qh = 38.0f, qw = 22.0f + 10.0f + text_width(ql, 19, 700, 0) + 34.0f;
+      float qx = rtl ? x + pad : x + W - pad - qw, qy = cy0 - 7.0f;
+      int qf = active && XR.zone == 3;
+      XRZ.qsX = qx; XRZ.qsY = qy; XRZ.qsW = qw; XRZ.qsH = qh;
+      gfx_rrect(qx, qy, qw, qh, qh * 0.5f, qf ? (ACC | 0xff000000u) : WHITE_A(16));
+      gfx_ring(qx, qy, qw, qh, qh * 0.5f, qf ? 1.8f : 1.1f, qf ? WHITE_A(225) : col_alpha(ACC2, 0.55f));
+      icon_draw("nav_search", qx + 14.0f, qy + (qh - 20.0f) * 0.5f, 20.0f, qf ? ACC_FG : ACC2);
+      text_draw(ql, qx + 42.0f, qy + (qh - text_line_height(19)) * 0.5f, 19, 700, qf ? ACC_FG : WHITE_A(235), 0, 0, ALIGN_LEFT);
+    } else if (xrSN > 0) {
+      text_draw(T("Press OK to jump"), rtl ? x + pad : x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+    }
     float rowY = cy0 + 46, cardW = 300, cardH = 190, gap = 18, vw = W - 2 * pad;
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
     if (xrSN == 0) {

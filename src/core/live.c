@@ -226,13 +226,28 @@ static int works(const Stream *s) {
 /* streams of a channel that failed in the player (no picture, an error): every search for that channel (the player's,
    the preview's, the background check's) passes over them for 10 minutes; one that later shows a picture is taken off */
 static struct { char id[SB_ID]; unsigned h[8]; int n; double at; } CSK[16]; static int cskNext;
+static pthread_mutex_t cskMu = PTHREAD_MUTEX_INITIALIZER;
 static unsigned url_h(const char *u);
-static void ch_skip_add(const char *id, const char *url) { int k = -1; for (int i = 0; i < 16; i++) if (!strcmp(CSK[i].id, id)) { k = i; break; }
+static void ch_skip_add(const char *id, const char *url) {
+  pthread_mutex_lock(&cskMu);
+  int k = -1; for (int i = 0; i < 16; i++) if (!strcmp(CSK[i].id, id)) { k = i; break; }
   if (k < 0 || now_s() - CSK[k].at > 600) { if (k < 0) { k = cskNext; cskNext = (cskNext + 1) % 16; } snprintf(CSK[k].id, sizeof CSK[k].id, "%s", id); CSK[k].n = 0; }
-  unsigned h = url_h(url); for (int i = 0; i < CSK[k].n; i++) if (CSK[k].h[i] == h) { CSK[k].at = now_s(); return; }
-  if (CSK[k].n < 8) CSK[k].h[CSK[k].n++] = h; CSK[k].at = now_s(); }
-static int ch_skipped(const char *id, const char *url) { unsigned h = 0; for (int i = 0; i < 16; i++) if (CSK[i].id[0] && !strcmp(CSK[i].id, id) && now_s() - CSK[i].at < 600) { if (!h) h = url_h(url); for (int j = 0; j < CSK[i].n; j++) if (CSK[i].h[j] == h) return 1; } return 0; }
-static void ch_skip_clear(const char *id, const char *url) { unsigned h = url_h(url); for (int i = 0; i < 16; i++) if (!strcmp(CSK[i].id, id)) for (int j = 0; j < CSK[i].n; j++) if (CSK[i].h[j] == h) { CSK[i].h[j] = CSK[i].h[--CSK[i].n]; j--; } }
+  unsigned h = url_h(url); for (int i = 0; i < CSK[k].n; i++) if (CSK[k].h[i] == h) { CSK[k].at = now_s(); pthread_mutex_unlock(&cskMu); return; }
+  if (CSK[k].n < 8) CSK[k].h[CSK[k].n++] = h; CSK[k].at = now_s();
+  pthread_mutex_unlock(&cskMu);
+}
+static int ch_skipped(const char *id, const char *url) {
+  pthread_mutex_lock(&cskMu);
+  unsigned h = 0; int hit = 0;
+  for (int i = 0; i < 16 && !hit; i++) if (CSK[i].id[0] && !strcmp(CSK[i].id, id) && now_s() - CSK[i].at < 600) { if (!h) h = url_h(url); for (int j = 0; j < CSK[i].n; j++) if (CSK[i].h[j] == h) { hit = 1; break; } }
+  pthread_mutex_unlock(&cskMu);
+  return hit;
+}
+static void ch_skip_clear(const char *id, const char *url) {
+  pthread_mutex_lock(&cskMu);
+  unsigned h = url_h(url); for (int i = 0; i < 16; i++) if (!strcmp(CSK[i].id, id)) for (int j = 0; j < CSK[i].n; j++) if (CSK[i].h[j] == h) { CSK[i].h[j] = CSK[i].h[--CSK[i].n]; j--; }
+  pthread_mutex_unlock(&cskMu);
+}
 /* a preview's streams that loaded and never showed a picture (this TV's player does not start some): the next try
    for the preview passes over them, as the player's failover does (a channel the preview called off air played on OK) */
 static unsigned pkSkip[4]; static int npkSkip, pkKeep; static char pkSkipId[SB_ID];

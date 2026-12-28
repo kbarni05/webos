@@ -73,4 +73,56 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
    episodes, faces): the same curve and time everywhere, so nothing moves differently */
 #define GLIDE_EASE EASE_SNAP
 #define GLIDE_DUR 0.19f
+
+/* ---- Obsidian Optics 2.0 spring physics (zero-allocation analytical damped springs) ---- */
+typedef struct { float x, v, to; int on; } Spring1;
+static inline void spring1_set(Spring1 *s, float val) { s->x = s->to = val; s->v = 0.0f; s->on = 0; }
+static inline void spring1_to(Spring1 *s, float target) {
+  if (motion_factor() <= 0.0001f) { spring1_set(s, target); return; }
+  s->to = target; s->on = 1;
+}
+/* omega: angular stiffness (e.g. 16..24 for snappy TV focus), zeta: damping ratio (0.78..1.0) */
+static inline int spring1_tick(Spring1 *s, float omega, float zeta, float dt) {
+  if (!s->on) return 0;
+  float mf = motion_factor();
+  if (mf <= 0.0001f) { spring1_set(s, s->to); return 1; }
+  if (dt <= 0.0f) return 1;
+  if (dt > 0.05f) dt = 0.05f;
+  float eff = omega / fmaxf(mf, 0.25f);
+  float d = s->x - s->to;
+  if (zeta >= 0.999f) {
+    float b = s->v + eff * d, e = expf(-eff * dt);
+    s->x = s->to + (d + b * dt) * e;
+    s->v = (s->v - eff * b * dt) * e;
+  } else {
+    float wd = eff * sqrtf(1.0f - zeta * zeta);
+    float b = (s->v + zeta * eff * d) / wd;
+    float e = expf(-zeta * eff * dt);
+    float cs = cosf(wd * dt), sn = sinf(wd * dt);
+    float nx = (d * cs + b * sn) * e;
+    s->x = s->to + nx;
+    s->v = e * wd * (b * cs - d * sn) - zeta * eff * nx;
+  }
+  if (fabsf(s->x - s->to) < 0.02f && fabsf(s->v) < 0.05f) { s->x = s->to; s->v = 0.0f; s->on = 0; }
+  return 1;
+}
+
+typedef struct { Spring1 x, y; } Spring2;
+static inline void spring2_set(Spring2 *s, float x, float y) { spring1_set(&s->x, x); spring1_set(&s->y, y); }
+static inline void spring2_to(Spring2 *s, float x, float y) { spring1_to(&s->x, x); spring1_to(&s->y, y); }
+static inline int spring2_tick(Spring2 *s, float omega, float zeta, float dt) {
+  return spring1_tick(&s->x, omega, zeta, dt) | spring1_tick(&s->y, omega, zeta, dt);
+}
+
+typedef struct { Spring1 x, y, w, h; } SpringRect;
+static inline void springr_set(SpringRect *s, float x, float y, float w, float h) {
+  spring1_set(&s->x, x); spring1_set(&s->y, y); spring1_set(&s->w, w); spring1_set(&s->h, h);
+}
+static inline void springr_to(SpringRect *s, float x, float y, float w, float h) {
+  spring1_to(&s->x, x); spring1_to(&s->y, y); spring1_to(&s->w, w); spring1_to(&s->h, h);
+}
+static inline int springr_tick(SpringRect *s, float omega, float zeta, float dt) {
+  return spring1_tick(&s->x, omega, zeta, dt) | spring1_tick(&s->y, omega, zeta, dt) |
+         spring1_tick(&s->w, omega, zeta, dt) | spring1_tick(&s->h, omega, zeta, dt);
+}
 #endif

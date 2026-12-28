@@ -70,7 +70,7 @@ static int key(int k) {
 }
 static void tick(float dt) {
   sglass_tick(&glass, dt);
-  if (!C.open) { if (app_now() - C.outAt >= 0.32 && app_overlay == &logCard) app_overlay = NULL; return; }
+  if (!C.open) { if (app_now() - C.outAt >= 0.32) { if (app_overlay == &logCard) app_overlay = NULL; sglass_free(&glass); } return; }
   if (C.pick) { note_poll(); return; }
   if (!C.started && app_now() - C.at >= 0.6) { C.started = 1; applog_share_start(); } /* the latest lines reach the kept log first */
   if (C.started && !C.state) {

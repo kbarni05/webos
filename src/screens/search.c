@@ -28,9 +28,11 @@
 #include <ctype.h>
 
 #define SKEYS "abcdefghijklmnopqrstuvwxyz1234567890"
+static const char *const SKEYS_ACC[9] = { "\xc3\xa1", "\xc3\xa9", "\xc3\xad", "\xc3\xb3", "\xc3\xb6", "\xc5\x91", "\xc3\xba", "\xc3\xbc", "\xc5\xb1" };
+static const char *const SKEYS_ACC_UP[9] = { "\xc3\x81", "\xc3\x89", "\xc3\x8d", "\xc3\x93", "\xc3\x96", "\xc5\x90", "\xc3\x9a", "\xc3\x9c", "\xc5\xb0" };
 #define NK 36
 #define SCOLS 6
-#define SMAX 24
+#define SMAX 64
 #define NCAT 16
 #define SGC 4
 #define SROWH 456.0f   /* the scroll step per row (the web's; its rows lie 420 apart) */
@@ -40,9 +42,9 @@
 #define RIGHT_X (72.0f + 620)
 #define GRID_W (SB_W - 72 - RIGHT_X)
 static struct {
-  int zone; /* 0 kb (kr -1: the bar's keyboard button), 1 sug, 2 res */ int typing; /* the system keyboard types into the field */ int kr, kc, si, ri; char q[48]; unsigned tok; int built;
-  ItemList items; char sug[10][128]; int nsug, histMode, typeFilter; int loading, final;
-  ItemList top, cat[NCAT]; int topDone, ncat, catDone[NCAT], topFail, catFail[NCAT], allFailed; double liveAt, catAt; int livePending, catPending;
+  int zone; /* 0 kb (kr -1: the bar's keyboard button), 1 sug, 2 res */ int typing; /* the system keyboard types into the field */ int kr, kc, si, ri; char q[48]; unsigned tok; int built; int accMode; /* 1 = Hungarian/EU accented vowel layer */
+  ItemList items; char sug[12][128]; int nsug, histMode, typeFilter; int loading, final;
+  ItemList top, cat[NCAT], people; int topDone, ncat, catDone[NCAT], topFail, catFail[NCAT], allFailed, pplDone; double liveAt, catAt; int livePending, catPending;
   Tween kfx, kfy, kfw, caretX; double caretAt; int caretSeen; /* (the text cursor's glide and breath) */
   Tween sugX; Ring ring; Tween gridY; Timer1 in; Nudge nudge; int kfShown;
   int drawn;                                  /* a search ran once: the hint line speaks from then on */
@@ -87,7 +89,13 @@ static void play_link(void) {
 static void set_q(const char *q) { S.link[0] = 0; snprintf(S.q, sizeof S.q, "%.40s", q); S.liveAt = app_now() + 0.26; S.livePending = 1; }
 static void type_key(int ki) {
   char q[64]; snprintf(q, sizeof q, "%s", S.q); size_t n = strlen(q);
-  if (ki < NK) { if (n < 40) { q[n] = SKEYS[ki]; q[n + 1] = 0; } }
+  if (ki < NK) {
+    if (S.accMode && ki < 9) {
+      size_t al = strlen(SKEYS_ACC[ki]);
+      if (n + al < 40) { memcpy(q + n, SKEYS_ACC[ki], al); q[n + al] = 0; }
+      S.accMode = 0;
+    } else if (n < 40) { q[n] = SKEYS[ki]; q[n + 1] = 0; }
+  }
   else if (ki == NK) { if (n && q[n - 1] != ' ') { q[n] = ' '; q[n + 1] = 0; } }  /* space */
   else if (ki == NK + 1) { if (n) { n--; while (n && ((unsigned char)q[n] & 0xc0) == 0x80) n--; q[n] = 0; } } /* backspace */
   else if (ki == NK + 2) q[0] = 0;                                                  /* clear */
@@ -97,6 +105,7 @@ static void slot_xy(int i, float *x, float *y) { *x = app_rtl() ? SB_W - RIGHT_X
 static void card_xy(int i, float *x, float *y) { float tx, ty; slot_xy(i, &tx, &ty); if (!S.cs[i].moveAt) { *x = tx; *y = ty; return; }
   float p = (float)((app_now() - S.cs[i].moveAt) / 0.3); if (p >= 1) { S.cs[i].moveAt = 0; *x = tx; *y = ty; return; } p = 1 - powf(1 - p, 3); *x = S.cs[i].x0 + (tx - S.cs[i].x0) * p; *y = S.cs[i].y0 + (ty - S.cs[i].y0) * p; }
 static int is_coll(const Item *it) { return !strcmp(it->type, "collection"); }
+static int is_person_it(const Item *it) { return !strcmp(it->type, "person"); }
 static void results_draw_state(void) {
   if (S.ri >= S.items.n) S.ri = S.items.n ? S.items.n - 1 : 0; if (S.si >= S.nsug) S.si = S.nsug ? S.nsug - 1 : 0;
   if (S.zone == 2 && !S.items.n) S.zone = 0; if (S.zone == 1 && !S.nsug) S.zone = 0;
@@ -118,12 +127,17 @@ static void hist_fill(void) {
   S.nsug = 0; S.histMode = 0;
   if (S.q[0]) return;
   const char *raw = store_get("searchHistory", "");
-  if (!raw || !*raw) return;
-  char buf[512]; snprintf(buf, sizeof buf, "%s", raw);
-  for (char *p = strtok(buf, "|"); p && S.nsug < 7; p = strtok(NULL, "|")) {
-    if (*p) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", p);
+  if (raw && *raw) {
+    char buf[512]; snprintf(buf, sizeof buf, "%s", raw);
+    for (char *p = strtok(buf, "|"); p && S.nsug < 6; p = strtok(NULL, "|")) {
+      if (*p) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", p);
+    }
+    if (S.nsug > 0) { snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Clear")); S.histMode = 1; return; }
   }
-  if (S.nsug > 0) { snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Clear")); S.histMode = 1; }
+  /* Alive Empty State: quick curated studio & discovery chips when history is empty */
+  static const char *const QUICK[7] = { "A24", "HBO", "Apple TV+", "Studio Ghibli", "Sci-Fi", "Thriller", "Anime" };
+  for (int i = 0; i < 7 && S.nsug < 10; i++) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", QUICK[i]);
+  S.histMode = 2;
 }
 static void hist_save(const char *q) {
   if (!q) return;
@@ -166,21 +180,24 @@ static void build_filter_pills(const char names[6][128], int nn) {
   snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("All"));
   snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Movies"));
   snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Series"));
-  for (int i = 0; i < nn && S.nsug < 9; i++) {
-    int dup = 0; for (int k = 3; k < S.nsug; k++) if (!strcasecmp(S.sug[k], names[i])) dup = 1;
+  snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("People"));
+  for (int i = 0; i < nn && S.nsug < 10; i++) {
+    int dup = 0; for (int k = 4; k < S.nsug; k++) if (!strcasecmp(S.sug[k], names[i])) dup = 1;
     if (!dup && names[i][0]) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", names[i]);
   }
 }
 static int match_type_filter(const Item *it) {
   if (S.typeFilter == 0) return 1;
   if (S.typeFilter == 1) return !strcmp(it->type, "movie") || !strcmp(it->type, "collection");
-  return !strcmp(it->type, "series");
+  if (S.typeFilter == 2) return !strcmp(it->type, "series");
+  return !strcmp(it->type, "person");
 }
 static int build(Item *out) { int n = 0;
   #define ADD(it) do { int dup = notice_item(it) || !match_type_filter(it); for (int d = 0; d < n; d++) if (same_title(&out[d], (it))) dup = 1; if (!dup && (it)->id[0] && n < SMAX) out[n++] = *(it); } while (0)
-  for (int i = 0; i < S.coll.n && n < 2; i++) ADD(&S.coll.items[i]); /* (the collections the query names, first: what was searched for) */
+  for (int i = 0; i < S.coll.n && n < 2; i++) ADD(&S.coll.items[i]);
   for (int i = 0; i < S.top.n && n < SMAX; i++) ADD(&S.top.items[i]);
-  for (int j = 0; j < 40 && n < SMAX; j++) for (int c = 0; c < S.ncat && n < SMAX; c++) if (j < S.cat[c].n) ADD(&S.cat[c].items[j]); /* the catalogs take turns */
+  for (int i = 0; i < S.people.n && n < SMAX; i++) ADD(&S.people.items[i]);
+  for (int j = 0; j < 40 && n < SMAX; j++) for (int c = 0; c < S.ncat && n < SMAX; c++) if (j < S.cat[c].n) ADD(&S.cat[c].items[j]);
   #undef ADD
   return n; }
 /* the results shown become out: staying titles slide from where they are, leaving ones fade out there, new ones fade in in order */
@@ -212,6 +229,20 @@ static void merge(void) {
 static int words_in(const char *q, const char *name) { char l[256]; size_t i = 0; for (; name[i] && i < sizeof l - 1; i++) l[i] = (char)tolower((unsigned char)name[i]); l[i] = 0;
   char w[48]; const char *p = q; while (*p) { while (*p == ' ') p++; size_t k = 0; while (*p && *p != ' ' && k < sizeof w - 1) w[k++] = (char)tolower((unsigned char)*p++); w[k] = 0; if (!k) break;
     int hit = 0; for (const char *f = strstr(l, w); f && !hit; f = strstr(f + 1, w)) if (f == l || !isalnum((unsigned char)f[-1])) hit = 1; if (!hit) return 0; } return 1; }
+static void on_person_search(int status, const unsigned char *body, size_t len, void *ud) {
+  if ((unsigned)(uintptr_t)ud != S.tok) return;
+  S.pplDone = 1; itemlist_clear(&S.people);
+  cJSON *j = status == 200 && body ? cJSON_ParseWithLength((const char *)body, len) : NULL;
+  const cJSON *r; int n = 0; Item *it = calloc(6, sizeof(Item));
+  if (it) cJSON_ArrayForEach(r, js_arr(j, "results")) {
+    if (n >= 6) break;
+    int id = (int)js_num(r, "id", 0); const char *nm = js_str(r, "name", ""), *pp = js_str(r, "profile_path", "");
+    if (!id || !*nm || !*pp) continue;
+    Item *x = &it[n++]; snprintf(x->type, sizeof x->type, "person"); snprintf(x->id, sizeof x->id, "tp:%d", id);
+    snprintf(x->name, sizeof x->name, "%s", nm); snprintf(x->poster, sizeof x->poster, "https://image.tmdb.org/t/p/w342%s", pp);
+  }
+  cJSON_Delete(j); S.people.items = it; S.people.n = n; merge();
+}
 static void on_coll(int status, const unsigned char *body, size_t len, void *ud) {
   if ((unsigned)(uintptr_t)ud != S.tok) return; S.collDone = 1; itemlist_clear(&S.coll);
   cJSON *j = status == 200 && body ? cJSON_ParseWithLength((const char *)body, len) : NULL; const cJSON *r; int n = 0; Item *it = calloc(2, sizeof(Item));
@@ -240,11 +271,17 @@ static void live(void) {
     Item *o = calloc(1, sizeof(Item)); snprintf(o->type, sizeof o->type, "link"); snprintf(o->id, sizeof o->id, "link"); snprintf(o->name, sizeof o->name, "%s", T("Play link"));
     show(o, 1); S.nsug = 0; S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; }
   S.tok++; S.topDone = 0; S.topFail = 0; S.allFailed = 0; for (int c = 0; c < S.ncat; c++) { S.catDone[c] = 0; S.catFail[c] = 0; itemlist_clear(&S.cat[c]); } S.ncat = 0; S.drawn = 1;
-  itemlist_clear(&S.top); itemlist_clear(&S.coll); S.collDone = 1; S.firstAt = 0;
-  if (!*p) { S.typeFilter = 0; show(calloc(1, sizeof(Item)), 0); hist_fill(); S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; } /* (cleared: show recent searches if any) */
+  itemlist_clear(&S.top); itemlist_clear(&S.coll); itemlist_clear(&S.people); S.collDone = 1; S.pplDone = 1; S.firstAt = 0;
+  if (!*p) { S.typeFilter = 0; show(calloc(1, sizeof(Item)), 0); hist_fill(); S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; } /* (cleared: show recent searches or quick chips) */
   S.loading = 1; S.final = 0; S.staged = 1; S.typeFilter = 0; build_filter_pills(NULL, 0);
   sb_suggest(p, on_sug, (void *)(uintptr_t)S.tok);
-  if (strlen(p) >= 3) { char enc[200], path[400]; urlenc(p, enc, sizeof enc); snprintf(path, sizeof path, "/search/collection?query=%s&language=%s&page=1", enc, i18n_lang()); if (tmdb_request(path, on_coll, (void *)(uintptr_t)S.tok)) S.collDone = 0; }
+  if (strlen(p) >= 3) {
+    char enc[200], path[400]; urlenc(p, enc, sizeof enc);
+    snprintf(path, sizeof path, "/search/collection?query=%s&language=%s&page=1", enc, i18n_lang());
+    if (tmdb_request(path, on_coll, (void *)(uintptr_t)S.tok)) S.collDone = 0;
+    snprintf(path, sizeof path, "/search/person?query=%s&language=%s&page=1", enc, i18n_lang());
+    if (tmdb_request(path, on_person_search, (void *)(uintptr_t)S.tok)) S.pplDone = 0;
+  }
   S.catAt = app_now() + 0.5; S.catPending = 1;
 }
 static void cat_go(void) {
@@ -271,7 +308,7 @@ static void enter(const void *p) { (void)p; if (!S.q[0]) hist_fill(); S.zone = (
 static void kbd_stop(void);
 static void leave(void) { kbd_stop(); } /* Search keeps its query and results for when you come back (the system keyboard put away) */
 static int is_lnk(const Item *it) { return !strcmp(it->type, "link"); }
-static const Item *focused(void) { return S.zone == 2 && S.ri < S.items.n && !is_coll(&S.items.items[S.ri]) && !is_lnk(&S.items.items[S.ri]) ? &S.items.items[S.ri] : NULL; } /* (a collection: no title menu) */
+static const Item *focused(void) { return S.zone == 2 && S.ri < S.items.n && !is_coll(&S.items.items[S.ri]) && !is_person_it(&S.items.items[S.ri]) && !is_lnk(&S.items.items[S.ri]) ? &S.items.items[S.ri] : NULL; } /* (collection/person: no title menu) */
 static void ptr_off(void);
 static void kbd_start(void) { S.typing = 1; S.zone = 0; S.kr = -1; S.caretAt = app_now(); SDL_StartTextInput(); fprintf(stderr, "[search] the system keyboard asked for\n"); }
 static void kbd_stop(void) { if (!S.typing) return; S.typing = 0; SDL_StopTextInput(); }
@@ -307,6 +344,7 @@ static int key(int k) {
     else if (k == K_UP) { if (S.kr > 0) S.kr--; else S.kr = -1; } /* (the top row: up to the bar's keyboard button) */
     else if (k == K_DOWN) { if (S.kr < rows) S.kr++; }
     else if (k == K_OK) type_key(key_at(S.kr, S.kc));
+    else if (k == K_YELLOW) { S.accMode = !S.accMode; toast(S.accMode ? T("Accented letters: Á É Í Ó Ö Ő Ú Ü Ű") : T("Standard keyboard"), 1400, NULL); return 1; }
     else if (k == K_BACK) return 0;
     if (k != K_OK && z0 == S.zone && kr0 == S.kr && kc0 == S.kc) nudge_start(&S.nudge, k); /* the key with its ring */
   } else if (S.zone == 1) {
@@ -315,16 +353,26 @@ static int key(int k) {
     else if (k == K_DOWN) { if (S.items.n) { S.zone = 2; S.ri = 0; } }
     else if (k == K_UP) { topnav_focus(); return 1; }
     else if (k == K_OK) {
-      if (S.histMode) {
+      if (S.histMode == 1) {
         if (S.si == S.nsug - 1) hist_clear();
         else { snprintf(S.q, sizeof S.q, "%.40s", S.sug[S.si]); S.livePending = 0; live(); }
-      } else if (S.si < 3) {
+      } else if (S.histMode == 2) {
+        const char *pick = S.sug[S.si];
+        if (!strcmp(pick, "A24") || !strcmp(pick, "HBO") || !strcmp(pick, "Apple TV+") || !strcmp(pick, "Studio Ghibli")) {
+          DetailParams dp; memset(&dp, 0, sizeof dp);
+          snprintf(dp.it.type, sizeof dp.it.type, "studio");
+          snprintf(dp.it.id, sizeof dp.it.id, "studio:q:%s", pick);
+          snprintf(dp.it.name, sizeof dp.it.name, "%s", pick);
+          app_go(SCR_SIM, &dp, 0); return 1;
+        }
+        snprintf(S.q, sizeof S.q, "%.40s", pick); S.livePending = 0; live();
+      } else if (S.si < 4) {
         S.typeFilter = S.si; refilter();
       } else {
         snprintf(S.q, sizeof S.q, "%.40s", S.sug[S.si]); S.livePending = 0; live();
       }
     }
-    else if (k == K_YELLOW && S.histMode && S.si < S.nsug - 1) { hist_remove(S.si); return 1; }
+    else if (k == K_YELLOW && S.histMode == 1 && S.si < S.nsug - 1) { hist_remove(S.si); return 1; }
     else if (k == K_BACK) { S.zone = 0; return 1; }
     if (k != K_OK && z0 == S.zone && si0 == S.si) nudge_start(&S.nudge, k);
   } else {
@@ -333,7 +381,7 @@ static int key(int k) {
     else if (k == K_RIGHT) { if (c < C - 1 && S.ri < S.items.n - 1) S.ri++; }
     else if (k == K_UP) { if (r > 0) S.ri -= C; else if (S.nsug) S.zone = 1; }
     else if (k == K_DOWN) { if (S.ri + C < S.items.n) S.ri += C; else if (r < (S.items.n - 1) / C) S.ri = S.items.n - 1; }
-    else if (k == K_OK) { const Item *it = &S.items.items[S.ri]; if (is_lnk(it)) { play_link(); return 1; } hist_save(S.q); if (is_coll(it)) { DetailParams dp; memset(&dp, 0, sizeof dp); dp.it = *it; app_go(SCR_SIM, &dp, 0); } else app_open_item(it); return 1; }
+    else if (k == K_OK) { const Item *it = &S.items.items[S.ri]; if (is_lnk(it)) { play_link(); return 1; } hist_save(S.q); if (is_coll(it) || is_person_it(it)) { DetailParams dp; memset(&dp, 0, sizeof dp); dp.it = *it; app_go(SCR_SIM, &dp, 0); } else app_open_item(it); return 1; }
     else if (k == K_BACK) { S.zone = 0; return 1; }
     if (z0 == S.zone && ri0 == S.ri) nudge_start(&S.nudge, k);
   }
@@ -396,7 +444,10 @@ static void draw(void) {
   for (int i = 0; i < NK + 3; i++) { float x, y, w; key_rect(i, &x, &y, &w); int f = act && S.zone == 0 && key_at(S.kr, S.kc) == i;
     float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
     uint32_t fg = f ? ACC_FG : WHITE_A(219);
-    if (i < NK) { char s[2] = { (char)(SKEYS[i] >= 'a' ? SKEYS[i] - 32 : SKEYS[i]), 0 }; text_draw(s, x + w / 2 + nx, y + (66 - text_line_height(28)) / 2 + ny, 28, 700, fg, 0, 0, ALIGN_CENTER); }
+    if (i < NK) {
+      if (S.accMode && i < 9) text_draw(SKEYS_ACC_UP[i], x + w / 2 + nx, y + (66 - text_line_height(28)) / 2 + ny, 28, 700, fg, 0, 0, ALIGN_CENTER);
+      else { char s[2] = { (char)(SKEYS[i] >= 'a' ? SKEYS[i] - 32 : SKEYS[i]), 0 }; text_draw(s, x + w / 2 + nx, y + (66 - text_line_height(28)) / 2 + ny, 28, 700, fg, 0, 0, ALIGN_CENTER); }
+    }
     else if (i == NK + 2) text_draw(T("Clear"), x + w / 2 + nx, y + (66 - text_line_height(24)) / 2 + ny, 24, 700, fg, 0.4f, w - 16, ALIGN_CENTER);
     else if (i == NK) text_draw(T("Space"), x + w / 2 + nx, y + (66 - text_line_height(24)) / 2 + ny, 24, 700, fg, 0.4f, w - 16, ALIGN_CENTER);
     else icon_draw("backspace", x + w / 2 - 15 + nx, y + 18 + ny, 30, fg); }
@@ -417,7 +468,7 @@ static void draw(void) {
   else if (S.drawn || S.histMode) { static char h[160], hq[48]; static int hn = -1, hhm = -1; static unsigned hLg; /* the hint line: made when the query, the results or the language change */
     int hs = S.items.n ? 1 : S.allFailed ? 2 : 0;
     if (hLg != i18n_gen() || hn != hs || hhm != S.histMode || strcmp(hq, S.shownQ)) { hLg = i18n_gen(); hn = hs; hhm = S.histMode; snprintf(hq, sizeof hq, "%s", S.shownQ);
-      if (!S.q[0]) snprintf(h, sizeof h, "%s", S.histMode ? T("Recent searches") : T("Type to search films and series")); else if (hs == 2) snprintf(h, sizeof h, "%s", T("Search is unavailable right now. Try again in a moment"));
+      if (!S.q[0]) snprintf(h, sizeof h, "%s", S.histMode == 1 ? T("Recent searches") : S.histMode == 2 ? T("Explore studios & genres") : T("Type to search films and series")); else if (hs == 2) snprintf(h, sizeof h, "%s", T("Search is unavailable right now. Try again in a moment"));
       else snprintf(h, sizeof h, "%s", T1(S.items.n ? "Results for “{q}”" : "No results for “{q}”", "q", S.shownQ)); }
     text_draw(h, rx, ry, 24, 600, WHITE_A(191), 0, GRID_W, al); }
   ry += text_line_height(24) + 18;
@@ -425,7 +476,7 @@ static void draw(void) {
     for (int i = 0; i < S.nsug && i < 10; i++) { if (strcmp(sw[i], S.sug[i])) { snprintf(sw[i], sizeof sw[i], "%s", S.sug[i]); swW[i] = text_width(S.sug[i], 24, 600, 0); } ws[i] = swW[i] + 40; if (ws[i] > 340) ws[i] = 340; xs[i] = cx; cx += ws[i] + 12; }
     float want = S.sugX.v; if (S.zone == 1 && S.si < S.nsug) { float L = xs[S.si] + want; if (L < 0) want -= L; else if (L + ws[S.si] > GRID_W) want -= L + ws[S.si] - GRID_W; } tween_to(&S.sugX, want, 0.25f, EASE_OUT); /* the focused one whole */
     gfx_clip_push(rtl ? rx - GRID_W : rx, ry, GRID_W, 60);
-    for (int i = 0; i < S.nsug && i < 10; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 3 && i == S.typeFilter; int isClr = S.histMode && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(24);
+    for (int i = 0; i < S.nsug && i < 10; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 4 && i == S.typeFilter; int isClr = S.histMode == 1 && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(24);
       float nx = f ? nudge_x(&S.nudge) : 0; hit_add(x, ry, ws[i], h, sug_focus, sug_act, i, 0);
       uint32_t bg = f ? WHITE_A(255) : isActF ? acc_a(0.85f) : isClr ? RGBA(230, 75, 75, 42) : WHITE_A(18);
       uint32_t fg = f ? RGB(17, 17, 17) : isActF ? ACC_FG : isClr ? RGBA(255, 160, 160, 235) : WHITE_A(209);
@@ -461,7 +512,7 @@ static void draw(void) {
     else if (gone && ra > 0) card_standin(it, x, y, 236, 354, 16, 0, is_coll(it) ? 44 : 0); /* (a collection: its tag stays clear) */
     else if (ra < 1 && !is_lnk(it)) { if (gone) ph_surface(x, y, 236, 354, 16); else ph_picture(0, x, y, 236, 354, 16, WHITE_A(255)); } /* (its turn not come: the waiting surface) */
     if (ra > 0 && tex[i]) { if (ra < 1) gfx_opacity_push(ra); ph_picture(tex[i], x, y, 236, 354, 16, WHITE_A(255)); if (ra < 1) gfx_opacity_pop(); }
-    if (is_coll(it)) { const char *tg = T("Collection"); float fs = 18, tw = text_width(tg, fs, 700, 0.2f), h = 32, w = 12 + 8 + 8 + tw + 12, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 354 - 12 - h; /* a collection: the app's glass tag on its poster */
+    if (is_coll(it) || is_person_it(it)) { const char *tg = T(is_person_it(it) ? "Person" : "Collection"); float fs = 18, tw = text_width(tg, fs, 700, 0.2f), h = 32, w = 12 + 8 + 8 + tw + 12, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 354 - 12 - h;
       gfx_rrect(px, py, w, h, h / 2, BLACK_A(165)); gfx_ring(px, py, w, h, h / 2, 1.2f, WHITE_A(44)); gfx_circle(px + 12 + 4, py + h / 2, 4, ACC2 | 0xff000000u); text_draw(tg, px + 12 + 8 + 8, py + (h - text_line_height(fs)) / 2, fs, 700, WHITE_A(240), 0.2f, 0, ALIGN_LEFT); }
     if (pass && hp > 0 && !is_coll(it)) hold_trace_draw(x, y, 236, 354, 16, ease_apply(EASE_IN_OUT, hp));
     lift_end(lk, x, y, 236, 354, 16);

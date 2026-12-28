@@ -117,7 +117,7 @@ static void toggle_watched(void) {
   Item it = R.it; sound_play(SND_TOGGLE); const cJSON *m = meta(); lib_toggle_watched(&it, js_arr(m, "videos")); app_refresh_boards(); if (SCR == SCR_DETAIL) detail_refresh_watched(); if (ep_watched() && !is_ep()) card_mark_pop(it.id);
 }
 static void close_panel(void) { if (!R.open || R.closing) return; R.closing = 1; app_occluder_drop(); timer_start(&R.out, R.page ? 0.34f : 0.26f); }
-static void finish(void) { R.open = R.closing = 0; if (app_overlay == &panel) app_overlay = under; under = NULL; }
+static void finish(void) { R.open = R.closing = 0; if (app_overlay == &panel) app_overlay = under; under = NULL; sglass_free(&R.glass); }
 static void act(int kind) {
   Item it = R.it; fpill_press(&R.pill);
   switch (kind) {

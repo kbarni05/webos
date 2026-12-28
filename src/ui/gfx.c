@@ -16,8 +16,11 @@ typedef struct {
   float cx, cy, hw, hh;
   float radius, soft, ring, pad;
 } Vtx;
-#define MAX_VTX 24576
+#define MAX_QUADS 4096
+#define MAX_VTX (MAX_QUADS * 4)
 static Vtx vtx[MAX_VTX];
+static GLushort idx[MAX_QUADS * 6];
+static GLuint ibo;
 static unsigned frameCounter;
 static void pool_age(void);
 static int tgtOn, scrDirty, midSwitch; /* development: offscreen targets begun after the screen was drawn to (each makes the GPU store the screen and load it again) */
@@ -25,12 +28,19 @@ static int sd; /* targets begun and not yet ended */
 static GLuint curFbo; /* the framebuffer drawn into now (the screen's, or a target's) */
 static GLuint screenFbo;   /* what "the screen" is: 0, or an offscreen picture when the window is hidden (the Mac preview in the background) */
 static int nvtx;
+static int clientVtx = -1;
 
-enum { P_SHAPE, P_IMAGE, P_ALPHA, P_PLAIN, P_PLAINIMG, P_BLUR, P_GLARE, P_LIQUID, P_N }; /* plain: no rounded corners, no soft edge: the cheapest fragment work (full-screen layers) */
+enum { P_SHAPE, P_IMAGE, P_ALPHA, P_PLAIN, P_PLAINIMG, P_BLUR, P_GLARE, P_LIQUID, P_GLASS_UI, P_SHIMMER, P_KAWASE, P_N }; /* plain: no rounded corners, no soft edge: the cheapest fragment work (full-screen layers) */
 typedef struct { GLuint prog; GLint aPos, aUv, aCol, aRect, aPar, uScale, uView, uTex; } Prog;
 static Prog progs[P_N];
 static int curProg = -1;
 static GLuint curTex;
+/* Dirty GL state cache: skip redundant glUseProgram, glUniform*, glBindTexture, glVertexAttribPointer */
+static int glProg = -1, glAttribsProg = -1;
+static GLuint glTex = 0;
+static float glScale = -1.0f;
+static int glSurfW = -1, glSurfH = -1;
+static GLsizeiptr glPtrBase = (GLsizeiptr)-1;
 static int batchOpaque = 1, blendOn = 1;
 static GLuint vbos[3]; static int vboCur; static GLsizeiptr vboOff, vboCap; static double flushMs; static int flushN; /* three streaming buffers in turn: the GPU may still read the last frame's */
 static int surfW, surfH;
@@ -131,6 +141,36 @@ static const char *FS_LIQUID =
 static const char *FS_ALPHA =
   "uniform sampler2D uTex;\n"
   "void main(){ float t = texture2D(uTex, vUv).a; gl_FragColor = vec4(vCol.rgb, vCol.a * t); }\n";
+/* Obsidian Optics 2.0: 1-pass frosted UI surface (body tint + top optical sheen + crisp hairline rim). */
+static const char *FS_GLASS_UI =
+  "void main(){ float d = sdf(); float s = max(0.55 / uScale, 0.5); float a = cover(d, s);\n"
+  "  float hsY = max(vRect.w, 1.0); float ny = clamp((vPos.y - (vRect.y - hsY)) / (2.0 * hsY), 0.0, 1.0);\n"
+  "  float topSheen = (1.0 - smoothstep(0.0, 0.42, ny)) * vPar.w;\n"
+  "  float rimBand = (1.0 - smoothstep(0.0, 1.5 / uScale, abs(d + 0.65 / uScale))) * mix(1.0, 0.42, ny);\n"
+  "  vec3 col = vCol.rgb + vec3(topSheen * 0.55);\n"
+  "  float rimA = rimBand * vPar.z;\n"
+  "  vec3 outRgb = mix(col, vec3(vUv.x, vUv.y, vPar.y), clamp(rimA, 0.0, 1.0));\n"
+  "  float outA = clamp(vCol.a + rimA * (1.0 - vCol.a), 0.0, 1.0) * a;\n"
+  "  gl_FragColor = vec4(outRgb, outA); }\n";
+/* 1-quad animated diagonal shimmer for skeleton placeholders (replaces 25-40 corner tile quads per box). */
+static const char *FS_SHIMMER =
+  "void main(){ float d = sdf(); float s = max(0.55 / uScale, 0.5); float a = cover(d, s);\n"
+  "  float hsY = max(vRect.w, 1.0); float ny = clamp((vPos.y - (vRect.y - hsY)) / (2.0 * hsY), 0.0, 1.0);\n"
+  "  vec3 base = vCol.rgb + vec3((1.0 - ny) * 0.026);\n"
+  "  float sx = mix(vPos.x, 1920.0 - vPos.x, vUv.y);\n"
+  "  float coord = (sx + 0.35 * vPos.y) / 2300.0;\n"
+  "  float dist = abs(coord - vUv.x);\n"
+  "  float band = 1.0 - smoothstep(0.0, 0.16, dist); band *= band;\n"
+  "  float rim = (1.0 - smoothstep(0.0, 1.2 / uScale, abs(d + 0.6 / uScale))) * 0.06;\n"
+  "  vec3 c = clamp(base + vec3(vPar.y, vPar.z, vPar.w) * (band * 0.16) + vec3(rim), 0.0, 1.0);\n"
+  "  gl_FragColor = vec4(c, vCol.a * a); }\n";
+/* 4-tap Dual-Kawase blur kernel (smooth wide bokeh in 4 bilinear taps; vPar.xy = half-pixel step * offset) */
+static const char *FS_KAWASE =
+  "uniform sampler2D uTex;\n"
+  "void main(){ vec2 o = vPar.xy;\n"
+  "  vec4 c = texture2D(uTex, vUv + vec2(-o.x, -o.y)) + texture2D(uTex, vUv + vec2(o.x, -o.y))\n"
+  "         + texture2D(uTex, vUv + vec2(-o.x,  o.y)) + texture2D(uTex, vUv + vec2(o.x,  o.y));\n"
+  "  gl_FragColor = (c * 0.25) * vCol; }\n";
 
 static GLuint shader(GLenum type, const char *a, const char *b, const char *c) {
   const char *src[3] = { a, b ? b : "", c ? c : "" };
@@ -142,6 +182,8 @@ static GLuint shader(GLenum type, const char *a, const char *b, const char *c) {
 static int program(Prog *p, const char *fs) {
   GLuint v = shader(GL_VERTEX_SHADER, SB_GLSL_PRECISION, VS, NULL), f = shader(GL_FRAGMENT_SHADER, SB_GLSL_PRECISION, FS_COMMON, fs);
   p->prog = glCreateProgram(); glAttachShader(p->prog, v); glAttachShader(p->prog, f); glLinkProgram(p->prog);
+  /* Always detach & delete shader objects after linking so driver compiler IR memory is freed immediately */
+  glDetachShader(p->prog, v); glDetachShader(p->prog, f); glDeleteShader(v); glDeleteShader(f);
   GLint ok = 0; glGetProgramiv(p->prog, GL_LINK_STATUS, &ok);
   if (!ok) { char log[1024]; glGetProgramInfoLog(p->prog, sizeof log, NULL, log); fprintf(stderr, "[gfx] link: %s\n", log); return 0; }
   p->aPos = glGetAttribLocation(p->prog, "aPos"); p->aUv = glGetAttribLocation(p->prog, "aUv"); p->aCol = glGetAttribLocation(p->prog, "aCol");
@@ -151,12 +193,32 @@ static int program(Prog *p, const char *fs) {
 }
 
 int gfx_init(int w, int h) {
-  if (!program(&progs[P_SHAPE], FS_SHAPE) || !program(&progs[P_IMAGE], FS_IMAGE) || !program(&progs[P_ALPHA], FS_ALPHA) || !program(&progs[P_PLAIN], FS_PLAIN) || !program(&progs[P_PLAINIMG], FS_PLAINIMG) || !program(&progs[P_BLUR], FS_BLUR) || !program(&progs[P_GLARE], FS_GLARE) || !program(&progs[P_LIQUID], FS_LIQUID)) return 0;
-  glGenBuffers(3, vbos); vboCap = (GLsizeiptr)sizeof(Vtx) * MAX_VTX; for (int i = 0; i < 3; i++) { glBindBuffer(GL_ARRAY_BUFFER, vbos[i]); glBufferData(GL_ARRAY_BUFFER, vboCap, NULL, GL_STREAM_DRAW); }
+  if (!program(&progs[P_SHAPE], FS_SHAPE) || !program(&progs[P_IMAGE], FS_IMAGE) || !program(&progs[P_ALPHA], FS_ALPHA) ||
+      !program(&progs[P_PLAIN], FS_PLAIN) || !program(&progs[P_PLAINIMG], FS_PLAINIMG) || !program(&progs[P_BLUR], FS_BLUR) ||
+      !program(&progs[P_GLARE], FS_GLARE) || !program(&progs[P_LIQUID], FS_LIQUID) || !program(&progs[P_GLASS_UI], FS_GLASS_UI) ||
+      !program(&progs[P_SHIMMER], FS_SHIMMER) || !program(&progs[P_KAWASE], FS_KAWASE)) return 0;
+#ifdef SB_WEBOS
+  clientVtx = getenv("SB_VBO") == NULL;
+#else
+  clientVtx = getenv("SB_CLIENTVTX") != NULL;
+#endif
+  /* Precompute shared indexed quad indices (4 vertices/quad instead of 6: -33% vertex traffic) */
+  for (int i = 0; i < MAX_QUADS; i++) {
+    GLushort b = (GLushort)(i * 4);
+    idx[i * 6 + 0] = b + 0; idx[i * 6 + 1] = b + 1; idx[i * 6 + 2] = b + 2;
+    idx[i * 6 + 3] = b + 1; idx[i * 6 + 4] = b + 3; idx[i * 6 + 5] = b + 2;
+  }
+  if (!clientVtx) {
+    /* Only allocate streaming VBOs & static IBO when not using client-side arrays (saves 3.83 MB GPU RAM on webOS) */
+    glGenBuffers(3, vbos); vboCap = (GLsizeiptr)sizeof(Vtx) * MAX_VTX;
+    for (int i = 0; i < 3; i++) { glBindBuffer(GL_ARRAY_BUFFER, vbos[i]); glBufferData(GL_ARRAY_BUFFER, vboCap, NULL, GL_STREAM_DRAW); }
+    glGenBuffers(1, &ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(idx), idx, GL_STATIC_DRAW);
+  }
   glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND);
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   gfx_resize(w, h);
-  fprintf(stderr, "[gfx] %s | %s | %s\n", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION));
+  fprintf(stderr, "[gfx] %s | %s | %s (indexed %s)\n", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION), clientVtx ? "client" : "vbo");
   return 1;
 }
 void gfx_resize(int w, int h) { surfW = w; surfH = h; scl = (float)w / SB_W; glViewport(0, 0, w, h); }
@@ -179,42 +241,70 @@ void gfx_fill_report(char *out, int cap) { /* screens' worth per frame: shape, i
   memset(fillA, 0, sizeof fillA); fillFrames = 0; }
 int gfx_quads(void) { return quadsDrawn; }
 
+static int prog_uses_tex(int p) {
+  return p == P_IMAGE || p == P_ALPHA || p == P_PLAINIMG || p == P_BLUR || p == P_LIQUID || p == P_KAWASE;
+}
+static void set_attribs(const Prog *P, const char *base) {
+  if (P->aPos >= 0) { glEnableVertexAttribArray(P->aPos); glVertexAttribPointer(P->aPos, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), base + 0); }
+  if (P->aUv >= 0) { glEnableVertexAttribArray(P->aUv); glVertexAttribPointer(P->aUv, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), base + 8); }
+  if (P->aCol >= 0) { glEnableVertexAttribArray(P->aCol); glVertexAttribPointer(P->aCol, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vtx), base + 16); }
+  if (P->aRect >= 0) { glEnableVertexAttribArray(P->aRect); glVertexAttribPointer(P->aRect, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), base + 20); }
+  if (P->aPar >= 0) { glEnableVertexAttribArray(P->aPar); glVertexAttribPointer(P->aPar, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), base + 36); }
+}
 static void use(int p) {
-  Prog *P = &progs[p]; glUseProgram(P->prog);
-  glUniform1f(P->uScale, scl); glUniform2f(P->uView, (float)surfW, (float)surfH);
-  if (P->uTex >= 0) glUniform1i(P->uTex, 0);
-  glEnableVertexAttribArray(P->aPos); glVertexAttribPointer(P->aPos, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)0);
-  glEnableVertexAttribArray(P->aUv); glVertexAttribPointer(P->aUv, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)8);
-  glEnableVertexAttribArray(P->aCol); glVertexAttribPointer(P->aCol, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vtx), (void *)16);
-  glEnableVertexAttribArray(P->aRect); glVertexAttribPointer(P->aRect, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)20);
-  glEnableVertexAttribArray(P->aPar); glVertexAttribPointer(P->aPar, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)36);
+  Prog *P = &progs[p];
+  int progChanged = (glProg != p);
+  if (progChanged) {
+    glProg = p;
+    glUseProgram(P->prog);
+    if (P->uTex >= 0) glUniform1i(P->uTex, 0);
+  }
+  if (progChanged || glScale != scl || glSurfW != surfW || glSurfH != surfH) {
+    glScale = scl; glSurfW = surfW; glSurfH = surfH;
+    if (P->uScale >= 0) glUniform1f(P->uScale, scl);
+    if (P->uView >= 0) glUniform2f(P->uView, (float)surfW, (float)surfH);
+  }
 }
 void gfx_flush(void) {
   if (!nvtx) return;
   if (curProg < 0) return;
   use(curProg);
-  if (curProg != P_SHAPE && curProg != P_PLAIN) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, curTex); }
-  int wantBlend = !(curProg == P_PLAIN && batchOpaque); if (wantBlend != blendOn) { blendOn = wantBlend; if (blendOn) glEnable(GL_BLEND); else glDisable(GL_BLEND); } /* opaque fills skip the read-modify-write */
-  static int logFrame0 = -1; if (logFrame0 < 0) logFrame0 = getenv("SB_FLUSHLOG") ? atoi(getenv("SB_FLUSHLOG")) : 0; if (logFrame0 && (int)frameCounter == logFrame0) glFinish();
-  Uint32 t0 = SDL_GetTicks(); GLsizeiptr bytes = nvtx * (GLsizeiptr)sizeof(Vtx);
-  static int clientVtx = -1; if (clientVtx < 0) {
-#ifdef SB_WEBOS
-    clientVtx = getenv("SB_VBO") == NULL; /* the driver maps new memory for every buffer update: client arrays are three times cheaper per draw */
-#else
-    clientVtx = getenv("SB_CLIENTVTX") != NULL;
-#endif
+  if (prog_uses_tex(curProg) && glTex != curTex) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, curTex);
+    glTex = curTex;
   }
-  if (clientVtx) { glBindBuffer(GL_ARRAY_BUFFER, 0); Prog *P = &progs[curProg]; glVertexAttribPointer(P->aPos, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), &vtx[0].x); glVertexAttribPointer(P->aUv, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), &vtx[0].u); glVertexAttribPointer(P->aCol, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vtx), &vtx[0].color); glVertexAttribPointer(P->aRect, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), &vtx[0].cx); glVertexAttribPointer(P->aPar, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), &vtx[0].radius); glDrawArrays(GL_TRIANGLES, 0, nvtx); }
-  else {
-  if (vboOff + bytes > vboCap) { glBufferData(GL_ARRAY_BUFFER, vboCap, NULL, GL_STREAM_DRAW); vboOff = 0; } /* full: orphan and start again */
-  glBufferSubData(GL_ARRAY_BUFFER, vboOff, bytes, vtx);
-  glDrawArrays(GL_TRIANGLES, (GLint)(vboOff / (GLsizeiptr)sizeof(Vtx)), nvtx); vboOff += bytes; }
+  int wantBlend = !(curProg == P_PLAIN && batchOpaque);
+  if (wantBlend != blendOn) { blendOn = wantBlend; if (blendOn) glEnable(GL_BLEND); else glDisable(GL_BLEND); }
+  static int logFrame0 = -1; if (logFrame0 < 0) logFrame0 = getenv("SB_FLUSHLOG") ? atoi(getenv("SB_FLUSHLOG")) : 0; if (logFrame0 && (int)frameCounter == logFrame0) glFinish();
+  Uint32 t0 = SDL_GetTicks();
+  int nq = nvtx / 4;
+  GLsizeiptr bytes = nvtx * (GLsizeiptr)sizeof(Vtx);
+  Prog *P = &progs[curProg];
+  if (clientVtx) {
+    if (glAttribsProg != curProg || glPtrBase != 0) {
+      glBindBuffer(GL_ARRAY_BUFFER, 0);
+      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+      set_attribs(P, (const char *)&vtx[0]);
+      glAttribsProg = curProg; glPtrBase = 0;
+    }
+    glDrawElements(GL_TRIANGLES, nq * 6, GL_UNSIGNED_SHORT, idx);
+  } else {
+    if (vboOff + bytes > vboCap) { glBufferData(GL_ARRAY_BUFFER, vboCap, NULL, GL_STREAM_DRAW); vboOff = 0; }
+    glBufferSubData(GL_ARRAY_BUFFER, vboOff, bytes, vtx);
+    if (glAttribsProg != curProg || glPtrBase != vboOff) {
+      set_attribs(P, (const char *)(uintptr_t)vboOff);
+      glAttribsProg = curProg; glPtrBase = vboOff;
+    }
+    glDrawElements(GL_TRIANGLES, nq * 6, GL_UNSIGNED_SHORT, (const void *)0);
+    vboOff += bytes;
+  }
   static int logFrame = -1; if (logFrame < 0) logFrame = getenv("SB_FLUSHLOG") ? atoi(getenv("SB_FLUSHLOG")) : 0;
-  if (logFrame && (int)frameCounter == logFrame) { glFinish(); double area = 0; for (int i = 0; i + 5 < nvtx; i += 6) { float x0 = vtx[i].x, x1 = x0, y0 = vtx[i].y, y1 = y0; for (int j = 1; j < 6; j++) { if (vtx[i+j].x < x0) x0 = vtx[i+j].x; if (vtx[i+j].x > x1) x1 = vtx[i+j].x; if (vtx[i+j].y < y0) y0 = vtx[i+j].y; if (vtx[i+j].y > y1) y1 = vtx[i+j].y; } area += (x1 - x0) * (y1 - y0); }
-    fprintf(stderr, "[flush] prog %d tex %u quads %d area %.0fk blend %d %u ms\n", curProg, (unsigned)curTex, nvtx / 6, area / 1000, blendOn, (unsigned)(SDL_GetTicks() - t0)); }
+  if (logFrame && (int)frameCounter == logFrame) { glFinish(); double area = 0; for (int i = 0; i + 3 < nvtx; i += 4) { float x0 = vtx[i].x, x1 = x0, y0 = vtx[i].y, y1 = y0; for (int j = 1; j < 4; j++) { if (vtx[i+j].x < x0) x0 = vtx[i+j].x; if (vtx[i+j].x > x1) x1 = vtx[i+j].x; if (vtx[i+j].y < y0) y0 = vtx[i+j].y; if (vtx[i+j].y > y1) y1 = vtx[i+j].y; } area += (x1 - x0) * (y1 - y0); }
+    fprintf(stderr, "[flush] prog %d tex %u quads %d area %.0fk blend %d %u ms\n", curProg, (unsigned)curTex, nq, area / 1000, blendOn, (unsigned)(SDL_GetTicks() - t0)); }
   if (!tgtOn) scrDirty = 1;
   flushMs += SDL_GetTicks() - t0; flushN++;
-  drawCalls++; quadsDrawn += nvtx / 6; nvtx = 0;
+  drawCalls++; quadsDrawn += nq; nvtx = 0;
 }
 static void apply_clip(void) {
   gfx_flush();
@@ -223,13 +313,20 @@ static void apply_clip(void) {
     glEnable(GL_SCISSOR_TEST); glScissor(x, surfH - y - h, w, h); }
   else glDisable(GL_SCISSOR_TEST);
 }
-void gfx_invalidate_state(void) { curProg = -1; curTex = 0; } /* someone else drew with raw GL: the next batch sets everything again */
+void gfx_invalidate_state(void) { curProg = -1; curTex = 0; glProg = -1; glAttribsProg = -1; glTex = 0; glScale = -1.0f; glPtrBase = (GLsizeiptr)-1; } /* someone else drew with raw GL: the next batch sets everything again */
 double gfx_flush_ms(int reset) { double v = flushN ? flushMs : 0; if (reset) { flushMs = 0; flushN = 0; } return v; }
 void gfx_set_screen_fbo(GLuint fbo) { if (curFbo == screenFbo) curFbo = fbo; screenFbo = fbo; }
 void gfx_begin(uint32_t c) {
   glBindFramebuffer(GL_FRAMEBUFFER, screenFbo); curFbo = screenFbo; sd = 0;
-  scrDirty = 0; frameCounter++; pool_age(); vboCur = (vboCur + 1) % 3; glBindBuffer(GL_ARRAY_BUFFER, vbos[vboCur]); vboOff = 0; /* this frame's buffer: the GPU finished with it two frames ago */
-  nvtx = 0; curProg = -1; curTex = 0; nclip = 0; nopac = 0; curOpac = 1; noff = 0; curOx = curOy = 0; nsc = 0; curSx = curSy = 1; drawCalls = quadsDrawn = 0; fillFrames++;
+  scrDirty = 0; frameCounter++; pool_age();
+  if (!clientVtx) {
+    vboCur = (vboCur + 1) % 3;
+    glBindBuffer(GL_ARRAY_BUFFER, vbos[vboCur]);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+    vboOff = 0;
+    glAttribsProg = -1; glPtrBase = (GLsizeiptr)-1;
+  }
+  nvtx = 0; curProg = -1; curTex = 0; glTex = 0; nclip = 0; nopac = 0; curOpac = 1; noff = 0; curOx = curOy = 0; nsc = 0; curSx = curSy = 1; drawCalls = quadsDrawn = 0; fillFrames++;
   glDisable(GL_SCISSOR_TEST);
   static int noClear = -1; if (noClear < 0) noClear = getenv("SB_NOCLEAR") != NULL;
   glClearColor(((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, ((c >> 24) & 255) / 255.0f);
@@ -253,7 +350,7 @@ static int sdfFull; static float sdfR[4]; static void mir(float *x0, float *x1);
 static float quadPad; /* the next quad's fourth parameter (vPar.w), then 0 again */
 static void quad(int prog, GLuint tex, float x, float y, float w, float h, float radius, float soft, float ring, float grow,
                  uint32_t c00, uint32_t c10, uint32_t c01, uint32_t c11, float u0, float v0, float u1, float v1) {
-  if (prog != curProg || (prog != P_SHAPE && prog != P_PLAIN && tex != curTex) || nvtx + 6 > MAX_VTX) { gfx_flush(); curProg = prog; curTex = tex; batchOpaque = 1; }
+  if (prog != curProg || (prog_uses_tex(prog) && tex != curTex) || nvtx + 4 > MAX_VTX) { gfx_flush(); curProg = prog; curTex = tex; batchOpaque = 1; }
   if ((c00 >> 24) != 255 || (c10 >> 24) != 255 || (c01 >> 24) != 255 || (c11 >> 24) != 255 || curOpac < 0.999f) batchOpaque = 0;
   /* the rectangle in the current transform */
   float x0 = x, y0 = y, x1 = x + w, y1 = y + h; xform(&x0, &y0); xform(&x1, &y1);
@@ -265,32 +362,31 @@ static void quad(int prog, GLuint tex, float x, float y, float w, float h, float
   radius *= curSx; if (radius > hw) radius = hw; if (radius > hh) radius = hh;
   /* the quad is grown by `grow` (soft edges / outside rings) while the SDF rect stays the real one */
   float gx0 = x0 - grow, gy0 = y0 - grow, gx1 = x1 + grow, gy1 = y1 + grow;
-  Vtx *q = &vtx[nvtx]; nvtx += 6;
+  Vtx *q = &vtx[nvtx]; nvtx += 4;
   uint32_t k00 = to_abgr(c00), k10 = to_abgr(c10), k01 = to_abgr(c01), k11 = to_abgr(c11);
   float pd = quadPad; quadPad = 0;
   Vtx a = { gx0, gy0, u0, v0, k00, cx, cy, hw, hh, radius, soft, ring, pd };
   Vtx b = { gx1, gy0, u1, v0, k10, cx, cy, hw, hh, radius, soft, ring, pd };
   Vtx d = { gx0, gy1, u0, v1, k01, cx, cy, hw, hh, radius, soft, ring, pd };
   Vtx e = { gx1, gy1, u1, v1, k11, cx, cy, hw, hh, radius, soft, ring, pd };
-  q[0] = a; q[1] = b; q[2] = d; q[3] = b; q[4] = e; q[5] = d;
+  q[0] = a; q[1] = b; q[2] = d; q[3] = e;
 }
 /* an alpha picture turned about its centre (a turning icon: one picture, turned by the GPU) */
 static int invisible(uint32_t c);
 void gfx_alpha_tex_rot(GLuint tex, float x, float y, float w, float h, float deg, uint32_t c, float u0, float v0, float u1, float v1) {
   if (!tex || invisible(c)) return;
-  if (P_ALPHA != curProg || tex != curTex || nvtx + 6 > MAX_VTX) { gfx_flush(); curProg = P_ALPHA; curTex = tex; batchOpaque = 1; }
+  if (P_ALPHA != curProg || tex != curTex || nvtx + 4 > MAX_VTX) { gfx_flush(); curProg = P_ALPHA; curTex = tex; batchOpaque = 1; }
   batchOpaque = 0;
   float x0 = x, y0 = y, x1 = x + w, y1 = y + h; xform(&x0, &y0); xform(&x1, &y1); if (mirN) { mir(&x0, &x1); deg = -deg; }
   float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f, hw = (x1 - x0) * 0.5f, hh = (y1 - y0) * 0.5f, cs = cosf(deg * 3.14159265f / 180), sn = sinf(deg * 3.14159265f / 180);
-  uint32_t k = to_abgr(c); Vtx *q = &vtx[nvtx]; nvtx += 6;
-  float px[4] = { -hw, hw, -hw, hw }, py[4] = { -hh, -hh, hh, hh }, uu[4] = { u0, u1, u0, u1 }, vv[4] = { v0, v0, v1, v1 }; Vtx v4[4];
-  for (int i = 0; i < 4; i++) { Vtx t = { cx + px[i] * cs - py[i] * sn, cy + px[i] * sn + py[i] * cs, uu[i], vv[i], k, cx, cy, hw, hh, 0, 0, 0, 0 }; v4[i] = t; }
-  q[0] = v4[0]; q[1] = v4[1]; q[2] = v4[2]; q[3] = v4[1]; q[4] = v4[3]; q[5] = v4[2];
+  uint32_t k = to_abgr(c); Vtx *q = &vtx[nvtx]; nvtx += 4;
+  float px[4] = { -hw, hw, -hw, hw }, py[4] = { -hh, -hh, hh, hh }, uu[4] = { u0, u1, u0, u1 }, vv[4] = { v0, v0, v1, v1 };
+  for (int i = 0; i < 4; i++) { Vtx t = { cx + px[i] * cs - py[i] * sn, cy + px[i] * sn + py[i] * cs, uu[i], vv[i], k, cx, cy, hw, hh, 0, 0, 0, 0 }; q[i] = t; }
 }
 static int invisible(uint32_t c) { return ((c >> 24) & 255) == 0 || curOpac <= 0.002f; }
 static int clipped_out(float x, float y, float w, float h) {
   if (!nclip) return 0;
-  float x0 = x, y0 = y, x1 = x + w, y1 = y + h; xform(&x0, &y0); xform(&x1, &y1);
+  float x0 = x, y0 = y, x1 = x + w, y1 = y + h; xform(&x0, &y0); xform(&x1, &y1); mir(&x0, &x1);
   return x1 < curClip.x || y1 < curClip.y || x0 > curClip.x + curClip.w || y0 > curClip.y + curClip.h;
 }
 
@@ -416,6 +512,19 @@ void gfx_shadow_under(float x, float y, float w, float h, float r, float blur, u
   if (curOpac >= 0.999f) { holeOn = 1; holeX = bx + br; holeY = by + br; holeW = bw - 2 * br; holeH = bh - 2 * br; }
   gfx_shadow(x, y, w, h, r, blur, c); holeOn = 0; }
 void gfx_circle(float cx, float cy, float r, uint32_t c) { gfx_rrect(cx - r, cy - r, 2 * r, 2 * r, r, c); }
+void gfx_glass_panel(float x, float y, float w, float h, float r, uint32_t body, uint32_t rim, float sheen) {
+  if ((invisible(body) && invisible(rim)) || clipped_out(x, y, w, h) || w <= 0 || h <= 0) return;
+  float rimR = ((rim >> 16) & 255) / 255.0f, rimG = ((rim >> 8) & 255) / 255.0f, rimB = (rim & 255) / 255.0f;
+  float rimA = ((rim >> 24) & 255) / 255.0f * curOpac;
+  quadPad = sheen * curOpac;
+  quad(P_GLASS_UI, 0, x, y, w, h, r, rimB, rimA, 1.0f, body, body, body, body, rimR, rimG, rimR, rimG);
+}
+void gfx_shimmer(float x, float y, float w, float h, float r, float phase, int rtl, uint32_t baseCol, uint32_t tintCol) {
+  if (invisible(baseCol) || clipped_out(x, y, w, h) || w <= 0 || h <= 0) return;
+  float tr = ((tintCol >> 16) & 255) / 255.0f, tg = ((tintCol >> 8) & 255) / 255.0f, tb = (tintCol & 255) / 255.0f;
+  quadPad = tb;
+  quad(P_SHIMMER, 0, x, y, w, h, r, tr, tg, 1.0f, baseCol, baseCol, baseCol, baseCol, phase, rtl ? 1.0f : 0.0f, phase, rtl ? 1.0f : 0.0f);
+}
 
 /* pictures' textures kept a moment after they are let go, for the next picture of the same size: making one costs
    this TV's driver 10-17 ms for a backdrop (its memory mapped anew), filling a kept one only the copy. One is taken
@@ -453,9 +562,9 @@ void gfx_pool_clear(void) { while (npool) pool_drop(npool - 1); } /* (the memory
 static void pool_age(void) { for (int i = 0; i < npool; i++) if (frameCounter - pool[i].at > 600) { pool_drop(i); i--; } } /* none kept past 10 s */
 GLuint gfx_tex_create(const unsigned char *px, int w, int h, int ch, int linear) {
   GLenum f = ch == 1 ? GL_ALPHA : ch == 3 ? GL_RGB : GL_RGBA;
-  { GLuint t = pool_take(w, h, ch, linear); if (t) { glBindTexture(GL_TEXTURE_2D, t); if (curTex == t) curTex = 0;
+  { GLuint t = pool_take(w, h, ch, linear); if (t) { glBindTexture(GL_TEXTURE_2D, t); glTex = t; if (curTex == t) curTex = 0;
       if (px) { glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, f, GL_UNSIGNED_BYTE, px); } return t; } }
-  GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+  GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTex = t;
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexImage2D(GL_TEXTURE_2D, 0, f, w, h, 0, f, GL_UNSIGNED_BYTE, px); treg_add(t, w, h, ch);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linear ? GL_LINEAR : GL_NEAREST);
@@ -473,7 +582,7 @@ float gfx_tex_fade(GLuint t) {
   float x = (SDL_GetTicks() - fades[i].t0) / FADE_MS; if (x >= 1) { fades[i].tex = 0; return 1; }
   return 1 - (1 - x) * (1 - x); /* ease out */
 }
-void gfx_tex_free(GLuint t) { if (!t) return; if (curTex == t) { gfx_flush(); curTex = 0; } /* (its name is given out again at once: a new texture under it must be bound, never taken as bound) */ if (fades[t % FADE_N].tex == t) fades[t % FADE_N].tex = 0; for (int i = 0; i < npool; i++) if (pool[i].t == t) { poolBytes -= (long)pool[i].w * pool[i].h * pool[i].ch; pool[i] = pool[--npool]; break; } gl_del(t); }
+void gfx_tex_free(GLuint t) { if (!t) return; if (curTex == t) { gfx_flush(); curTex = 0; } if (glTex == t) glTex = 0; /* (its name is given out again at once: a new texture under it must be bound, never taken as bound) */ if (fades[t % FADE_N].tex == t) fades[t % FADE_N].tex = 0; for (int i = 0; i < npool; i++) if (pool[i].t == t) { poolBytes -= (long)pool[i].w * pool[i].h * pool[i].ch; pool[i] = pool[--npool]; break; } gl_del(t); }
 void gfx_tex_fade_forget(GLuint t) { if (fades[t % FADE_N].tex == t) fades[t % FADE_N].tex = 0; }
 static float spotU, spotV, spotK; /* the next liquid quad's moving spot (then none again) */
 void gfx_liquid_spot(float u, float v, float k) { spotU = u; spotV = v; spotK = k; }
@@ -509,10 +618,14 @@ void gfx_alpha_tex_uv(GLuint tex, float x, float y, float w, float h, uint32_t c
   if (!tex || invisible(c) || clipped_out(x, y, w, h)) return;
   quad(P_ALPHA, tex, x, y, w, h, 0, 0, 0, 0, c, c, c, c, u0, v0, u1, v1);
 }
+void gfx_alpha_tex_uv_h(GLuint tex, float x, float y, float w, float h, uint32_t left, uint32_t right, float u0, float v0, float u1, float v1) {
+  if (!tex || (invisible(left) && invisible(right)) || clipped_out(x, y, w, h)) return;
+  quad(P_ALPHA, tex, x, y, w, h, 0, 0, 0, 0, left, right, left, right, u0, v0, u1, v1);
+}
 void gfx_tex_update(GLuint t, const unsigned char *px, int x, int y, int w, int h, int ch) {
   gfx_flush(); /* what is queued draws first (each flush binds its own texture again) */
   GLenum f = ch == 1 ? GL_ALPHA : ch == 3 ? GL_RGB : GL_RGBA;
-  glBindTexture(GL_TEXTURE_2D, t); glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glBindTexture(GL_TEXTURE_2D, t); glTex = t; glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, f, GL_UNSIGNED_BYTE, px);
 }
 void gfx_alpha_tex(GLuint tex, float x, float y, float w, float h, uint32_t c) {
@@ -531,7 +644,7 @@ int gfx_target_create(GfxTarget *t, int w, int h) {
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->tex, 0);
   int ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
   glBindFramebuffer(GL_FRAMEBUFFER, curFbo); /* (made while drawing into another: that one still drawn into) */
-  curTex = 0; /* (another texture is bound now: the next batch binds its own) */
+  curTex = 0; glTex = 0; /* (another texture is bound now: the next batch binds its own) */
   if (!ok) { fprintf(stderr, "[gfx] offscreen target %dx%d unavailable\n", w, h); gfx_target_free(t); return 0; }
   t->w = w; t->h = h; return 1;
 }
@@ -542,10 +655,19 @@ static struct { GLuint fbo; int on, surfW, surfH, nclip, nopac, noff, nsc; float
 void gfx_blur_pass(GfxTarget *dst, GLuint src, int w, int h, int vertical, float spread) {
   gfx_target_begin(dst, 0);
   float dx = vertical ? 0 : spread / (float)w, dy = vertical ? spread / (float)h : 0, LH = dst->h * SB_W / (float)dst->w;
-  if (P_BLUR != curProg || src != curTex || nvtx + 6 > MAX_VTX) { gfx_flush(); curProg = P_BLUR; curTex = src; batchOpaque = 1; }
-  uint32_t k = to_abgr(0xFFFFFFFFu); Vtx *q = &vtx[nvtx]; nvtx += 6;
+  if (P_BLUR != curProg || src != curTex || nvtx + 4 > MAX_VTX) { gfx_flush(); curProg = P_BLUR; curTex = src; batchOpaque = 1; }
+  uint32_t k = to_abgr(0xFFFFFFFFu); Vtx *q = &vtx[nvtx]; nvtx += 4;
   Vtx a = { 0, 0, 0, 1, k, 0, 0, 0, 0, dx, dy, 0, 0 }, b = { SB_W, 0, 1, 1, k, 0, 0, 0, 0, dx, dy, 0, 0 }, d = { 0, LH, 0, 0, k, 0, 0, 0, 0, dx, dy, 0, 0 }, e = { SB_W, LH, 1, 0, k, 0, 0, 0, 0, dx, dy, 0, 0 };
-  q[0] = a; q[1] = b; q[2] = d; q[3] = b; q[4] = e; q[5] = d;
+  q[0] = a; q[1] = b; q[2] = d; q[3] = e;
+  gfx_target_end();
+}
+void gfx_kawase_pass(GfxTarget *dst, GLuint src, int w, int h, float offset) {
+  gfx_target_begin(dst, 0);
+  float dx = (offset + 0.5f) / (float)w, dy = (offset + 0.5f) / (float)h, LH = dst->h * SB_W / (float)dst->w;
+  if (P_KAWASE != curProg || src != curTex || nvtx + 4 > MAX_VTX) { gfx_flush(); curProg = P_KAWASE; curTex = src; batchOpaque = 1; }
+  uint32_t k = to_abgr(0xFFFFFFFFu); Vtx *q = &vtx[nvtx]; nvtx += 4;
+  Vtx a = { 0, 0, 0, 1, k, 0, 0, 0, 0, dx, dy, 0, 0 }, b = { SB_W, 0, 1, 1, k, 0, 0, 0, 0, dx, dy, 0, 0 }, d = { 0, LH, 0, 0, k, 0, 0, 0, 0, dx, dy, 0, 0 }, e = { SB_W, LH, 1, 0, k, 0, 0, 0, 0, dx, dy, 0, 0 };
+  q[0] = a; q[1] = b; q[2] = d; q[3] = e;
   gfx_target_end();
 }
 int gfx_mid_switches(void) { int n = midSwitch; midSwitch = 0; return n; }

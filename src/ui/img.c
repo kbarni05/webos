@@ -100,13 +100,12 @@ static Img *busy[WORKERS_MAX]; /* what each worker is loading now (under mu) */
 static double mono_s(void);
 static Img *doneHead; static int dn;
 static void done_push(Img *im) { if (im->inDone) return; im->inDone = 1; im->readyAt = mono_s(); im->dnext = doneHead; doneHead = im; dn++; }   /* under mu; never twice (it would point to itself and the list never end) */
-static Img *done_pop(void) { /* the same order as the loading: a backdrop first, then what is on screen (in its order), title art, the rest */
-  Img **pp = &doneHead; int bc = -1; for (Img **q = &doneHead; *q; q = &(*q)->dnext) { int c = q_class(*q); if (c > bc || (c == bc && q_before(*q, c, *pp))) { bc = c; pp = q; } }
-  if (*pp && bc == 3) { /* on screen: one ahead of it (asked before it, still loading) is waited for a moment, so a row shows in order, not wherever its pictures happen to be decoded first */
-    const Img *im = *pp; int ahead = 0;
-    for (int i = 0; i < qn && !ahead; i++) ahead = q_class(pend[i]) == 3 && pend[i]->seq < im->seq;
-    for (int i = 0; i < WORKERS_MAX && !ahead; i++) ahead = busy[i] && busy[i] != im && q_class(busy[i]) == 3 && busy[i]->seq < im->seq;
-    if (ahead && mono_s() - im->readyAt < 0.3) return NULL; } /* (never longer: a slow one does not hold the rest) */
+static Img *done_pop(void) { /* the same order as the loading: a backdrop first, then what is on screen (in its order), title art, the rest; zero artificial HoL stall */
+  Img **pp = &doneHead; int bc = -1;
+  for (Img **q = &doneHead; *q; q = &(*q)->dnext) {
+    int c = q_class(*q);
+    if (c > bc || (c == bc && q_before(*q, c, *pp))) { bc = c; pp = q; }
+  }
   Img *im = *pp; if (im) { *pp = im->dnext; im->dnext = NULL; im->inDone = 0; dn--; } return im; }
 #if defined(SB_WEBOS) || defined(SB_TIZEN) /* (the TVs) */
 static long usedBytes, budgetBytes = 40L * 1024 * 1024; /* the TVs have little memory to spare */
@@ -141,14 +140,36 @@ static void small_save(const Img *im, const unsigned char *px, int w, int h) {
   if (ok && b.n) { char key[2400]; snprintf(key, sizeof key, "sm:%dx%d:%s", im->w, im->h, im->url); cache_write(key, b.b, b.n); }
   free(b.b);
 }
+/* Pack fully opaque RGBA pixels to 3-channel RGB in-place for GL_RGB upload (-25% GPU VRAM on backdrops/posters) */
+static int pack_opaque_rgb(unsigned char *px, int w, int h) {
+  long n = (long)w * h;
+  for (long i = 0; i < n; i++) if (px[i * 4 + 3] != 255) return 0;
+  for (long i = 0; i < n; i++) { px[i * 3 + 0] = px[i * 4 + 0]; px[i * 3 + 1] = px[i * 4 + 1]; px[i * 3 + 2] = px[i * 4 + 2]; }
+  return 1;
+}
 static int small_load(Img *im) {
   char key[2400]; snprintf(key, sizeof key, "sm:%dx%d:%s", im->w, im->h, im->url);
   size_t len = 0; unsigned char *data = cache_read(key, 14 * 86400, &len); if (!data) return 0;
   int w, h, ch; unsigned char *px = stbi_load_from_memory(data, (int)len, &w, &h, &ch, 4); free(data);
   if (!px) return 0;
-  if (im->wantPal && !im->palReady) { int st = 1; while ((w / st) * (h / st) > 40000) st++; palette_of(px, w, h, im->palAlpha, st, &im->pal); im->palReady = 1; }
-  if (im->fit >= 0) { round_corners(px, w, h, im->radius); im->aspect = (float)im->w / im->h; } else im->aspect = (float)w / h;
-  im->px = px; im->pw = w; im->ph = h; im->pch = 4; return 1;
+  if (__atomic_load_n(&im->wantPal, __ATOMIC_ACQUIRE) && !__atomic_load_n(&im->palReady, __ATOMIC_ACQUIRE)) {
+    int st = 1; while ((w / st) * (h / st) > 40000) st++;
+    palette_of(px, w, h, im->palAlpha, st, &im->pal);
+    __atomic_store_n(&im->palReady, 1, __ATOMIC_RELEASE);
+  }
+  int outCh = 4;
+  if (im->fit >= 0) {
+    if (im->radius > 0.5f) round_corners(px, w, h, im->radius);
+    else if (pack_opaque_rgb(px, w, h)) outCh = 3;
+    im->aspect = (float)im->w / im->h;
+  } else {
+    if (pack_opaque_rgb(px, w, h)) outCh = 3;
+    im->aspect = (float)w / h;
+  }
+  pthread_mutex_lock(&mu);
+  free(im->px); im->px = px; im->pw = w; im->ph = h; im->pch = outCh;
+  pthread_mutex_unlock(&mu);
+  return 1;
 }
 static pthread_mutex_t decMu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t decCv = PTHREAD_COND_INITIALIZER; static int decBusy;
 #if defined(SB_TIZEN)
@@ -168,7 +189,7 @@ static void load_(Img *im) {
   int fromNet = 0;
   if (!data && !strncmp(im->src, "file://", 7)) { FILE *f = fopen(im->src + 7, "rb"); if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n > 0) { data = malloc(n); len = fread(data, 1, n, f); } fclose(f); } } /* a bundled picture */
   else if (!data) { char nk[2100]; snprintf(nk, sizeof nk, "neg:%s", im->src); char np[1200];
-    if (cache_file(nk, 86400, np, sizeof np)) { __atomic_add_fetch(&stNeg, 1, __ATOMIC_RELAXED); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; } /* missing yesterday: not asked again for a day */
+    if (cache_file(nk, 86400, np, sizeof np)) { __atomic_add_fetch(&stNeg, 1, __ATOMIC_RELAXED); pthread_mutex_lock(&mu); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; pthread_mutex_unlock(&mu); return; } /* missing yesterday: not asked again for a day */
     int st; data = net_fetch_sync(im->src, &len, &st, 20000); fromNet = 1;
     if (!data && strstr(im->src, "images.metahub.space/")) { /* Metahub down, or without it: the same picture from TMDB, by the IMDb id in its address (kept under Metahub's) */
       const char *tt = strstr(im->src, "/tt"), *kind = strstr(im->src, "/background/") ? "backdrop_path" : strstr(im->src, "/poster/") ? "poster_path" : NULL;
@@ -179,12 +200,26 @@ static void load_(Img *im) {
         const char *arr[] = { "movie_results", "tv_results" }; for (int a = 0; a < 2 && !pp; a++) { const cJSON *r = cJSON_GetArrayItem(js_arr(j, arr[a]), 0); const char *v = js_str(r, kind, ""); if (*v) pp = v; }
         if (pp) { char alt[400]; snprintf(alt, sizeof alt, "https://image.tmdb.org/t/p/%s%s", kind[0] == 'b' ? "w1280" : "w500", pp); int s2; data = net_fetch_sync(alt, &len, &s2, 20000); if (data) { st = 200; fprintf(stderr, "[img] Metahub had none: TMDB's %s for %s\n", kind[0] == 'b' ? "backdrop" : "poster", id); } }
         cJSON_Delete(j); } }
-    if (!data && (st == 404 || st == 410)) { cache_write(nk, (const unsigned char *)"1", 1); im->gone = 1; } } /* (the host has no such picture: remembered, never retried) */
-  if (!data || len < 64) { fprintf(stderr, "[img] failed %s\n", im->src); free(data); im->fails++; im->failAt = mono_s(); im->state = 3; return; }
+    if (!data && (st == 404 || st == 410)) { cache_write(nk, (const unsigned char *)"1", 1); pthread_mutex_lock(&mu); im->gone = 1; pthread_mutex_unlock(&mu); } } /* (the host has no such picture: remembered, never retried) */
+  if (!data || len < 64) { fprintf(stderr, "[img] failed %s\n", im->src); free(data); pthread_mutex_lock(&mu); im->fails++; im->failAt = mono_s(); im->state = 3; pthread_mutex_unlock(&mu); return; }
   __atomic_add_fetch(fromNet ? &stNet : &stOrig, 1, __ATOMIC_RELAXED);
   dec_enter(); decode_part(im, data, len, fromNet, key); dec_leave();
   if (im->saveLater) { im->saveLater = 0; /* the small copy's encoding (tens of ms on the TV) no longer holds one of the two decode slots */
-    if (im->px) { small_save(im, im->px, im->pw, im->ph); if (im->fit >= 0) round_corners(im->px, im->pw, im->ph, im->radius); } }
+    pthread_mutex_lock(&mu); unsigned char *lpx = im->px; int lpw = im->pw, lph = im->ph; im->px = NULL; pthread_mutex_unlock(&mu);
+    if (lpx) {
+      small_save(im, lpx, lpw, lph);
+      int outCh = 4;
+      if (im->fit >= 0 && im->radius > 0.5f) round_corners(lpx, lpw, lph, im->radius);
+      else if (pack_opaque_rgb(lpx, lpw, lph)) outCh = 3;
+      pthread_mutex_lock(&mu); free(im->px); im->px = lpx; im->pch = outCh; pthread_mutex_unlock(&mu);
+    }
+  } else {
+    pthread_mutex_lock(&mu); unsigned char *lpx = im->px; int lpw = im->pw, lph = im->ph; int lch = im->pch; im->px = NULL; pthread_mutex_unlock(&mu);
+    if (lpx) {
+      if (lch == 4 && (im->fit < 0 || im->radius <= 0.5f) && pack_opaque_rgb(lpx, lpw, lph)) lch = 3;
+      pthread_mutex_lock(&mu); free(im->px); im->px = lpx; im->pch = lch; pthread_mutex_unlock(&mu);
+    }
+  }
 }
 #if defined(SB_WEBOS) || defined(SB_TIZEN)
 /* (from Samsung, wp-tizen c116528) the system's libjpeg-turbo (the TV's own picture loaders use it on Tizen; on webOS when the TV has it, else stb as before): a JPEG poster decoded at a half,
@@ -234,16 +269,16 @@ static void decode_part(Img *im, unsigned char *data, size_t len, int fromNet, c
   if (px && fromNet) { int shownBig = !(im->fit >= 0) && (long)im->w * im->h > 1280L * 720; /* (no small copy is kept for those) */
     if (len <= 300 * 1024 || shownBig || !strncmp(im->src, "file://", 7)) cache_write(key, data, len); } /* a big original is not kept when its small copy is: a 783 KB backdrop pushed out dozens of posters */
   free(data);
-  if (!px) { fprintf(stderr, "[img] undecodable %s\n", im->src); im->fails++; im->failAt = mono_s(); im->state = 3; return; }
-  if (im->wantPal && !im->palReady) { int st = 1; while ((w / st) * (h / st) > 40000) st++; palette_of(px, w, h, im->palAlpha, st, &im->pal); im->palReady = 1; }
+  if (!px) { fprintf(stderr, "[img] undecodable %s\n", im->src); pthread_mutex_lock(&mu); im->fails++; im->failAt = mono_s(); im->state = 3; pthread_mutex_unlock(&mu); return; }
+  if (__atomic_load_n(&im->wantPal, __ATOMIC_ACQUIRE) && !__atomic_load_n(&im->palReady, __ATOMIC_ACQUIRE)) { int st = 1; while ((w / st) * (h / st) > 40000) st++; palette_of(px, w, h, im->palAlpha, st, &im->pal); __atomic_store_n(&im->palReady, 1, __ATOMIC_RELEASE); }
   if (im->fit >= 0) { /* the exact box: crop (or stretch), scale, round the corners (fit 10 + shape: softened too) */
     int shape = im->fit % 10; float cx = 0, cy = 0, cw = (float)w, ch = (float)h, ba = (float)im->w / im->h, ta = (float)w / h;
     if (shape > 0) { if (ta > ba) { cw = h * ba; cx = (w - cw) / 2; } else if (ta < ba) { ch = w / ba; cy = shape == 2 ? 0 : (h - ch) / 2; } }
     unsigned char *out = resample(px, w, h, cx, cy, cw, ch, im->w, im->h);
-    free(px); if (!out) { im->state = 3; return; }
+    free(px); if (!out) { pthread_mutex_lock(&mu); im->state = 3; pthread_mutex_unlock(&mu); return; }
     if (im->fit >= 10) soften(out, im->w, im->h);
     im->saveLater = 1; /* its small copy (before the corners: they are put back on load) is made out of the decode slot */
-    im->px = out; im->pw = im->w; im->ph = im->h; im->pch = 4; im->aspect = ba; return;
+    pthread_mutex_lock(&mu); free(im->px); im->px = out; im->pw = im->w; im->ph = im->h; im->pch = 4; im->aspect = ba; pthread_mutex_unlock(&mu); return;
   }
   /* scale down to the shown size (cover: the smaller of the two scale factors keeps it covering) */
   int tw = im->w, th = im->h; float sx = (float)tw / w, sy = (float)th / h, s = sx > sy ? sx : sy;
@@ -253,7 +288,7 @@ static void decode_part(Img *im, unsigned char *data, size_t len, int fromNet, c
     if (out) { free(px); px = out; w = nw; h = nh; }
   }
   im->saveLater = 1;
-  im->px = px; im->pw = w; im->ph = h; im->pch = 4; im->aspect = (float)w / h;
+  pthread_mutex_lock(&mu); free(im->px); im->px = px; im->pw = w; im->ph = h; im->pch = 4; im->aspect = (float)w / h; pthread_mutex_unlock(&mu);
 }
 static void *worker(void *a) { plat_thread_background(10); int wid = (int)(intptr_t)a;
   for (;;) {
@@ -301,10 +336,18 @@ static int pfMode; /* the caller is looking ahead (img_prefetch_mode): what it a
 void img_prefetch_mode(int on) { pfMode = on; }
 static Img *request_as(const char *key, const char *src, int w, int h, int fit, float radius) {
   unsigned hs = fnv(key); Img *im = find(key, hs);
-  if (im) { im->lastUse = frameNo; if (!pfMode && im->pfOnly) { im->pfOnly = 0; if (!im->tex) im->askAt = mono_s(); } /* (wanted on screen from now: its wait counts from here) */ if (im->state == 5) enqueue(im);
-    if (im->state == 3 && !im->gone && im->fails > 0 && im->fails < 6 && mono_s() - im->failAt > 1.5 * (1 << (im->fails - 1))) { fprintf(stderr, "[img] again (%d) %s\n", im->fails, im->src); enqueue(im); } /* failed (a network blip): asked for again, it tries again after 1.5, 3, 6, 12, 24 s */
-    if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
-    return im; }
+  if (im) {
+    pthread_mutex_lock(&mu);
+    im->lastUse = frameNo;
+    if (!pfMode && im->pfOnly) { im->pfOnly = 0; if (!im->tex) im->askAt = mono_s(); }
+    int needQ = 0;
+    if (im->state == 5) needQ = 1;
+    else if (im->state == 3 && !im->gone && im->fails > 0 && im->fails < 6 && mono_s() - im->failAt > 1.5 * (1 << (im->fails - 1))) { fprintf(stderr, "[img] again (%d) %s\n", im->fails, im->src); needQ = 1; }
+    if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; needQ = 1; } }
+    if (needQ) { if (qn < 1024) { q_push(im, 0); im->state = 0; pthread_cond_signal(&cv); } else im->state = 5; }
+    pthread_mutex_unlock(&mu);
+    return im;
+  }
   if (pfMode && usedBytes > budgetBytes * 9 / 10) return NULL; /* a look-ahead never crowds out what is on screen */
   if (drawScale < 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
   im = calloc(1, sizeof *im); im->url = strdup(key); im->src = key == src ? im->url : strdup(src); im->hash = hs; im->w = w; im->h = h; im->fit = fit; im->radius = radius; im->lastUse = frameNo; im->askAt = mono_s();
@@ -363,11 +406,17 @@ int img_palette(const char *url, int w, int h, int alpha, Palette *out) {
   Img *im = find(url, fnv(url));
   if (!im) { int pm = pfMode; pfMode = 0; im = request(url, w, h); pfMode = pm; if (!im) return 0; im->wantTex = 0; } /* only its colours: decoded, never uploaded */
   if (im->state == 3) return -1;
-  if (im->palReady) { *out = im->pal; return 1; }
-  if (!im->wantPal) { im->wantPal = 1; im->palAlpha = alpha;
+  if (__atomic_load_n(&im->palReady, __ATOMIC_ACQUIRE)) { *out = im->pal; return 1; }
+  if (!__atomic_load_n(&im->wantPal, __ATOMIC_ACQUIRE)) {
+    pthread_mutex_lock(&mu);
+    im->palAlpha = alpha;
+    __atomic_store_n(&im->wantPal, 1, __ATOMIC_RELEASE);
     if ((im->state == 2 || im->tex) && !im->px && !im->palQ) { /* already decoded without it: load again for the colours (once) */
       im->palQ = 1;
-      pthread_mutex_lock(&mu); if (qn < 1024) { q_push(im, 0); pthread_cond_signal(&cv); } pthread_mutex_unlock(&mu); } }
+      if (qn < 1024) { q_push(im, 0); pthread_cond_signal(&cv); }
+    }
+    pthread_mutex_unlock(&mu);
+  }
   return 0;
 }
 int img_failed(const char *url) { Img *im = find(url, fnv(url)); return im && im->state == 3; }

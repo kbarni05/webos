@@ -880,21 +880,33 @@ const char *ai_xray_label(int mode) {
 }
 
 unsigned ai_xray(const char *title, const char *type, const char *id, int sn, int ep, int posMin, int mode, AiTextCb cb, void *ud) {
+  return ai_xray_ctx(title, type, id, sn, ep, posMin, mode, NULL, cb, ud);
+}
+
+unsigned ai_xray_ctx(const char *title, const char *type, const char *id, int sn, int ep, int posMin, int mode, const char *subCtx, AiTextCb cb, void *ud) {
   if (!title || !*title) return 0;
   if (mode < 0 || mode >= AI_XR_N) mode = 0;
   int isSeries = type && !strcmp(type, "series") && sn > 0 && ep > 0;
   if (mode == AI_XR_RECAP) return isSeries ? ai_recap(title, id, sn, ep, cb, ud) : ai_recap(title, id, 0, 0, cb, ud);
-  int bucket = posMin / 15;
-  char ck[208];
-  snprintf(ck, sizeof ck, "xr:%d:%s:%d:%d:%d:%s:%s", mode, id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0,
-           bucket, ai_model(), i18n_lang());
+  int hasSub = subCtx && *subCtx && (mode == AI_XR_STORY || mode == AI_XR_CHARS || mode == AI_XR_THEMES);
+  int bucket = hasSub ? (posMin / 5) : (posMin / 15);
+  unsigned subHash = 0;
+  if (hasSub) { subHash = 2166136261u; for (const unsigned char *p = (const unsigned char *)subCtx; *p; p++) subHash = (subHash ^ *p) * 16777619u; }
+  char ck[240];
+  snprintf(ck, sizeof ck, "xr:%d:%s:%d:%d:%d:%x:%s:%s", mode, id && *id ? id : title, isSeries ? sn : 0, isSeries ? ep : 0,
+           bucket, subHash & 0xffffu, ai_model(), i18n_lang());
   const char *hit = txt_cache_get(ck);
   if (hit) { if (cb) cb(1, hit, ud); return 0; }
 
-  char ground[1100] = "";
+  char ground[1650] = "";
   append_title_grounding(type, id, sn, ep, 1, ground, sizeof ground);
+  if (hasSub) {
+    size_t gl = strlen(ground);
+    if (gl + 40 < sizeof ground)
+      snprintf(ground + gl, sizeof ground - gl, "\nRecent dialogue just spoken in this scene:\n%.460s", subCtx);
+  }
 
-  char sys[512], usr[2048], where[128] = "";
+  char sys[512], usr[2560], where[128] = "";
   if (isSeries) snprintf(where, sizeof where, "Season %d Episode %d (around minute %d)", sn, ep, posMin > 0 ? posMin : 1);
   else if (posMin > 2) snprintf(where, sizeof where, "(around minute %d)", posMin);
   else snprintf(where, sizeof where, "(near the beginning)");
@@ -902,7 +914,7 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
   snprintf(sys, sizeof sys,
            "You are a concise, spoiler-safe X-Ray movie/TV companion inside a video player. Reply strictly in %s. "
            "Keep it tight (4 short bullet points, plain text, no markdown headers or bold) so it fits cleanly on screen. "
-           "Use the supplied metadata (year, cast, synopsis) to ensure you discuss the exact right film/show. "
+           "Use the supplied metadata (year, cast, synopsis, and recent dialogue when provided) to ensure you discuss the exact right moment. "
            "NEVER spoil twists, deaths, or endings beyond the viewer's current timestamp.",
            lang_directive());
 
@@ -910,7 +922,7 @@ unsigned ai_xray(const char *title, const char *type, const char *id, int sn, in
     snprintf(usr, sizeof usr, "Viewer is watching %s \"%s\" %s. List 4-5 key characters introduced so far and their roles/relationships without spoiling future twists.\n%s",
              isSeries ? "the series" : "the film", title, where, ground);
   } else if (mode == AI_XR_STORY) {
-    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s and wants a quick spoiler-free catch-up of what is happening up to this point.\n%s",
+    snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s and wants a quick spoiler-free catch-up of what just happened up to this exact moment.\n%s",
              isSeries ? "the series" : "the film", title, where, ground);
   } else if (mode == AI_XR_TRIVIA) {
     snprintf(usr, sizeof usr, "Viewer paused %s \"%s\" %s. Share 3-4 fun, spoiler-free behind-the-scenes trivia facts, filming details, or subtle Easter eggs.\n%s",

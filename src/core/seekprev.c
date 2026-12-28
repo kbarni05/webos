@@ -87,7 +87,7 @@ typedef struct Ctx {
   long jpgBytes, jpgMax; /* the pictures kept in memory and the most this device's memory allows (mem_thin) */
   long bytes, guess, capBytes; int got, fails, heavy, saved, prep, tight, roomy; double t0, playSince, fillUntil, bufBack; /* tight: the link under 3x the film's bitrate (while it plays only the finger's pictures); roomy: 6x or more (3 readers) */
   long fsz[64]; int nfsz; int npl, npl2; int exhausted, ph; /* ph: the plan's stage last picked (the dev log) */ /* exhausted: the plan has nothing left to read (every place it fills has its picture or can't have one) */ /* npl: keyframes read with no known place in their Cluster, npl2: those the first window didn't hold */ /* the last keyframes' sizes: the read window fits most of them (85 %), never the biggest seen */
-  long srcPx, qBytes; int bigSaid, memSaid; /* qBytes: the keyframes waiting in q; the source's picture (width x height) once known: the player's, else the first picture made */
+  long srcPx, qBytes; int bigSaid, memSaid, capSaid; /* qBytes: the keyframes waiting in q; the source's picture (width x height) once known: the player's, else the first picture made */
   int ask[8], nAsk; /* keyframes asked for first (another release's check: the film's pictures where its kept ones meet) */
   int barT, barB, barN; /* the film's black bars (rows of the small picture), the least seen over its first pictures with something in them */ /* prep: the next episode's, made ahead (48 pictures, kept on this device) */
 } Ctx;
@@ -218,7 +218,7 @@ static void *fetch_run(void *arg) { Ctx *c = arg; nice_to(10);
     if (c->prep == 1 && c->got >= 48) { cache_save(c); c->stop = 1; fprintf(stderr, "[seekprev] the next episode's 48 pictures made and kept\n"); break; }
     int room = c->nq < 24 && c->qBytes < (sp_low_ram() ? 8L << 20 : 16L << 20); /* (by count and by bytes: 24 keyframes of a 4K remux are 25-70 MB) */
     double now = mono(); int focus = 0, k = room ? pick(c, &focus) : -1; if (room) c->exhausted = k < 0 && c->tier == 0 && !c->partial;
-    if (!focus && c->capBytes > 0 && c->bytes >= c->capBytes) { static int said; if (!said) { said = 1; fprintf(stderr, "[seekprev] %ld MB read: no more background fill for this film (the finger still gets its pictures)\n", c->bytes >> 20); } k = -1; }
+    if (!focus && c->capBytes > 0 && c->bytes >= c->capBytes) { if (!c->capSaid) { c->capSaid = 1; fprintf(stderr, "[seekprev] %ld MB read: no more background fill for this film (the finger still gets its pictures)\n", c->bytes >> 20); } k = -1; }
     int rcap = c->paused ? 4 : c->tor ? 3 : c->roomy ? 3 : 1; /* (playing: few readers beside the film; paused: more) */
     int ok = k >= 0 && me < c->lanes && me < rcap && now >= c->backUntil && (focus || may_fill(c, now)) && !(c->focusOn && !focus && me > 0) && !(c->got < 48 && (c->buffering || c->paused) && me > 0); /* (the film still loading: one reader only) */ /* (the finger down: only one reader goes on filling) */
     if (!ok) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_nsec += 200000000; if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; } pthread_cond_timedwait(&c->cv, &c->mu, &ts); continue; }

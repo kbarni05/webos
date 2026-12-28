@@ -106,15 +106,21 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   if (!all) {
     const char *pLb = T(resume ? "Resume" : "Play");
     const char *sLb = T("Details");
+    int inLib = h->it && lib_has(h->it->id);
+    const char *lLb = T(inLib ? "In Library" : "Library");
     float pW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(pLb, 22, 700, 0);
     float sW = 26.0f * 2.0f + text_width(sLb, 22, 600, 0);
-    float sx = cx - (pW + 14.0f + sW) * 0.5f;
+    float lW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(lLb, 22, 600, 0);
+    float sx = cx - (pW + 12.0f + sW + 12.0f + lW) * 0.5f;
     gfx_opacity_push(h->titleA);
     if (ops->hit_cta) ops->hit_cta(sx, ctaY, pW, pH, 0);
-    home_cta_button(sx, ctaY, pH, pLb, "play", 1, 0, 0);
-    float dx = sx + pW + 14.0f;
+    home_cta_button(sx, ctaY, pH, pLb, "play", 1, h->ctaFocus == 0, 0);
+    float dx = sx + pW + 12.0f;
     if (ops->hit_cta) ops->hit_cta(dx, ctaY, sW, pH, 1);
-    home_cta_button(dx, ctaY, pH, sLb, NULL, 0, 0, 0);
+    home_cta_button(dx, ctaY, pH, sLb, NULL, 0, h->ctaFocus == 1, 0);
+    float lx = dx + sW + 12.0f;
+    if (ops->hit_cta) ops->hit_cta(lx, ctaY, lW, pH, 3);
+    home_cta_button(lx, ctaY, pH, lLb, inLib ? "check" : "plus", 0, h->ctaFocus == 2, 0);
     gfx_opacity_pop();
   }
 

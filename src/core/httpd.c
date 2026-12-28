@@ -2,6 +2,8 @@
 #include "core/ai.h"
 #include "core/app.h"
 #include "core/i18n.h"
+#include "core/json.h"
+#include "cJSON.h"
 #include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
@@ -92,14 +94,19 @@ static void js(Buf *b, const char *s) { /* a JavaScript string literal; "<" esca
   b_s(b, "\"");
 }
 
-/* ---- the pages (as the helper served them) ----------------------------------------------------- */
+/* ---- the pages (Phone Companion 2.0 PWA: Obsidian OLED, shared nav, POST JSON secrets) ---- */
 static void head(Buf *b, const char *title) {
-  b_s(b, "<!doctype html><html lang=\""); hx(b, str.lang); b_s(b, "\" dir=\""); b_s(b, str.rtl ? "rtl" : "ltr"); b_s(b, "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+  b_s(b, "<!doctype html><html lang=\""); hx(b, str.lang); b_s(b, "\" dir=\""); b_s(b, str.rtl ? "rtl" : "ltr"); b_s(b, "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
+    "<meta name=\"theme-color\" content=\"#06070a\"><meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">");
   /* the page in the app's accent (the colour chosen in Settings) */
   char acc[8], acc2[8], accR[24]; snprintf(acc, sizeof acc, "#%06x", (unsigned)(ACC & 0xffffff)); snprintf(acc2, sizeof acc2, "#%06x", (unsigned)(ACC2 & 0xffffff));
   snprintf(accR, sizeof accR, "%u,%u,%u", (unsigned)((ACC >> 16) & 255), (unsigned)((ACC >> 8) & 255), (unsigned)(ACC & 255));
-  b_s(b, "<title>"); hx(b, title); b_s(b, "</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, ";--bg:#09090b;--sf:#141418;--bd:rgba(255,255,255,.16);--t2:#a1a1aa}"
-    "body{margin:0;background:var(--bg);color:#f4f4f5;font:17px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(44px,env(safe-area-inset-top)) 20px max(44px,env(safe-area-inset-bottom));text-align:center}"
+  b_s(b, "<title>"); hx(b, title); b_s(b, " · Stremio Origin 2.0</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, ";--bg:#06070a;--sf:#111217;--sf2:#1a1c24;--bd:rgba(255,255,255,.14);--t2:#aab0bc}"
+    "body{margin:0;background:var(--bg);color:#eaeaef;font:17px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(20px,env(safe-area-inset-top)) 20px max(44px,env(safe-area-inset-bottom));text-align:center}"
+    ".nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%;max-width:540px;margin:4px 0 18px;padding:6px;border-radius:18px;background:rgba(17,18,23,.86);border:1px solid var(--bd);backdrop-filter:blur(14px)}"
+    ".nav a{flex:1;min-width:96px;padding:10px 12px;border-radius:12px;color:#d4d8e2;text-decoration:none;font:700 14px/1.1 inherit;transition:background .15s}.nav a:hover,.nav a.on{background:var(--a);color:#fff}"
+    ".tabs{display:flex;gap:8px;width:100%;max-width:520px;margin:2px 0 10px}.tabs button{flex:1;margin:0;padding:12px 14px;background:var(--sf);border:1px solid var(--bd);color:#d4d8e2;font-size:15px}.tabs button.on{background:var(--a);border-color:transparent;color:#fff}"
+    ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:520px;margin-top:6px}.card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:16px;background:var(--sf);border:1px solid var(--bd);text-decoration:none;color:#eaeaef;transition:border-color .15s,background .15s}.card:hover{background:var(--sf2);border-color:rgba(var(--ar),.65)}.card b{font-size:16px;margin-bottom:3px}.card span{font-size:13px;color:var(--t2)}"
     "h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}p{margin:0 0 12px;color:var(--t2);max-width:520px;line-height:1.55}a{color:var(--a2);text-underline-offset:3px}a:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}"
     "input,select,textarea{width:100%;max-width:520px;min-height:52px;box-sizing:border-box;font:18px/1.35 inherit;padding:14px 18px;border-radius:14px;border:1.5px solid var(--bd);background:var(--sf);color:#fff;transition:border-color .16s ease,box-shadow .16s ease}"
     "input:focus,select:focus,textarea:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(var(--ar),.26);outline:none}"
@@ -108,30 +115,41 @@ static void head(Buf *b, const char *title) {
     "button{margin-top:6px;min-height:48px;font:700 17px/1 inherit;padding:14px 32px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:var(--a);color:#fff;cursor:pointer;transition:transform .15s ease,opacity .15s ease}"
     "button:hover{opacity:.92}button:active{transform:scale(.98)}button:focus-visible{outline:2px solid #fff;outline-offset:3px}"
     "small{margin-top:4px;min-height:22px;color:var(--t2);font-size:14px}"
-    /* the TV's two soft glows behind the page, slowly turning; sending, they sweep up towards the TV */
     "body{position:relative;overflow-x:hidden;min-height:100vh;box-sizing:border-box}body>*{position:relative;z-index:1}"
-    ".g{position:fixed;z-index:0;width:120vmax;height:95vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--ar),.34),rgba(var(--ar),0));will-change:transform}"
-    "#g1{left:-62vmax;top:-48vmax;animation:o1 70s linear infinite}#g2{right:-62vmax;bottom:-48vmax;opacity:.72;animation:o2 90s linear infinite}"
+    ".g{position:fixed;z-index:0;width:120vmax;height:95vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--ar),.24),rgba(var(--ar),0));will-change:transform}"
+    "#g1{left:-62vmax;top:-48vmax;animation:o1 70s linear infinite}#g2{right:-62vmax;bottom:-48vmax;opacity:.62;animation:o2 90s linear infinite}"
     "@keyframes o1{0%{transform:rotate(0) translate(6vmax,0)}100%{transform:rotate(360deg) translate(6vmax,0)}}@keyframes o2{0%{transform:rotate(0) translate(-6vmax,0)}100%{transform:rotate(-360deg) translate(-6vmax,0)}}"
     "#w{position:fixed;inset:0;z-index:0;pointer-events:none}"
     ".go #w{animation:up .7s cubic-bezier(.3,.7,.3,1)}@keyframes up{0%{transform:none;opacity:1}45%{transform:translateY(-14vh) scale(1.06);opacity:.55}100%{transform:none;opacity:1}}"
     "@media(prefers-reduced-motion:reduce){.g,.go #w{animation:none!important}input,select,textarea,button{transition:none!important}}"
-    "</style></head><body><div id=\"w\"><div class=\"g\" id=\"g1\"></div><div class=\"g\" id=\"g2\"></div></div>");
+    "</style></head><body><div id=\"w\"><div class=\"g\" id=\"g1\"></div><div class=\"g\" id=\"g2\"></div></div>"
+    "<nav class=\"nav\" id=\"sbnav\"></nav><script>(function(){var m=location.pathname.match(/^(\\/t\\/[0-9a-f]{16})/i);if(!m)return;var b=m[1],p=location.pathname.slice(b.length)||\"/\";"
+    "var L=[[b,\"Companion\",\"/\"],[b+\"/sync\",\"Cloud Sync\",\"/sync\"],[b+\"/ai\",\"AI\",\"/ai\"],[b+\"/backup\",\"Backup\",\"/backup\"]];"
+    "var n=document.getElementById(\"sbnav\");L.forEach(function(it){var a=document.createElement(\"a\");a.href=it[0];a.textContent=it[1];if(p===it[2])a.className=\"on\";n.appendChild(a);});})();</script>");
 }
 static void stale_page(Buf *b) { /* an old code (the app started again since), or a mistyped address: say so, not a bare error */
   head(b, pt("Search on TV")); b_s(b, "<h1>"); hx(b, pt("This code has changed. Scan the code on your TV again.")); b_s(b, "</h1></body></html>"); }
 static void search_page(Buf *b) {
-  head(b, pt("Search on TV")); b_s(b, "<h1>"); hx(b, pt("Search on your TV")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"q\" autofocus autocomplete=\"off\" placeholder=\""); hx(b, pt("Film or series")); b_s(b, "\"><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
-    "var q=document.getElementById(\"q\"),s=document.getElementById(\"s\"),t=null;function send(){var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/q?text=\"+encodeURIComponent(q.value));"
-    "var d=document.body;d.classList.remove(\"go\");void d.offsetWidth;d.classList.add(\"go\");" /* the glows sweep up towards the TV */
-    "x.onload=function(){s.textContent="); js(b, pt("Sent")); b_s(b, ";};x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();}"
-    "setTimeout(function(){document.body.classList.add(\"go\");},250);" /* opened: the glows sweep up once, towards the TV */
-    "q.addEventListener(\"input\",function(){clearTimeout(t);t=setTimeout(send,250);});q.addEventListener(\"keydown\",function(e){if(e.keyCode===13){clearTimeout(t);send();q.blur();}});</script>");
+  head(b, pt("Search on TV"));
+  b_s(b, "<div class=\"tabs\"><button type=\"button\" id=\"t1\" class=\"on\">TV Search &amp; Play</button><button type=\"button\" id=\"t2\">Setup Hub</button></div>");
+  b_s(b, "<section id=\"p1\" style=\"width:100%;display:flex;flex-direction:column;align-items:center;gap:10px\"><h1>"); hx(b, pt("Search on your TV")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
+  b_s(b, "<input id=\"q\" autofocus autocomplete=\"off\" placeholder=\""); hx(b, pt("Film or series")); b_s(b, "\"><small id=\"s\" role=\"status\" aria-live=\"polite\"></small>");
   /* a playback link: pasted here, it plays on the TV at once (a stream address or a magnet link) */
-  b_s(b, "<p style=\"margin-top:28px\">"); hx(b, pt("Or paste your playback link: it plays on the TV right away.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\" type=\"button\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\" role=\"status\" aria-live=\"polite\"></small><script>"
-    "var l=document.getElementById(\"l\"),ls=document.getElementById(\"ls\");function play(){var v=l.value.trim();if(!v)return;var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/p?url=\"+encodeURIComponent(v));"
+  b_s(b, "<p style=\"margin-top:20px\">"); hx(b, pt("Or paste your playback link: it plays on the TV right away.")); b_s(b, "</p>");
+  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\" type=\"button\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\" role=\"status\" aria-live=\"polite\"></small></section>");
+  b_s(b, "<section id=\"p2\" style=\"display:none;width:100%;flex-direction:column;align-items:center;gap:8px\"><h1>TV Setup Hub</h1><p>Configure keys, trackers, AI and cloud sync right from your phone.</p><div class=\"grid\" id=\"hubg\"></div></section><script>"
+    "var base=location.pathname.replace(/\\/$/,\"\");"
+    "var items=[[\"/tmdb\",\"TMDB API Key\",\"Localized titles, providers & posters\"],[\"/trakt\",\"Trakt Client ID\",\"Ratings, watchlist & scrobbling\"],[\"/tracker?svc=simkl\",\"SIMKL\",\"Two-way watch history & ratings\"],[\"/tracker?svc=mdblist\",\"MDBList\",\"Custom lists & multi-ratings\"],[\"/tracker?svc=anilist\",\"AniList\",\"Anime library & progress sync\"],[\"/ai\",\"AI Assistant\",\"Gemini, OpenAI or local Ollama\"],[\"/sync\",\"Cloud Sync\",\"Encrypted TV ↔ Phone sync\"],[\"/ts\",\"Torrent Server\",\"External stremio-service URL\"],[\"/backup\",\"Backup & Restore\",\"Export or import TV settings JSON\"],[\"/note\",\"Bug Report Note\",\"Attach a note to TV logs\"]];"
+    "var g=document.getElementById(\"hubg\");items.forEach(function(it){var a=document.createElement(\"a\");a.className=\"card\";a.href=base+it[0];a.innerHTML=\"<b>\"+it[1]+\"</b><span>\"+it[2]+\"</span>\";g.appendChild(a);});"
+    "var t1=document.getElementById(\"t1\"),t2=document.getElementById(\"t2\"),p1=document.getElementById(\"p1\"),p2=document.getElementById(\"p2\");"
+    "t1.onclick=function(){t1.className=\"on\";t2.className=\"\";p1.style.display=\"flex\";p2.style.display=\"none\";};"
+    "t2.onclick=function(){t2.className=\"on\";t1.className=\"\";p2.style.display=\"flex\";p1.style.display=\"none\";};"
+    "var q=document.getElementById(\"q\"),s=document.getElementById(\"s\"),t=null;function send(){var x=new XMLHttpRequest();x.open(\"GET\",base+\"/q?text=\"+encodeURIComponent(q.value));"
+    "var d=document.body;d.classList.remove(\"go\");void d.offsetWidth;d.classList.add(\"go\");"
+    "x.onload=function(){s.textContent="); js(b, pt("Sent")); b_s(b, ";};x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();}"
+    "setTimeout(function(){document.body.classList.add(\"go\");},250);"
+    "q.addEventListener(\"input\",function(){clearTimeout(t);t=setTimeout(send,250);});q.addEventListener(\"keydown\",function(e){if(e.keyCode===13){clearTimeout(t);send();q.blur();}});"
+    "var l=document.getElementById(\"l\"),ls=document.getElementById(\"ls\");function play(){var v=l.value.trim();if(!v)return;var x=new XMLHttpRequest();x.open(\"GET\",base+\"/p?url=\"+encodeURIComponent(v));"
     "x.onload=function(){ls.textContent=x.status===204?"); js(b, pt("Playing on the TV")); b_s(b, ":"); js(b, pt("That is not a playback link")); b_s(b, ";};x.onerror=function(){ls.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();l.blur();}"
     "document.getElementById(\"pl\").addEventListener(\"click\",play);l.addEventListener(\"keydown\",function(e){if(e.keyCode===13)play();});</script></body></html>");
 }
@@ -140,8 +158,8 @@ static void tmdb_page(Buf *b) {
   b_s(b, " <a href=\"https://www.themoviedb.org/settings/api\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">themoviedb.org/settings/api</a>. "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("TMDB didn\xe2\x80\x99t accept this key.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("TMDB didn\xe2\x80\x99t accept this key.")); b_s(b, ";};"
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({key:k.value.trim()}));};</script></body></html>");
 }
 /* the AI assistant (BYOK): the provider, its key, a model and an endpoint (for OpenAI-compatible or a local
    Ollama); saved straight on the TV, never anywhere else */
@@ -177,9 +195,9 @@ static void ai_page(Buf *b) {
     "for(var id in PR){if(PR[id][0]===p.value&&PR[id][1]===m.value&&PR[id][2]===u.value){ps.value=id;break;}}"
     "ps.onchange=function(){var r=PR[ps.value];if(!r)return;if(r[0]!==lastP)k.value=\"\";lastP=r[0];p.value=r[0];m.value=r[1];u.value=r[2];};}"
     "document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?provider=\"+encodeURIComponent(p.value)+\"&key=\"+encodeURIComponent(k.value.trim())+\"&model=\"+encodeURIComponent(m.value.trim())+\"&url=\"+encodeURIComponent(u.value.trim()));"
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");"
     "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({provider:p.value,key:k.value.trim(),model:m.value.trim(),url:u.value.trim()}));};</script></body></html>");
 }
 static void trakt_page(Buf *b) {
   head(b, pt("Ratings and reviews")); b_s(b, "<h1>"); hx(b, pt("Ratings and reviews from Trakt")); b_s(b, "</h1><p>"); hx(b, pt("Paste your Trakt Client ID. To get one:")); b_s(b, " "); hx(b, pt("open"));
@@ -187,8 +205,8 @@ static void trakt_page(Buf *b) {
   b_s(b, " <code dir=\"ltr\">urn:ietf:wg:oauth:2.0:oob</code>, "); hx(b, pt("then Save and copy the Client ID.")); b_s(b, " "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("Client ID")); b_s(b, "\"><input id=\"sc\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"Client Secret (recommended)\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),sc=document.getElementById(\"sc\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim())+\"&secret=\"+encodeURIComponent(sc.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("Trakt didn\xe2\x80\x99t accept this id.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("Trakt didn\xe2\x80\x99t accept this id.")); b_s(b, ";};"
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({key:k.value.trim(),secret:sc.value.trim()}));};</script></body></html>");
 }
 
 /* ---- requests ------------------------------------------------------------------------------------ */
@@ -232,8 +250,8 @@ static void ts_page(Buf *b) {
   b_s(b, " "); hx(b, pt("It stays on this device only.")); b_s(b, "</p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"http://192.168.x.x:11470\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That doesn\xe2\x80\x99t look like an address.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That doesn\xe2\x80\x99t look like an address.")); b_s(b, ";};"
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({key:k.value.trim()}));};</script></body></html>");
 }
 /* Share logs' note (screens/logcard.c): typed here instead of with the TV's keyboard, on the TV as it is typed */
 static void note_page(Buf *b) {
@@ -264,9 +282,9 @@ static void tracker_page(Buf *b, const char *svc) {
   b_s(b, " <a href=\""); hx(b, help); b_s(b, "\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">"); hx(b, help); b_s(b, "</a></p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?svc=\"+encodeURIComponent("); js(b, svc); b_s(b, ")+\"&token=\"+encodeURIComponent(k.value.trim()));"
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");"
     "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({svc:"); js(b, svc); b_s(b, ",token:k.value.trim()}));};</script></body></html>");
 }
 static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / GitHub Gist / Cloudflare) */
   head(b, "Cloud Settings Sync");
@@ -286,15 +304,35 @@ static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / Git
   b_s(b, "<p><button id=\"sv\" type=\"button\">Save &amp; Sync on TV</button></p><small id=\"s\" role=\"status\" aria-live=\"polite\"></small>");
   b_s(b, "<script>var p=location.pathname,u=document.getElementById(\"u\"),c=document.getElementById(\"c\"),pl=document.getElementById(\"pl\"),s=document.getElementById(\"s\");"
     "function sendCfg(uv,cv){if(!uv||cv.length<6){s.textContent=\"Enter a valid URL (or github) and a code of at least 6 characters.\";return;}"
-    "var x=new XMLHttpRequest();x.open(\"GET\",p+\"/set?url=\"+encodeURIComponent(uv)+\"&code=\"+encodeURIComponent(cv));"
+    "var x=new XMLHttpRequest();x.open(\"POST\",p+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");"
     "x.onload=function(){s.textContent=x.status===204?\"Saved! Your TV is syncing now.\":\"Invalid URL or code.\";};"
-    "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send();}"
+    "x.onerror=function(){s.textContent=\"Can't reach the TV\";};x.send(JSON.stringify({url:uv,code:cv}));}"
     "function parsePair(t){t=(t||\"\").trim();if(!t)return null;if(t[0]===\"{\"){try{var o=JSON.parse(t);return {u:(o.url||o.u||\"\").trim(),c:(o.code||o.c||\"\").trim()};}catch(_){return null;}}"
     "var i=t.indexOf(\"#\");if(i<0)i=t.indexOf(\"?\");if(i>=0){var sp=new URLSearchParams(t.slice(i+1));return {u:(sp.get(\"u\")||sp.get(\"url\")||\"\").trim(),c:(sp.get(\"c\")||sp.get(\"code\")||\"\").trim()};}return null;}"
     "document.getElementById(\"imp\").onclick=function(){var r=parsePair(pl.value);if(!r||!r.u||r.c.length<6){s.textContent=\"That doesn't look like a pairing link.\";return;}u.value=r.u;c.value=r.c;sendCfg(r.u,r.c);};"
     "document.getElementById(\"gh\").onclick=function(){u.value=\"https://api.github.com/gists\";c.placeholder=\"Paste GitHub token (gist scope)\";s.textContent=\"GitHub Secret Gist selected. Paste your gist token below.\";};"
     "document.getElementById(\"gen\").onclick=function(){var a=\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\",o=\"\";for(var i=0;i<12;i++){if(i===4||i===8)o+=\"-\";o+=a[Math.floor(Math.random()*a.length)];}c.value=o;if(navigator.clipboard)navigator.clipboard.writeText(o).catch(function(){});s.textContent=\"Generated code (use the same code on your phone): \"+o;};"
     "document.getElementById(\"sv\").onclick=function(){sendCfg(u.value.trim(),c.value.trim());};</script></body></html>");
+}
+/* Read HTTP POST body up to maxLen bytes (returns malloc'd NUL-terminated buffer or NULL) */
+static char *read_post_body(int fd, const char *req, size_t got, const char *hdrStart, size_t maxLen, size_t *outLen) {
+  if (outLen) *outLen = 0;
+  const char *hb = strstr(hdrStart, "\r\n\r\n"); int hl = 4;
+  if (!hb) { hb = strstr(hdrStart, "\n\n"); hl = 2; }
+  long cl = 0;
+  for (const char *p = hdrStart; p && (!hb || p < hb);) {
+    if (!strncasecmp(p, "content-length:", 15)) { cl = atol(p + 15); break; }
+    p = strchr(p, '\n'); if (p) p++;
+  }
+  if (!hb || cl <= 0 || (size_t)cl > maxLen) return NULL;
+  size_t have = got - (size_t)((hb + hl) - req);
+  char *body = malloc((size_t)cl + 1); if (!body) return NULL;
+  if (have > (size_t)cl) have = (size_t)cl;
+  if (have) memcpy(body, hb + hl, have);
+  while (have < (size_t)cl) { ssize_t r = recv(fd, body + have, (size_t)cl - have, 0); if (r <= 0) break; have += (size_t)r; }
+  body[have] = 0;
+  if (outLen) *outLen = have;
+  return body;
 }
 static void handle(int fd) {
   char req[MAX_REQ + 1]; size_t got = 0;
@@ -312,7 +350,12 @@ static void handle(int fd) {
   if (!rest) { if (!strncmp(target, "/t/", 3) || !strcmp(target, "/")) { Buf b = { 0 }; pthread_mutex_lock(&mu); stale_page(&b); pthread_mutex_unlock(&mu); reply(fd, 404, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p); } else reply(fd, 404, NULL, NULL, 0); return; }
   if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/tracker/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
   if (!strcmp(rest, "/sync/set")) {
-    char u[320], c[160]; qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c);
+    char u[320] = "", c[160] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(u, sizeof u, "%s", js_str(j, "url", "")); snprintf(c, sizeof c, "%s", js_str(j, "code", "")); cJSON_Delete(j); }
+    } else { qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c); }
     int ok = strlen(c) >= 6 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8) || !strcasecmp(u, "github") || !strcasecmp(u, "gist"));
     if (ok) { pthread_mutex_lock(&mu); snprintf(syncNewUrl, sizeof syncNewUrl, "%s", u); snprintf(syncNewCode, sizeof syncNewCode, "%s", c); syncPending = 1; pthread_mutex_unlock(&mu); }
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
@@ -323,22 +366,30 @@ static void handle(int fd) {
     free(cp); return;
   }
   if (!strcmp(rest, "/backup/import") && isPost) {
-    char *hb = strstr(sp2 + 1, "\r\n\r\n"); int hl = 4; if (!hb) { hb = strstr(sp2 + 1, "\n\n"); hl = 2; }
-    long cl = 0; { const char *p = sp2 + 1; while (p && (!hb || p < hb)) { if (!strncasecmp(p, "content-length:", 15)) { cl = atol(p + 15); break; } p = strchr(p, '\n'); if (p) p++; } }
-    if (!hb || cl <= 0 || cl > 262144) { reply(fd, 400, NULL, NULL, 0); return; }
-    size_t have = got - (size_t)((hb + hl) - req);
-    char *body = malloc((size_t)cl + 1); if (!body) { reply(fd, 500, NULL, NULL, 0); return; }
-    if (have > (size_t)cl) have = (size_t)cl;
-    if (have) memcpy(body, hb + hl, have);
-    while (have < (size_t)cl) { ssize_t r = recv(fd, body + have, (size_t)cl - have, 0); if (r <= 0) break; have += (size_t)r; }
-    body[have] = 0;
+    size_t have = 0;
+    char *body = read_post_body(fd, req, got, sp2 + 1, 262144, &have);
+    if (!body) { reply(fd, 400, NULL, NULL, 0); return; }
     int ok = have > 1 && body[0] == '{';
     if (ok) { pthread_mutex_lock(&mu); free(bkRestore); bkRestore = body; pthread_mutex_unlock(&mu); } else free(body);
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
-  if (!strcmp(rest, "/ts/set")) { char key[1024]; qparam(q, "key", key, sizeof key); pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu); reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
+  if (!strcmp(rest, "/ts/set")) {
+    char key[1024] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(key, sizeof key, "%s", js_str(j, "key", "")); cJSON_Delete(j); }
+    } else qparam(q, "key", key, sizeof key);
+    pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu);
+    reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return;
+  }
   if (!strcmp(rest, "/ai/set")) { /* queue AI config under mutex for main-thread ai_poll() */
-    char pv[32], key[320], mdl[128], u[320]; qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u);
+    char pv[32] = "", key[320] = "", mdl[128] = "", u[320] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(pv, sizeof pv, "%s", js_str(j, "provider", "")); snprintf(key, sizeof key, "%s", js_str(j, "key", "")); snprintf(mdl, sizeof mdl, "%s", js_str(j, "model", "")); snprintf(u, sizeof u, "%s", js_str(j, "url", "")); cJSON_Delete(j); }
+    } else { qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u); }
     if (!strcasecmp(pv, "gemini")) snprintf(pv, sizeof pv, "gemini"); else if (!strcasecmp(pv, "ollama") || !strcasecmp(pv, "local")) snprintf(pv, sizeof pv, "ollama"); else snprintf(pv, sizeof pv, "openai");
     pthread_mutex_lock(&mu);
     int keepKey = !key[0] && aiCurHasKey && !strcmp(pv, aiCurProv) && !strcmp(u, aiCurUrl);
@@ -354,13 +405,23 @@ static void handle(int fd) {
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tracker/set")) {
-    char svc[32], tk[640]; qparam(q, "svc", svc, sizeof svc); qparam(q, "token", tk, sizeof tk);
+    char svc[32] = "", tk[640] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(svc, sizeof svc, "%s", js_str(j, "svc", "")); snprintf(tk, sizeof tk, "%s", js_str(j, "token", "")); cJSON_Delete(j); }
+    } else { qparam(q, "svc", svc, sizeof svc); qparam(q, "token", tk, sizeof tk); }
     pthread_mutex_lock(&mu); int (*fn)(const char *, const char *) = trackerFn; pthread_mutex_unlock(&mu);
     reply(fd, fn && fn(svc, tk) ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tmdb/set") || !strcmp(rest, "/trakt/set")) {
-    char key[1024], sec[256] = "", combined[1300]; qparam(q, "key", key, sizeof key);
-    if (!strcmp(rest, "/trakt/set")) { qparam(q, "secret", sec, sizeof sec); snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec); }
+    char key[1024] = "", sec[256] = "", combined[1300];
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(key, sizeof key, "%s", js_str(j, "key", "")); snprintf(sec, sizeof sec, "%s", js_str(j, "secret", "")); cJSON_Delete(j); }
+    } else { qparam(q, "key", key, sizeof key); if (!strcmp(rest, "/trakt/set")) qparam(q, "secret", sec, sizeof sec); }
+    if (!strcmp(rest, "/trakt/set")) snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec);
     else snprintf(combined, sizeof combined, "%s", key);
     pthread_mutex_lock(&mu); int (*fn)(const char *) = rest[1] == 't' && rest[2] == 'm' ? keyFn : traktFn; pthread_mutex_unlock(&mu);
     reply(fd, fn && fn(combined) ? 204 : 400, NULL, NULL, 0); return; }

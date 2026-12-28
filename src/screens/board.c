@@ -92,7 +92,8 @@ typedef struct {
   unsigned heroVer, inVer, viewVer; const void *inL, *inLn, *inLo, *inLl; char inLogo[512]; int inSt, inWait; HeroLay lay;
   /* the title shown, as it was put in: its card (progress, episode), the line over its name (its row, episode, time
      left), its place in its row (the layouts' words read these) */
-  Item viewIt; char kick[200], kickU[200], vEp[24], vLeft[64]; int vCol, vN; /* (kickU: Unfold's, an episode's number alone: its row's title is over the row, its time left on a line of its own) */
+  Item viewIt; char kick[200], kickU[200], vEp[24], vLeft[64]; int vCol, vN;
+  int heroCtaZone, heroCtaIdx; /* D-pad hero CTA focus parity across Cinema, Split, Stage */
 } Board;
 enum { HP_IDLE, HP_GATHER, HP_LATER_WAIT, HP_LATER_OUT };
 static Board boards[2];
@@ -110,7 +111,7 @@ static void home_size_tick(float dt);
 static void st_rest_ring(float x, float y, float w, float h, float r, int ring);
 static int arrSnap;
 static int editing(const Board *b) { return b->kind == 0 && (ED.arr || ED.ak.v > 0.001f); } /* (Arrange rows showing) */
-static int focusOn(Board *b) { return cur() == b && !topNav.active && !spotOn(b) && !(b->kind == 0 && ED.on); } /* (the studio open: Home's focus rests where it is, a quiet ring) */
+static int focusOn(Board *b) { return cur() == b && !topNav.active && !spotOn(b) && !(b->kind == 0 && ED.on) && !(b->kind == 0 && b->heroCtaZone); } /* (the studio or Hero CTA open: shelf focus rests quietly) */
 #define RD_D 178.0f /* a live badge's diameter */
 static float RK(const Row *r) { return r->k > 0 ? r->k : 1; }
 /* ---- Home's layout enum & tokens live in screens/home_layouts.h & screens/home_tokens.c ---- */
@@ -233,7 +234,7 @@ static float home_ka(void) { return hkA.v > 0 ? hkA.v : home_k(); }
 static float home_cardk(float k) { return k < 1 ? 1 - (1 - k) * 0.75f : k; }
 /* Home's layout (a person's: homeStyle, see LY_*); a face without Edit Home shows Classic */
 static int hsForce = -1; /* (the Home Studio demo drawing Home in another layout for a moment: homeedit_demo_draw) */
-static int home_style(void) { static unsigned ser = ~0u; static int st; if (hsForce >= 0) return hsForce; if (!home_edit_available() || home_rows_only()) return 0; if (store_serial() != ser) { ser = store_serial(); st = atoi(store_get("homeStyle", "0")); if (!home_layout_valid(st)) st = LY_CLASSIC; } return st; }
+static int home_style(void) { static unsigned ser = ~0u; static int st; if (hsForce >= 0) return hsForce; if (!home_edit_available() || home_rows_only()) return 0; if (store_serial() != ser) { ser = store_serial(); st = atoi(store_get("homeStyle", "0")); if (!home_layout_valid(st) || st == LY_UNFOLD) st = LY_CLASSIC; } return st; }
 #define LAY_FLAT RGB(0x0e, 0x0f, 0x14) /* Unfold: the flat page under its rows (no backdrop) */
 static float sstep(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 static Tween hsA; static int hsShown = -1; /* the layout changing: the page dips out (hsA), changes layout (hsShown) and comes back */
@@ -1426,7 +1427,7 @@ static float play_line_at(const Item *it, float x, float y, int px, float a, int
 static void progress_draw(float x, float y, float w, float p, float a) { if (p <= 0) return; if (p > 1) p = 1; int rtl = app_rtl();
   gfx_rrect(rtl ? x - w : x, y, w, 6, 3, WHITE_A((int)(77 * a))); float pw = w * p; if (pw >= 1) gfx_rrect(rtl ? x - pw : x, y, pw, 6, 3, col_alpha(col_mix(ACC, 0xffffffffu, 0.2f), a)); } /* (its watched part in the accent, as the cards' lines) */
 /* Cinema's hero now lives in home_cinema.c */
-static void ops_hit_cta_fn(int btn, int _) { (void)_; Board *b = &boards[0]; const Item *it = focused_of(b); if (!it || (b->kind == 0 && ED.on)) return; if (btn == 0) app_open_item(it); else if (btn == 2 && app_card_menu_hook) app_card_menu_hook(it); else { DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); } }
+static void ops_hit_cta_fn(int btn, int _) { (void)_; Board *b = &boards[0]; const Item *it = focused_of(b); if (!it || (b->kind == 0 && ED.on)) return; if (btn == 0) app_open_item(it); else if (btn == 2 && app_card_menu_hook) app_card_menu_hook(it); else if (btn == 3) { int was = lib_has(it->id); sound_play(SND_TOGGLE); lib_toggle(it); toast(T(was ? "Removed from Library" : "Added to Library"), 1800, NULL); app_refresh_boards(); } else { DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); } }
 static void ops_hit_cta(float x, float y, float w, float h, int btn) { hit_add(x, y, w, h, NULL, ops_hit_cta_fn, btn, 0); }
 static void hero_pill_row(Board *b, const Item *it, float x, float y, int px, uint32_t bg, uint32_t fg, const char *secLabel, float a, int al) {
   if (a <= 0.003f) return;
@@ -1501,6 +1502,7 @@ static HomeHeroData make_hero_data(Board *b, float a, float ta, float ma) {
     .kick = b->kick, .vEp = b->vEp, .vLeft = b->vLeft,
     .it = &b->viewIt, .mp = &hl->mp, .mpL = &hl->mpL,
     .homeName = hl->homeName, .wait = v->wait,
+    .ctaFocus = (b->kind == 0 && b->heroCtaZone && !topNav.active && !ED.on) ? b->heroCtaIdx : -1,
     .alpha = a, .titleA = ta, .metaA = ma,
   };
   return h;
@@ -1606,8 +1608,8 @@ static int sp_key(Board *b, int k) {
   if (SP.zone == 0) {
     if (mk == K_RIGHT) {
       if (SP.heroBtn < 2) { SP.heroBtn++; sound_focus(); }
-      else if (SP.featN > 0) { SP.zone = 1; SP.lFeatIdx = 0; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else if (SP.cwN > 0) { SP.zone = 2; SP.lCwIdx = 0; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      else if (SP.featN > 0) { SP.zone = 1; SP.lFeatIdx = 0; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else nudge_start(&b->nudge, k);
     } else if (mk == K_LEFT) {
       if (SP.heroBtn > 0) { SP.heroBtn--; sound_focus(); }
@@ -1621,13 +1623,14 @@ static int sp_key(Board *b, int k) {
     } else if (k == K_BACK) return 0;
     return 1;
   }
-  if (SP.zone == 1) {
+  /* Bento 2.0 sidebar order: zone 2 (Continue Watching) is top-leading, zone 1 (Trending) is below it */
+  if (SP.zone == 2) {
     if (k == K_UP) {
-      if (SP.lFeatIdx > 0) { SP.lFeatIdx--; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      if (SP.lCwIdx > 0) { SP.lCwIdx--; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else topnav_focus();
     } else if (k == K_DOWN) {
-      if (SP.lFeatIdx + 1 < SP.featN) { SP.lFeatIdx++; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
-      else if (SP.cwN > 0) { SP.zone = 2; SP.lCwIdx = 0; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      if (SP.lCwIdx + 1 < SP.cwN) { SP.lCwIdx++; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      else if (SP.featN > 0) { SP.zone = 1; SP.lFeatIdx = 0; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else nudge_start(&b->nudge, k);
     } else if (mk == K_LEFT) {
       SP.zone = 0; SP.heroBtn = 0; sound_focus();
@@ -1635,13 +1638,13 @@ static int sp_key(Board *b, int k) {
     else if (k == K_BACK) { SP.zone = 0; SP.heroBtn = 0; sound_focus(); }
     return 1;
   }
-  if (SP.zone == 2) {
+  if (SP.zone == 1) {
     if (k == K_UP) {
-      if (SP.lCwIdx > 0) { SP.lCwIdx--; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
-      else if (SP.featN > 0) { SP.zone = 1; SP.lFeatIdx = SP.featN - 1; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      if (SP.lFeatIdx > 0) { SP.lFeatIdx--; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      else if (SP.cwN > 0) { SP.zone = 2; SP.lCwIdx = SP.cwN - 1; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else topnav_focus();
     } else if (k == K_DOWN) {
-      if (SP.lCwIdx + 1 < SP.cwN) { SP.lCwIdx++; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
+      if (SP.lFeatIdx + 1 < SP.featN) { SP.lFeatIdx++; sp_sync_board_row(b); hero_soon(b, hs_ms(b)); sound_focus(); }
       else nudge_start(&b->nudge, k);
     } else if (mk == K_LEFT) {
       if (sp_row_ok(b, SP.shelfRow)) { SP.zone = 3; sp_sync_board_row(b); slide_row(&b->rows[SP.shelfRow]); hero_soon(b, hs_ms(b)); sound_focus(); }
@@ -1688,6 +1691,15 @@ static int sp_key(Board *b, int k) {
 static int board_key(Board *b, int k) {
   if (b->ptrHold) { b->ptrHold = 0; Row *hr = b->rowIdx >= 0 && b->rowIdx < b->n ? &b->rows[b->rowIdx] : NULL; if (hr) slide_row(hr); } /* a key: the rows follow the focus again */
   if (b->kind == 0 && style_shown() == LY_SPATIAL) return sp_key(b, k);
+  /* D-pad Hero CTA bar (Play / Details / Library) across Cinema, Split & Stage */
+  if (b->kind == 0 && b->heroCtaZone) {
+    if (k == K_LEFT) { if (b->heroCtaIdx > 0) { b->heroCtaIdx--; sound_focus(); } else nudge_start(&b->nudge, k); return 1; }
+    if (k == K_RIGHT) { if (b->heroCtaIdx < 2) { b->heroCtaIdx++; sound_focus(); } else nudge_start(&b->nudge, k); return 1; }
+    if (k == K_DOWN || k == K_BACK) { b->heroCtaZone = 0; sound_focus(); return 1; }
+    if (k == K_UP) { b->heroCtaZone = 0; topnav_focus(); return 1; }
+    if (k == K_OK) { ops_hit_cta_fn(b->heroCtaIdx == 2 ? 3 : b->heroCtaIdx, 0); return 1; }
+    return 1;
+  }
   if (spotOn(b)) { feat_fill(b); if (fy_key(b, k)) return 1;
     if (k == K_BACK && fy_back(b)) return 1; /* (More like this: a step back along its trail) */
     if (k == K_LEFT || k == K_RIGHT) { feat_go(b, k == K_RIGHT ? 1 : -1); sound_focus(); return 1; } /* a move by hand taps; the dots stepping by themselves do not */
@@ -1702,7 +1714,7 @@ static int board_key(Board *b, int k) {
   if (k == K_RIGHT) move_h(b, 1);
   else if (k == K_LEFT) move_h(b, -1);
   else if (k == K_DOWN || k == K_CH_DOWN) { int n = first_visible_row(b, b->rowIdx + 1, 1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; hero_soon(b, hs_ms(b)); disc_more(b); if (k == K_CH_DOWN) sound_focus(); } else nudge_start(&r->nudge, K_DOWN); }
-  else if (k == K_UP || k == K_CH_UP) { int n = first_visible_row(b, b->rowIdx - 1, -1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; if (b->kind == 1 && b->rows[n].filt) { FL.stripRow = FL.nSub > 0 ? 1 : 0; FL.lastStripRow = FL.stripRow; } hero_soon(b, hs_ms(b)); if (k == K_CH_UP) sound_focus(); } else if (k == K_UP && b->kind == 1) { b->featOn = 1; hero_soon(b, hs_ms(b)); feat_arm(b); } else if (k == K_UP) topnav_focus(); else nudge_start(&r->nudge, K_UP); }
+  else if (k == K_UP || k == K_CH_UP) { int n = first_visible_row(b, b->rowIdx - 1, -1); if (n >= 0) { grid_carry(b, b->rowIdx, n); uf_carry(b, b->rowIdx, n); b->rowIdx = n; if (b->kind == 1 && b->rows[n].filt) { FL.stripRow = FL.nSub > 0 ? 1 : 0; FL.lastStripRow = FL.stripRow; } hero_soon(b, hs_ms(b)); if (k == K_CH_UP) sound_focus(); } else if (k == K_UP && b->kind == 1) { b->featOn = 1; hero_soon(b, hs_ms(b)); feat_arm(b); } else if (k == K_UP && b->kind == 0 && style_shown() != LY_GALLERY && focused_of(b) && strcmp(focused_of(b)->id, LIVE_ALL_ID)) { b->heroCtaZone = 1; b->heroCtaIdx = 0; sound_focus(); } else if (k == K_UP) topnav_focus(); else nudge_start(&r->nudge, K_UP); }
   else if (k == K_OK) { const Item *it = focused_of(b); if (it) app_open_item(it); }
   else if (k == K_BACK && b->kind == 1 && r->grid) { int f = 0; while (f < b->n && !b->rows[f].filt) f++; if (f >= b->n) return 0; /* Discover's grid: Back returns to the last-used filter pill (row 1 or sub-catalog row 2) */
     b->rowIdx = f; FL.stripRow = FL.lastStripRow; b->rows[f].col = FL.lastCol >= 0 ? FL.lastCol : 0; FL.subCol = FL.lastSubCol >= 0 ? FL.lastSubCol : 0; hero_soon(b, hs_ms(b)); }
@@ -1714,7 +1726,7 @@ static int board_key(Board *b, int k) {
 static int edit_key(Board *b, int k);
 static int key_home(int k) { if (ED.on) return edit_key(&boards[0], k); return board_key(&boards[0], k); } /* (the studio open: every key is its own) */
 static int key_disc(int k) { return board_key(&boards[1], k); }
-static const Item *focused_cur(void) { Board *b = cur(); if (b && b->kind == 1 && FY.focus) return NULL; /* (For you's moment pill: OK is its own) */ if (b && b->kind == 0 && style_shown() == LY_SPATIAL && SP.zone == 0 && SP.heroBtn > 0) return NULL; /* (Spatial Details/... buttons handle K_OK directly in sp_key) */ return b && !(b->kind == 0 && ED.on) ? focused_of(b) : NULL; } /* (the studio: no card menu) */
+static const Item *focused_cur(void) { Board *b = cur(); if (b && b->kind == 1 && FY.focus) return NULL; /* (For you's moment pill: OK is its own) */ if (b && b->kind == 0 && b->heroCtaZone) return NULL; /* (Hero CTA bar handles K_OK directly in board_key) */ if (b && b->kind == 0 && style_shown() == LY_SPATIAL && SP.zone == 0 && SP.heroBtn > 0) return NULL; /* (Spatial Details/... buttons handle K_OK directly in sp_key) */ return b && !(b->kind == 0 && ED.on) ? focused_of(b) : NULL; } /* (the studio: no card menu) */
 /* the pointer on a card: the highlight moves there, the row follows as for the arrows */
 static void card_focus(int r, int c) { Board *b = cur(); if (!b || r >= b->n || (b->kind == 0 && ED.on)) return; Row *row = &b->rows[r]; if (c >= row->items.n) return; int was = topNav.active; if (!was && !spotOn(b) && r == b->rowIdx && c == row->col) return;
   if (!b->ptrHold) { b->ptrHold = 1; b->holdRow = spotOn(b) ? -1 : b->rowIdx; } /* pointed at: highlighted where it is, nothing slides or scrolls under the hand */
@@ -2952,9 +2964,9 @@ static void sp_draw(Board *b, float A) {
   int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   int act = focusOn(b);
   const LayoutTokens *tok = home_tokens(LY_SPATIAL);
-  /* Real Clay v0.14 declarative flexbox layout (zero per-frame malloc, RTL-aware) */
+  /* Real Clay v0.14 Bento 2.0 layout: Continue Watching promoted to top-leading companion shelf */
   DsSpatialLayout cl;
-  ds_clay_compute_spatial(SB_W, SB_H, tok->rowsTop, tok->sideMargin, 28.0f, rtl, &cl);
+  ds_clay_compute_bento2(SB_W, SB_H, tok->rowsTop, tok->sideMargin, 28.0f, rtl, &cl);
   SpatialGeom sg = home_spatial_geom(SB_W, SB_H, rtl);
   if (cl.mainPane.w > 0) {
     sg.mainPane = cl.mainPane;
@@ -3168,12 +3180,9 @@ static void sp_draw(Board *b, float A) {
     int foc = act && SP.zone == 2 && SP.lCwIdx == i;
     hit_add(rx, ry, rw, rh, sp_hit_cw, NULL, i, 0);
     if (foc) {
-      /* Glossy Liquid Glass focus lens pill inside Continue Watching */
-      gfx_shadow(rx, ry + 4, rw, rh, 14, 18, BLACK_A(64));
-      gfx_rrect(rx, ry, rw, rh, 14, WHITE_A(36));
-      gfx_rrect_v(rx, ry, rw, rh * 0.46f, 14, WHITE_A(38), WHITE_A(0));
-      gfx_ring(rx, ry, rw, rh, 14, 2.0f, RGBA(62, 180, 255, 42));
-      gfx_ring(rx, ry, rw, rh, 14, 1.5f, WHITE_A(182));
+      /* Obsidian Optics 2.0 elevated focus card */
+      gfx_rrect(rx, ry, rw, rh, 14, DS_SURFACE_ELEV);
+      ds_focus_ring(rx, ry, rw, rh, 14, 2.0f);
     }
     float tw = 46.0f, th = 64.0f, tx0 = rtl ? rx + rw - 10 - tw : rx + 10, ty0 = ry + (rh - th) * 0.5f;
     char pu[512]; const char *ps = sb_poster_of(it, pu, sizeof pu);
@@ -3929,7 +3938,7 @@ void board_reask_url_prefix(const char *pfx) { Board *b = &boards[0]; if (!b->bu
   for (int i = 0; i < b->n; i++) { Row *r = &b->rows[i]; if (r->hasDef && !r->closing && !strncmp(r->def.url, pfx, n)) sb_catalog(&r->def, on_catalog, tok(b, i)); } }
 void board_addons_changed(void) { boards[0].built = 0; boards[1].built = 0; boards[1].nfeat = 0; } /* (an addon on or off, or another profile's: Home and Discover made again, their catalogs as they are now) */
 /* the bar hands the focus down: the first row (Discover: its spotlight) */
-void board_from_bar(void) { Board *b = cur(); if (!b) return; int n = first_visible_row(b, 0, 1); b->rowIdx = n >= 0 ? n : 0;
+void board_from_bar(void) { Board *b = cur(); if (!b) return; b->heroCtaZone = 0; int n = first_visible_row(b, 0, 1); b->rowIdx = n >= 0 ? n : 0;
   if (b->kind == 1) { b->featOn = 1; feat_arm(b); } hero_soon(b, hs_ms(b)); }
 /* the titles of the moment for the screensaver: the spotlight, then the first rows of Home and Discover (6 of each) */
 int board_saver_items(Item *out, int max) {

@@ -16,6 +16,7 @@
 #include "ui/img.h"
 #include "ui/widgets.h"
 #include "ui/glass.h"
+#include "ui/ds.h"
 #include "ui/sound.h"
 #include "ui/palette.h"
 #include "ui/icon.h"
@@ -40,7 +41,9 @@
 typedef struct { char name[96]; const LiveCh **p; LiveCh *own; int n; } Tab; /* p: the tab's channels (pointing at the catalogs', or at own: the pinned and recent ones) */
 static struct {
   int open, inPlayer, zone; /* zone 0 the grid, 1 the tabs */ Tab tab[MAXTAB]; int ntab, cur, idx; double focusAt, openAt; int tunedFor; char playing[SB_ID];
-  int liveN; Tween a, gridY, tabX, ring; Timer1 swap; double introAt; /* introAt: the switch-on, opened from Home */ int okDown, holdFired; double okAt; /* over the picture: OK held on a channel (the player's keys come here) */ int ptrHold; float tabPx[MAXTAB], tabW[MAXTAB]; int partial; Tween selX, selW; int selSet; int leaving; double leaveAt; /* leaving: a channel picked from Home, the hub stays until the player's art covers it */ /* sel: the chosen tab's pill, gliding */
+  int liveN; Tween a, gridY, tabX, ring; Timer1 swap; double introAt; int okDown, holdFired; double okAt; int ptrHold; float tabPx[MAXTAB], tabW[MAXTAB]; int partial; Tween selX, selW; int selSet; int leaving; double leaveAt;
+  char filter[32]; int filterOn; /* quick letter / search filter for large IPTV lists */
+  float *fk; int fkCap; /* dynamic focus animation array (supports >1024 channels) */
 } H;
 /* each tile's colours, from its logo (once it is in) */
 typedef struct { char url[512]; uint32_t c1, c2; int ok; double at; } Tint; /* at: when its colours were found (they fade in from then) */
@@ -152,6 +155,10 @@ int hub_key(int k) {
   if (k == K_BACK && H.zone == 0 && H.ntab) { H.zone = 1; H.okDown = 0; sound_focus(); return 1; } /* Back on the channels: up to the catalogs first */
   if (k == K_BACK || (k == K_YELLOW && H.inPlayer)) { hub_close(); return 1; } /* (on the catalogs: away; the yellow key brought it over the picture: it takes it away too) */
   if (k == K_GREEN) { const LiveCh *f = focused(); if (f) { Item one; live_item(f, &one); const Item *it = &one; int on = !live_pinned(it->id); live_pin(it, on); toast(T(on ? "Added to favorites" : "Removed from favorites"), 1600, NULL); sound_play(SND_TOGGLE); build(); } return 1; }
+  if (k == K_BLUE && H.ntab > 0) { /* Quick jump to A-Z / Favorites / All channels */
+    int az = -1; for (int i = 0; i < H.ntab; i++) if (!strcmp(H.tab[i].name, "A\xe2\x80\x93Z")) { az = i; break; }
+    H.cur = (H.cur == az || az < 0) ? 0 : az; H.idx = 0; tween_set(&H.gridY, 0); timer_start(&H.swap, 0.4f); focus_moved(); sound_focus(); return 1;
+  }
   if (H.zone == 1) { /* the tabs */
     if (k == K_LEFT || k == K_RIGHT) { int d = app_mirror_key(k) == K_RIGHT ? 1 : -1; if (H.cur + d >= 0 && H.cur + d < H.ntab) { H.cur += d; H.idx = 0; tween_set(&H.gridY, 0); timer_start(&H.swap, 0.6f); focus_moved(); sound_focus(); } return 1; }
     if (k == K_DOWN || k == K_OK) { if (n) { H.zone = 0; focus_moved(); } return 1; }
@@ -228,20 +235,7 @@ static void reach_mark(float x, float y, const char *id) {
   int st = id ? live_reach(id) : 0; if (id && (H.inPlayer ? !strcmp(id, H.playing) : !strcmp(id, lpk_full_id()))) st = 1;
   live_mark(x, y, 1, 0, k3, st, 0, 0);
 }
-/* opened from Home: a channel switching on, a bright line across the middle, then it opens up and the hub is in it */
-#define IN_LINE 0.2
-#define IN_OPEN 0.3
-void hub_draw(void) {
-  hub_draw_body(); return; /* (no entrance: it comes in with its own fade) */
-  double t = H.introAt > 0 ? app_now() - H.introAt : 1e9; if (t >= IN_LINE + IN_OPEN || !H.open) { hub_draw_body(); return; }
-  float k; gfx_rect(0, 0, SB_W, SB_H, RGB(4, 4, 7));
-  if (t < IN_LINE) { k = (float)(t / IN_LINE); k = 1 - (1 - k) * (1 - k) * (1 - k); float w = SB_W * k, cy = SB_H / 2;
-    gfx_rrect_h(SB_W / 2 - w / 2, cy - 14, w / 2, 28, 0, col_alpha(ACC2 | 0xff000000u, 0), col_alpha(ACC2 | 0xff000000u, 0.35f)); gfx_rrect_h(SB_W / 2, cy - 14, w / 2, 28, 0, col_alpha(ACC2 | 0xff000000u, 0.35f), col_alpha(ACC2 | 0xff000000u, 0)); /* its glow */
-    gfx_rect(SB_W / 2 - w / 2, cy - 1.5f, w, 3, WHITE_A(240)); return; }
-  k = (float)((t - IN_LINE) / IN_OPEN); k = k * k * (3 - 2 * k); float h = SB_H * k, y0 = SB_H / 2 - h / 2;
-  gfx_clip_push(0, y0, SB_W, h); hub_draw_body(); gfx_clip_pop();
-  gfx_rect(0, y0 - 1.5f, SB_W, 3, WHITE_A((int)(230 * (1 - k)))); gfx_rect(0, y0 + h - 1.5f, SB_W, 3, WHITE_A((int)(230 * (1 - k)))); /* its edges, fading as it opens */
-}
+void hub_draw(void) { hub_draw_body(); }
 /* the entrance: each part fades up and rises in its turn after the open (0 .. 1) */
 static float in_k(double delay, double dur) { double t = (app_now() - H.openAt - delay) / dur; if (t <= 0) return 0; if (t >= 1) return 1; float k = (float)t; return 1 - (1 - k) * (1 - k) * (1 - k); }
 static int hskip(const char *w) { static const char *sk = (const char *)1; if (sk == (const char *)1) sk = getenv("SB_HUBSKIP"); return sk && strstr(sk, w); } /* development: SB_HUBSKIP=wall,grad,glow,peek,tiles times what each costs */
@@ -252,9 +246,8 @@ static void hub_draw_body(void) {
   int out = !H.open && !H.leaving; /* leaving: its content sinks a touch as it fades (the backdrop and its shades stay whole: see below) */
   const LiveCh *f = focused(); uint32_t c1, c2; tint_of(f ? art_of(f) : NULL, &c1, &c2); uint32_t ac = ACC2 | 0xff000000u;
   gfx_opacity_push(a);
-  /* the backdrop. Over a channel: its picture full screen behind, dark where the words, the tabs and the channels sit.
-     From Home: the channels' wall, dark again under them */
-  uint32_t dk = RGB(10, 9, 15);
+  /* the backdrop: Obsidian Optics 2.0 deep OLED canvas */
+  uint32_t dk = DS_BG;
   if (H.inPlayer) { gfx_rrect_h(0, 0, 1240, SB_H, 0, col_alpha(dk, 0.92f), col_alpha(dk, 0)); gfx_rrect_v(0, 0, SB_W, 220, 0, col_alpha(dk, 0.5f), col_alpha(dk, 0));
     gfx_rrect_v(0, 380, SB_W, 200, 0, col_alpha(dk, 0), col_alpha(dk, 0.94f)); gfx_rect(0, 580, SB_W, SB_H - 580, col_alpha(dk, 0.94f)); }
   else { /* from Home: the channels' wall, panning slowly (baked once: one picture), dark under the words and the row;
@@ -271,17 +264,18 @@ static void hub_draw_body(void) {
   /* from Home: the focused channel plays full screen behind it once the remote rests on it (the square box is gone) */
   if (!H.inPlayer && !hskip("peek") && f && H.open) { Item it; live_item(f, &it); lpk_want(&it, 0, 0, SB_W, SB_H); }
   if (out) { float s = 0.985f + 0.015f * a; gfx_scale_push(s, s, SB_W / 2, SB_H / 2); gfx_offset_push(0, 26 * (1 - a)); }
-  /* the focused channel */
-  { float k = in_k(0, 0.45); gfx_opacity_push(k); gfx_offset_push(0, 22 * (1 - k)); float lx = 120, ly = 96, mw = 1100 - lx - 60;
-    reach_mark(lx, ly, f ? f->id : NULL); ly += 64 + 14;
+  /* the focused channel (full RTL support) */
+  int rtl = app_rtl(), al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
+  { float k = in_k(0, 0.45); gfx_opacity_push(k); gfx_offset_push(0, 22 * (1 - k)); float lx = rtl ? SB_W - 120.0f : 120.0f, ly = 96, mw = 920.0f;
+    reach_mark(rtl ? lx - 120.0f : lx, ly, f ? f->id : NULL); ly += 64 + 14;
     static LiveCh curC, prevC; static double swapAt; static int hasPrev;
-    if (f && strcmp(curC.id, f->id)) { if (curC.id[0]) { prevC = curC; hasPrev = 1; } curC = *f; swapAt = now; } /* a move: the old channel's logo and words go as the new ones come */
+    if (f && strcmp(curC.id, f->id)) { if (curC.id[0]) { prevC = curC; hasPrev = 1; } curC = *f; swapAt = now; }
     float xf = (float)((now - swapAt) / 0.3); xf = xf < 0 ? 0 : xf > 1 ? 1 : xf; xf = xf * xf * (3 - 2 * xf); if (xf >= 1) hasPrev = 0;
     float ly0 = ly;
     for (int w = hasPrev ? 0 : 1; w < 2 && f; w++) { const LiveCh *c = w ? &curC : &prevC; float k = w ? xf : 1 - xf; if (k <= 0.003f) continue; float y2 = ly0 + (w ? 10 * (1 - xf) : -6 * xf);
-      gfx_opacity_push(k); float lw, lh; GLuint t; if (fit_logo(art_of(c), 360, 130, &lw, &lh, &t)) { float fa = gfx_tex_fade(t); gfx_image(t, lx, y2 + 130 - lh, lw, lh, 0, WHITE_A((int)(255 * fa)), 0, 0, 1, 1); } y2 += 130 + 24; /* (its place kept while it comes: the words never jump; it fades in, at the place's foot) */
-      text_draw(c->name, lx, y2, 52, 800, WHITE_A(255), -0.8f, mw, ALIGN_LEFT); y2 += text_line_height(52) + 10;
-      const char *where = H.cur < H.ntab ? H.tab[H.cur].name : ""; text_draw(where, lx, y2, 25, 600, WHITE_A(170), 0, mw, ALIGN_LEFT); y2 += text_line_height(25) + 22;
+      gfx_opacity_push(k); float lw, lh; GLuint t; if (fit_logo(art_of(c), 360, 130, &lw, &lh, &t)) { float fa = gfx_tex_fade(t); gfx_image(t, rtl ? lx - lw : lx, y2 + 130 - lh, lw, lh, 0, WHITE_A((int)(255 * fa)), 0, 0, 1, 1); } y2 += 130 + 24;
+      text_draw(c->name, lx, y2, 52, 800, DS_TEXT_1, -0.8f, mw, al); y2 += text_line_height(52) + 10;
+      const char *where = H.cur < H.ntab ? H.tab[H.cur].name : ""; text_draw(where, lx, y2, 25, 600, DS_TEXT_2, 0, mw, al); y2 += text_line_height(25) + 22;
       gfx_opacity_pop(); if (w) ly = y2; }
     if (f) { /* the line under it fades in whenever what it says changes */
       { int sk = lpk_state(f->id, NULL, 0) * 4 + (live_reach(f->id) < 0) + (H.inPlayer && live_card()->tuning) * 2; static int lastK = -99; static char lastId[SB_ID]; static double kAt;
@@ -346,19 +340,26 @@ static void hub_draw_body(void) {
       gfx_offset_pop(); gfx_opacity_pop(); hit_add(px, ty, w, th, tab_pick, NULL, i, 0); }
     gfx_clip_pop();
     if (H.cur < H.ntab) { float r = H.tabPx[H.cur] + H.tabW[H.cur], want = r > SB_W - 160 ? -(r - (SB_W - 160)) : 0; if (H.tabPx[H.cur] + want < 120) want = 120 - H.tabPx[H.cur]; tween_to(&H.tabX, want, 0.25f, EASE_ROW); } }
-  /* the grid */
+  /* the grid (dynamic focus array supports >1024 channels, full RTL layout) */
   const Tab *l = cur_tab(); float gx = (SB_W - (COLS * TW + (COLS - 1) * TGAP)) / 2;
-  gfx_clip_push(0, GRID_TOP - 24, SB_W, SB_H - GRID_TOP + 24); /* (under the pills, never behind them; room for a held tile's line) */
-  if (l) { static float fk[1024]; float dt = app_dt();
-    { const char *ids[32], *tys[32]; int nv = 0; const LiveCh *fc = focused(); if (fc) { ids[nv] = fc->id; tys[nv++] = fc->type; } /* the channels on screen, the focused one first: tried in the background */
+  gfx_clip_push(0, GRID_TOP - 24, SB_W, SB_H - GRID_TOP + 24);
+  if (l) {
+    if (l->n > H.fkCap) {
+      int ncap = l->n + 128;
+      float *nf = realloc(H.fk, sizeof(float) * (size_t)ncap);
+      if (nf) { memset(nf + H.fkCap, 0, sizeof(float) * (size_t)(ncap - H.fkCap)); H.fk = nf; H.fkCap = ncap; }
+    }
+    float dt = app_dt();
+    { const char *ids[32], *tys[32]; int nv = 0; const LiveCh *fc = focused(); if (fc) { ids[nv] = fc->id; tys[nv++] = fc->type; }
       for (int i = 0; i < l->n && nv < 32; i++) { float y = GRID_TOP + (i / COLS) * PITCH + H.gridY.v; if (y > SB_H || y + PITCH < GRID_TOP - 40) continue; if (l->p[i] == fc) continue; ids[nv] = l->p[i]->id; tys[nv++] = l->p[i]->type; }
       if (H.open && !H.leaving) live_probe_visible(ids, tys, nv); }
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < l->n; i++) { int isf = i == H.idx && H.zone == 0; if (isf != pass) continue;
-      int row = i / COLS, col = i % COLS; float y = GRID_TOP + row * PITCH + H.gridY.v; if (y > SB_H || y + PITCH < GRID_TOP - 40) { if (i < 1024) fk[i] = 0; continue; }
-      int vr = row - (int)floorf(-H.gridY.v / PITCH + 0.01f); if (vr < 0) vr = 0; float d = (vr * COLS + col) * 0.018f; d = d > 0.3f ? 0.3f : d; /* (in one after another, by where they sit on screen) */
-      float e = ((H.swap.on ? H.swap.t : 99) - d) / 0.25f; e = e < 0 ? 0 : e > 1 ? 1 : e; e = ease_apply(EASE_CSS_EASEOUT, e); /* (every one ends whole: never left part-faded) */
-      float k = 0; if (i < 1024) { fk[i] += ((isf ? 1.f : 0.f) - fk[i]) * fminf(1, dt * 12); k = fk[i]; }
-      float x = gx + col * (TW + TGAP); gfx_opacity_push(e); gfx_offset_push(0, 16 * (1 - e));
+      int row = i / COLS, col = i % COLS; float y = GRID_TOP + row * PITCH + H.gridY.v; if (y > SB_H || y + PITCH < GRID_TOP - 40) { if (i < H.fkCap) H.fk[i] = 0; continue; }
+      int vr = row - (int)floorf(-H.gridY.v / PITCH + 0.01f); if (vr < 0) vr = 0; float d = (vr * COLS + col) * 0.018f; d = d > 0.3f ? 0.3f : d;
+      float e = ((H.swap.on ? H.swap.t : 99) - d) / 0.25f; e = e < 0 ? 0 : e > 1 ? 1 : e; e = ease_apply(EASE_CSS_EASEOUT, e);
+      float k = 0; if (i < H.fkCap) { H.fk[i] += ((isf ? 1.f : 0.f) - H.fk[i]) * fminf(1, dt * 12); k = H.fk[i]; }
+      int drawCol = rtl ? (COLS - 1 - col) : col;
+      float x = gx + drawCol * (TW + TGAP); gfx_opacity_push(e); gfx_offset_push(0, 16 * (1 - e));
       if (!hskip("tiles")) tile(l->p[i], x, y, isf, k, H.inPlayer ? !strcmp(l->p[i]->id, H.playing) : !strcmp(l->p[i]->id, lpk_full_id()));
       gfx_offset_pop(); gfx_opacity_pop(); hit_add(x, y, TW, TH, tile_focus, NULL, i, 0); } }
   { static XLine xl; static WlSlot ws; static unsigned gen; static int had; int empty = !l || !l->n; if (had && empty) gen++; had = !empty; /* (a light line over it while the list comes, core/waitlines) */

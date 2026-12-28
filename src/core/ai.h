@@ -43,6 +43,7 @@ unsigned ai_recap(const char *title, const char *id, int sn, int ep, AiTextCb cb
 enum { AI_XR_CHARS = 0, AI_XR_STORY = 1, AI_XR_TRIVIA = 2, AI_XR_THEMES = 3, AI_XR_RECAP = 4, AI_XR_N = 5 };
 const char *ai_xray_label(int mode);
 unsigned ai_xray(const char *title, const char *type, const char *id, int sn, int ep, int posMin, int mode, AiTextCb cb, void *ud);
+unsigned ai_xray_ctx(const char *title, const char *type, const char *id, int sn, int ep, int posMin, int mode, const char *subCtx, AiTextCb cb, void *ud);
 
 #define AI_MAX_PICKS 8
 typedef struct {

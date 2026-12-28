@@ -150,6 +150,17 @@ int main(void) {
     CHECK(!strcmp(out[2].name, "MGM") && out[2].kind == PROV_STUDIO && out[2].isIcon == 0, "MGM studio kept as wordmark");
   }
 
+  /* 7. Shared IMDb <-> TMDB ID cache skips /find/ on tmdb_providers() when already cached */
+  {
+    g_nreq = 0; g_last_path[0] = 0;
+    tmdb_id_put("tt4242424", "tv", 1399);
+    char kb[8] = "";
+    CHECK(tmdb_id_get("tt4242424", "series", kb, sizeof kb) == 1399 && !strcmp(kb, "tv"), "tmdb_id_get returns cached tv id");
+    int r = tmdb_providers("series", "tt4242424", 0, out);
+    CHECK(r == -1 && g_nreq == 1, "providers with cached id starts async request");
+    CHECK(strstr(g_last_path, "/tv/1399") != NULL && strstr(g_last_path, "/find/") == NULL, "shared ID cache skips /find/");
+  }
+
   printf("tmdb_providers tests: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

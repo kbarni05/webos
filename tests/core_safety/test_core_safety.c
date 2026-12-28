@@ -26,6 +26,8 @@ static int g_pass, g_fail;
 const char *T(const char *k) { return k; }
 int tmdb_has_key(void) { return 0; }
 unsigned tmdb_request(const char *path, NetCb cb, void *ud) { (void)path; (void)cb; (void)ud; return 0; }
+int tmdb_id_get(const char *imdbId, const char *type, char *outKind, size_t kindCap) { (void)imdbId; (void)type; (void)outKind; (void)kindCap; return 0; }
+void tmdb_id_put(const char *imdbId, const char *kind, int tmdbId) { (void)imdbId; (void)kind; (void)tmdbId; }
 
 static int g_cache_writes;
 unsigned char *cache_read(const char *key, long maxAge, size_t *len) { (void)key; (void)maxAge; if (len) *len = 0; return NULL; }

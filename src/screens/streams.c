@@ -45,25 +45,27 @@
 #define DS_MAX 12
 
 enum { R_PLAIN, R_RESUME, R_BEST };
-enum { QF_ALL = 0, QF_4K, QF_1080P, QF_HDR, QF_INSTANT, QF_PREF, QF_COUNT };
+enum { QFB_4K = 1 << 0, QFB_1080P = 1 << 1, QFB_HDR = 1 << 2, QFB_INSTANT = 1 << 3, QFB_PREF = 1 << 4 };
 
 typedef struct { char name[96]; Stream *items; int n; int resume; } Group;
 
 /* Pre-parsed per-row spec badges (computed once inside rebuild(), zero per-frame reparsing) */
 typedef struct {
   char res[12], hdr[12], vcodec[12], audio[28], source[12], service[18], lang[24], size[20];
-  int dv, cached, p2p, seeds, sameRel, isPref, hasAny;
+  int dv, cached, p2p, seeds, sameRel, isPref, hasAny, mirrors;
   double mb;
   int resN;
 } RowSpec;
 
 static struct {
-  int open, zone; /* 0 list, 1 addon chips, 2 watched pill, 3 Play best CTA, 4 Sort/Filters bar */
-  int ctrlIdx;    /* 0 = Sort, 1 = Filters */
+  int open, zone; /* 0 list, 1 addon chips, 2 watched pill, 3 Play best CTA, 4 Sort + multi-filter toggles */
+  int ctrlIdx;    /* 0 = Sort, 1..nqb = multi-select filter toggle pills */
+  unsigned qMask; /* active combinable QFB_* bitmask */
+  unsigned qBtns[6]; int nqb; /* available filter toggle bits in row 3 */
   Tween x, op, out; int closing; SGlass glass;
   Group groups[MAXG]; int ng; unsigned tok; int loading; double t; char key[160];
   char type[16], id[SB_ID], vid[SB_VID], title[256], ep[400], epEyebrow[48], epTitle[256];
-  int filter, qFilter, chipIdx, sortMode; int chips[MAXCHIPS]; int nchips; QT chipsX;
+  int filter, chipIdx, sortMode; int chips[MAXCHIPS]; int nchips; QT chipsX;
   const Stream *items[MAXITEMS]; int itemGroup[MAXITEMS], kind[MAXITEMS], langMatch[MAXITEMS];
   RowSpec sp[MAXITEMS];
   int n, idx; QT listY; Nudge nudge; FPill pill;
@@ -181,39 +183,38 @@ static void render_chips(void) {
   if (S.filter >= 0 && (S.filter >= S.ng || !S.groups[S.filter].n)) { S.filter = -1; S.chipIdx = 1; }
 }
 
-static int qfilter_available(int qf) {
-  switch (qf) {
-    case QF_ALL: return 1;
-    case QF_4K: return S.uhdTotal > 0;
-    case QF_1080P: return S.fhdTotal > 0;
-    case QF_HDR: return S.hdrTotal > 0;
-    case QF_INSTANT: return S.cachedTotal > 0 && S.cachedTotal < S.total;
-    case QF_PREF: return S.prefTotal > 0;
-    default: return 0;
-  }
+static void rebuild_qbtns(void) {
+  int n = 0;
+  if (S.uhdTotal > 0) S.qBtns[n++] = QFB_4K;
+  if (S.fhdTotal > 0) S.qBtns[n++] = QFB_1080P;
+  if (S.hdrTotal > 0) S.qBtns[n++] = QFB_HDR;
+  if (S.cachedTotal > 0 && S.cachedTotal < S.total) S.qBtns[n++] = QFB_INSTANT;
+  if (S.prefTotal > 0) S.qBtns[n++] = QFB_PREF;
+  S.nqb = n;
+  unsigned avail = 0;
+  for (int i = 0; i < n; i++) avail |= S.qBtns[i];
+  S.qMask &= avail;
+  if (S.ctrlIdx > n) S.ctrlIdx = n;
 }
 
 static int stream_matches_qf(const RowSpec *sp) {
-  switch (S.qFilter) {
-    case QF_4K: return sp->resN >= 2160;
-    case QF_1080P: return sp->resN == 1080;
-    case QF_HDR: return sp->dv || sp->hdr[0] != 0;
-    case QF_INSTANT: return sp->cached != 0;
-    case QF_PREF: return sp->isPref != 0;
-    default: return 1;
-  }
+  unsigned m = S.qMask;
+  if (!m) return 1;
+  if ((m & QFB_4K) && sp->resN < 2160) return 0;
+  if ((m & QFB_1080P) && sp->resN != 1080) return 0;
+  if ((m & QFB_HDR) && !sp->dv && !sp->hdr[0]) return 0;
+  if ((m & QFB_INSTANT) && !sp->cached) return 0;
+  if ((m & QFB_PREF) && !sp->isPref) return 0;
+  return 1;
 }
 
-static void qfilter_label(int qf, char *out, size_t cap) {
-  if (qf == QF_ALL) { snprintf(out, cap, "%s", T("Filters")); return; }
-  const char *v = "";
-  char tag[12] = "";
-  if (qf == QF_4K) v = "4K";
-  else if (qf == QF_1080P) v = "1080p";
-  else if (qf == QF_HDR) v = "HDR / DV";
-  else if (qf == QF_INSTANT) v = T("Instant");
-  else if (qf == QF_PREF) { best_pref_lang_tag(tag, sizeof tag); v = tag[0] ? tag : "HUN"; }
-  snprintf(out, cap, "%s: %s", T("Filters"), v);
+static void qbit_label(unsigned bit, char *out, size_t cap) {
+  if (bit == QFB_4K) snprintf(out, cap, "4K");
+  else if (bit == QFB_1080P) snprintf(out, cap, "1080p");
+  else if (bit == QFB_HDR) snprintf(out, cap, "HDR/DV");
+  else if (bit == QFB_INSTANT) snprintf(out, cap, "%s", T("Instant"));
+  else if (bit == QFB_PREF) { char tag[12] = ""; best_pref_lang_tag(tag, sizeof tag); snprintf(out, cap, "%s", tag[0] ? tag : "HUN"); }
+  else out[0] = 0;
 }
 
 static int was_seen(const Stream *s) { for (int i = 0; i < S.nseen; i++) if (S.seen[i] == s) return 1; return 0; }
@@ -223,7 +224,7 @@ static void rebuild(void) {
   const Stream *oldItems[MAXITEMS]; int oldKind[MAXITEMS]; double oldNwAt[MAXITEMS]; int oldN = S.n < MAXITEMS ? S.n : MAXITEMS;
   if (oldN > 0) { memcpy(oldItems, S.items, (size_t)oldN * sizeof *oldItems); memcpy(oldKind, S.kind, (size_t)oldN * sizeof *oldKind); memcpy(oldNwAt, S.nwAt, (size_t)oldN * sizeof *oldNwAt); }
 
-  if (!qfilter_available(S.qFilter)) S.qFilter = QF_ALL;
+  rebuild_qbtns();
 
   /* Collect all candidate plain streams for "Play best for this device" (across active addon filter) */
   const Stream *allPlain[STORE_MAX]; int nPlain = 0;
@@ -244,13 +245,15 @@ static void rebuild(void) {
     if (!S.bestSum[0] && br.sum[0]) snprintf(S.bestSum, sizeof S.bestSum, "%s", br.sum);
   }
 
-  /* Build visible list (preferred-language promoted within each addon group before capping!) */
+  /* Build visible list with cross-addon release deduplication in "All" view (preferring cached & preferred-lang copies) */
+  static char dedupKeys[MAXITEMS][80];
   int n = 0; double nw[MAXITEMS];
+  int doDedup = S.filter < 0;
   for (int g = 0; g < S.ng && n < MAXITEMS - 1; g++) {
     if (!S.groups[g].n) continue;
     if (S.filter >= 0 && g != S.filter) continue;
-    if (S.qFilter != QF_ALL && S.groups[g].resume) continue;
-    int groupCap = (S.filter >= 0 || S.sortMode != 0 || S.qFilter != QF_ALL) ? S.groups[g].n : (S.groups[g].n < PER_ALL ? S.groups[g].n : PER_ALL);
+    if (S.qMask != 0 && S.groups[g].resume) continue;
+    int groupCap = (S.filter >= 0 || S.sortMode != 0 || S.qMask != 0) ? S.groups[g].n : (S.groups[g].n < PER_ALL ? S.groups[g].n : PER_ALL);
     int addedInG = 0;
     for (int pass = 0; pass < 2; pass++) {
       for (int i = 0; i < S.groups[g].n && n < MAXITEMS - 1 && addedInG < groupCap; i++) {
@@ -258,6 +261,29 @@ static void rebuild(void) {
         RowSpec sp; parse_spec(s, S.groups[g].resume, &sp);
         if (!S.groups[g].resume && !stream_matches_qf(&sp)) continue;
         if (S.groups[g].resume ? (pass == 1) : (pass == 0 ? !sp.isPref : sp.isPref)) continue;
+        char dkey[80] = "";
+        if (doDedup && !S.groups[g].resume) {
+          best_dedup_key(s, dkey, sizeof dkey);
+          if (dkey[0]) {
+            int dupAt = -1;
+            for (int d = 0; d < n; d++) {
+              if (S.kind[d] == R_PLAIN && dedupKeys[d][0] && !strcmp(dedupKeys[d], dkey)) { dupAt = d; break; }
+            }
+            if (dupAt >= 0) {
+              /* Prefer cached over uncached/P2P when merging duplicate releases across addons */
+              if (sp.cached && !S.sp[dupAt].cached) {
+                int m = S.sp[dupAt].mirrors + 1;
+                S.items[dupAt] = s; S.itemGroup[dupAt] = g; S.sp[dupAt] = sp; S.sp[dupAt].mirrors = m; S.sp[dupAt].hasAny = 1;
+                S.langMatch[dupAt] = (sp.isPref ? BEST_LM_PREF : 0) | (strstr(sp.lang, "DUAL") ? BEST_LM_DUAL : 0);
+              } else {
+                S.sp[dupAt].mirrors++;
+                S.sp[dupAt].hasAny = 1;
+              }
+              continue;
+            }
+          }
+        }
+        snprintf(dedupKeys[n], sizeof dedupKeys[n], "%s", dkey);
         S.items[n] = s; S.itemGroup[n] = g; S.kind[n] = S.groups[g].resume ? R_RESUME : R_PLAIN;
         S.langMatch[n] = (sp.isPref ? BEST_LM_PREF : 0) | (strstr(sp.lang, "DUAL") ? BEST_LM_DUAL : 0);
         S.sp[n] = sp;
@@ -308,7 +334,7 @@ static void rebuild(void) {
   S.n = n; S.nseen = 0; for (int i = 0; i < n && S.nseen < MAXITEMS; i++) S.seen[S.nseen++] = S.items[i];
   int k = -1; if (sel) for (int i = 0; i < S.n; i++) if (S.items[i] == sel && S.kind[i] == selKind) k = i;
   S.idx = k >= 0 ? k : (S.idx < S.n ? S.idx : (S.n ? S.n - 1 : 0)); S.laid = 0;
-  if (S.n == 0 && S.total > 0 && S.zone == 0) { S.zone = 4; S.ctrlIdx = S.qFilter != QF_ALL ? 1 : 0; }
+  if (S.n == 0 && S.total > 0 && S.zone == 0) { S.zone = 4; S.ctrlIdx = S.qMask && S.nqb > 0 ? 1 : 0; }
 }
 
 static void add(const Stream *arr, int n, int gIdx, const char *gName, int resume) {
@@ -332,6 +358,7 @@ static void tick(float dt);
 static void draw(void);
 static Screen *sUnder;
 static int overP;
+static double overPos = -1.0;
 static Screen sheet = { NULL, NULL, key, tick, draw, NULL, NULL, NULL };
 static float sheet_x(void) { return app_rtl() ? 0 : SB_W - SW; }
 static char emptyNote[200];
@@ -350,7 +377,7 @@ static void split_ep_header(const char *epLabel) {
 
 static void streams_reload_now(void) {
   S.t = app_now(); S.n = 0; S.idx = 0; S.nseen = 0; groups_clear();
-  S.filter = -1; S.qFilter = QF_ALL; S.chipIdx = 1; S.nchips = 0; S.tok++; S.loading = 1;
+  S.filter = -1; S.qMask = 0; S.nqb = 0; S.chipIdx = 1; S.nchips = 0; S.tok++; S.loading = 1;
   qt_set(&S.chipsX, 0); qt_set(&S.listY, 0);
   Stream r; if (sb_resume_stream(S.id, S.vid, &r)) {
     Stream x = r; snprintf(x.name, sizeof x.name, "%s", T("Resume last stream"));
@@ -379,20 +406,35 @@ void streams_show(const char *type, const char *id, const char *vid, const char 
   S.sortMode = atoi(store_get("streamsSortMode", "0")) % 3; if (S.sortMode < 0) S.sortMode = 0;
   streams_reload_now();
 }
-void streams_show_over_player(const char *type, const char *id, const char *title) { overP = 1; streams_show(type, id, id, title, NULL); }
+void streams_show_over_player_ex(const char *type, const char *id, const char *vid, const char *title, const char *epLabel, double resumePos) {
+  overP = 1; overPos = resumePos;
+  streams_show(type, id, (vid && *vid) ? vid : id, title, epLabel);
+}
+void streams_show_over_player(const char *type, const char *id, const char *title) { streams_show_over_player_ex(type, id, id, title, NULL, -1.0); }
 int streams_over_player(void) { return overP && S.open; }
-void streams_over_frame(float dt) { if (!overP) return; tick(dt); float a = S.closing ? S.out.v : S.open ? S.op.v : 0; if (!S.open && a <= 0.001f) { overP = 0; return; }
-  const float k = 0.88f; gfx_scale_push(k, k, app_rtl() ? 0 : SB_W, SB_H / 2); draw(); gfx_scale_pop(); }
+void streams_over_frame(float dt) { if (!overP) return; tick(dt); float a = S.closing ? S.out.v : S.open ? S.op.v : 0; if (!S.open && a <= 0.001f) { overP = 0; overPos = -1.0; return; }
+  float k = overPos >= 0.0 ? 1.0f : 0.88f;
+  if (k < 0.999f) gfx_scale_push(k, k, app_rtl() ? 0 : SB_W, SB_H / 2);
+  draw();
+  if (k < 0.999f) gfx_scale_pop(); }
 int streams_over_key(int k) { return key(k); }
 void streams_close(int instant) {
   if (!S.open && !instant) return; S.open = 0; if (app_overlay == &sheet) app_overlay = sUnder; sUnder = NULL; S.info = 0; S.holding = 0; tween_set(&S.infoK, 0);
-  if (instant) { S.closing = 0; tween_set(&S.op, 0); return; }
+  if (instant) { S.closing = 0; overP = 0; overPos = -1.0; tween_set(&S.op, 0); sglass_free(&S.glass); sglass_free(&S.pglass); return; }
   S.closing = 1; app_occluder_drop(); tween_set(&S.out, S.op.v); tween_to(&S.out, 0, 0.18f, EASE_IN_OUT); tween_to(&S.x, 32, 0.2f, EASE_CSS_EASEOUT);
 }
 
 static void play_stream(const Stream *s) {
   if (!s) return;
-  if (overP && player_open()) { streams_close(0); hub_close(); player_zap_begin(); player_quiet_next(); }
+  if (overP && player_open()) {
+    double rp = overPos;
+    streams_close(0);
+    if (rp >= 0.0) {
+      player_play_at(s, S.type, S.id, S.vid, rp);
+      return;
+    }
+    hub_close(); player_zap_begin(); player_quiet_next();
+  }
   app_play(s, S.type, S.id, S.vid, 0);
 }
 static void play(int i) { if (i < 0 || i >= S.n) return; fpill_press(&S.pill); play_stream(S.items[i]); }
@@ -415,10 +457,14 @@ static void peek_format(const MkvPeek *pk, char *out, size_t cap) {
   if (!out || !cap) return;
   size_t o = 0; out[0] = 0;
   #define PADD(...) do { if (o + 1 < cap) { int _w = snprintf(out + o, cap - o, __VA_ARGS__); if (_w > 0) o += (size_t)_w < cap - o ? (size_t)_w : cap - o - 1; } } while (0)
-  if (pk->vcodec[0]) {
-    char dv[32] = "";
+  if (pk->vcodec[0] || pk->container[0] || pk->width > 0) {
+    char dim[32] = "", dv[48] = "";
+    if (pk->width > 0 && pk->height > 0) snprintf(dim, sizeof dim, " %dx%d", pk->width, pk->height);
     if (pk->dvProfile > 0) snprintf(dv, sizeof dv, " \xc2\xb7 Dolby Vision P%d%s", pk->dvProfile, pk->dvEl ? " (EL)" : "");
-    PADD("%s: %s%s\n", T("Video"), pk->vcodec, dv);
+    else if (pk->hdr[0]) snprintf(dv, sizeof dv, " \xc2\xb7 %s", pk->hdr);
+    PADD("%s: %s%s%s%s%s\n", T("Video"),
+         pk->container[0] ? pk->container : "", pk->container[0] && pk->vcodec[0] ? " \xc2\xb7 " : "",
+         pk->vcodec, dim, dv);
   }
   if (pk->naudio > 0 && o + 16 < cap) {
     PADD("%s: ", T("Audio"));
@@ -427,7 +473,10 @@ static void peek_format(const MkvPeek *pk, char *out, size_t cap) {
   }
   if (pk->nsubs > 0 && o + 16 < cap) {
     PADD("%s: ", T("Subtitles"));
-    for (int i = 0; i < pk->nsubs && o + 12 < cap; i++) PADD("%s%s", i ? ", " : "", pk->subs[i]);
+    for (int i = 0; i < pk->nsubs && o + 12 < cap; i++) {
+      if (pk->subCodecs[i][0]) PADD("%s%s (%s)", i ? ", " : "", pk->subs[i], pk->subCodecs[i]);
+      else PADD("%s%s", i ? ", " : "", pk->subs[i]);
+    }
   }
   #undef PADD
   while (o > 0 && out[o - 1] == '\n') out[--o] = 0;
@@ -473,10 +522,13 @@ static void cycle_sort(void) {
   char sm[4]; snprintf(sm, sizeof sm, "%d", S.sortMode); store_set("streamsSortMode", sm);
   S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild();
 }
-static void cycle_qfilter(void) {
-  for (int step = 1; step <= QF_COUNT; step++) {
-    int nxt = (S.qFilter + step) % QF_COUNT;
-    if (qfilter_available(nxt)) { S.qFilter = nxt; break; }
+static void toggle_qbit(unsigned bit) {
+  if (S.qMask & bit) S.qMask &= ~bit;
+  else {
+    /* 4K and 1080p are mutually exclusive resolutions; all other flags combine freely */
+    if (bit == QFB_4K) S.qMask &= ~QFB_1080P;
+    else if (bit == QFB_1080P) S.qMask &= ~QFB_4K;
+    S.qMask |= bit;
   }
   S.idx = 0; S.enterAt = app_now(); sound_play(SND_TOGGLE); rebuild();
 }
@@ -520,10 +572,10 @@ static int key(int k) {
     else if (k == K_LEFT || k == K_BACK) streams_close(0);
     else nudge_start(&S.nudge, k);
     return 1; }
-  if (S.zone == 4) { /* Sort & Filters bar */
-    if (k == K_RIGHT) { if (S.ctrlIdx == 0) S.ctrlIdx = 1; else nudge_start(&S.nudge, k); }
-    else if (k == K_LEFT) { if (S.ctrlIdx == 1) S.ctrlIdx = 0; else streams_close(0); }
-    else if (k == K_OK) { if (S.ctrlIdx == 0) cycle_sort(); else cycle_qfilter(); }
+  if (S.zone == 4) { /* Sort + multi-select filter toggle bar */
+    if (k == K_RIGHT) { if (S.ctrlIdx < S.nqb) S.ctrlIdx++; else nudge_start(&S.nudge, k); }
+    else if (k == K_LEFT) { if (S.ctrlIdx > 0) S.ctrlIdx--; else streams_close(0); }
+    else if (k == K_OK) { if (S.ctrlIdx == 0) cycle_sort(); else if (S.ctrlIdx - 1 < S.nqb) toggle_qbit(S.qBtns[S.ctrlIdx - 1]); }
     else if (k == K_UP) { if (S.bestPick) S.zone = 3; else if (S.nchips > 1) S.zone = 1; else if (is_ep_list()) S.zone = 2; else nudge_start(&S.nudge, k); }
     else if (k == K_DOWN) { if (S.n) S.zone = 0; else nudge_start(&S.nudge, k); }
     else if (k == K_BACK) streams_close(0);
@@ -596,7 +648,8 @@ static void layout(void) {
 }
 
 static void tick(float dt) {
-  tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt); if (S.closing && !S.out.on && S.out.v <= 0) S.closing = 0;
+  tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt);
+  if (S.closing && !S.out.on && S.out.v <= 0) { S.closing = 0; sglass_free(&S.glass); sglass_free(&S.pglass); }
   nudge_tick(&S.nudge, dt); qt_tick(&S.chipsX, dt); qt_tick(&S.listY, dt); fpill_tick(&S.pill, dt); sglass_tick(&S.glass, dt);
   layout();
   /* Smart vertical scroll: keep previous row visible when possible, but never clip focused tall card off bottom */
@@ -647,7 +700,7 @@ static void chip_act(int i, int b) { (void)b;
 static void best_focus(int a, int b) { (void)a; (void)b; S.zone = 3; }
 static void best_act(int a, int b) { (void)a; (void)b; S.zone = 3; if (S.bestPick) { sound_play(SND_TOGGLE); play_stream(S.bestPick); } }
 static void ctrl_focus(int i, int b) { (void)b; S.zone = 4; S.ctrlIdx = i; }
-static void ctrl_act(int i, int b) { (void)b; S.zone = 4; S.ctrlIdx = i; if (i == 0) cycle_sort(); else cycle_qfilter(); }
+static void ctrl_act(int i, int b) { (void)b; S.zone = 4; S.ctrlIdx = i; if (i == 0) cycle_sort(); else if (i - 1 >= 0 && i - 1 < S.nqb) toggle_qbit(S.qBtns[i - 1]); }
 static void item_focus(int i, int b) { (void)b; if (S.zone != 0 || S.idx != i) { S.zone = 0; S.idx = i; } }
 static void item_act(int i, int b) { (void)b; S.zone = 0; S.idx = i; play(i); }
 static void outside_act(int a, int b) { (void)a; (void)b; streams_close(0); }
@@ -826,28 +879,48 @@ static void draw(void) {
     gfx_offset_pop();
   }
 
-  /* ---- Row 3: Sort & Filters Bar + Stream Count Line ---- */
+  /* ---- Row 3: Sort Button + Combinable Multi-Select Filter Toggles + Stream Count Line ---- */
   if (S.total > 0) {
-    float cy = ctrl_y(), bw2 = (LW - 14.0f) * 0.5f;
+    float cy = ctrl_y();
     const char *sortLbl = S.sortMode == 1 ? T("Best quality") : S.sortMode == 2 ? T("Smallest") : T("Addon order");
-    char filtLbl[64]; qfilter_label(S.qFilter, filtLbl, sizeof filtLbl);
-    for (int ci = 0; ci < 2; ci++) {
-      float cx = rtl ? (ci == 0 ? x0 + bw2 + 14 : x0) : (ci == 0 ? x0 : x0 + bw2 + 14);
-      int f = S.zone == 4 && S.ctrlIdx == ci;
-      int active = (ci == 0 && S.sortMode != 0) || (ci == 1 && S.qFilter != QF_ALL);
+    float sw = text_width(sortLbl, 19, 700, 0) + 56.0f;
+    if (sw < 170.0f) sw = 170.0f;
+    if (S.nqb == 0) sw = LW;
+    float cx = rtl ? x0 + LW - sw : x0;
+    {
+      int f = S.zone == 4 && S.ctrlIdx == 0, act = S.sortMode != 0;
       float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
-      hit_add(cx, cy, bw2, CTRL_H, ctrl_focus, ctrl_act, ci, 0);
+      hit_add(cx, cy, sw, CTRL_H, ctrl_focus, ctrl_act, 0, 0);
       gfx_offset_push(nx, ny);
-      gfx_rrect(cx, cy, bw2, CTRL_H, 14, f ? (ACC | 0xff000000u) : active ? acc_a(0.24f) : RGBA(20, 21, 28, 210));
-      gfx_ring(cx, cy, bw2, CTRL_H, 14, f ? 1.8f : 1.1f, f ? WHITE_A(220) : active ? acc_a(0.75f) : WHITE_A(36));
-      uint32_t fg = f ? ACC_FG : active ? WHITE_A(250) : WHITE_A(218);
-      const char *lbl = ci == 0 ? sortLbl : filtLbl;
-      const char *ic = ci == 0 ? "lib_sort" : "nav_set";
-      float lw0 = text_width(lbl, 20, 600, 0), totW = 22 + 10 + lw0;
-      float sx0 = cx + (bw2 - totW) * 0.5f;
-      icon_draw(ic, sx0, cy + (CTRL_H - 20) * 0.5f, 20, fg);
-      text_draw(lbl, sx0 + 30, cy + (CTRL_H - text_line_height(20)) * 0.5f, 20, 600, fg, 0, bw2 - 48, ALIGN_LEFT);
+      gfx_rrect(cx, cy, sw, CTRL_H, 14, f ? (ACC | 0xff000000u) : act ? acc_a(0.24f) : RGBA(20, 21, 28, 210));
+      gfx_ring(cx, cy, sw, CTRL_H, 14, f ? 1.8f : 1.1f, f ? WHITE_A(220) : act ? acc_a(0.75f) : WHITE_A(36));
+      uint32_t fg = f ? ACC_FG : act ? WHITE_A(250) : WHITE_A(218);
+      icon_draw("lib_sort", cx + 16, cy + (CTRL_H - 20) * 0.5f, 20, fg);
+      text_draw(sortLbl, cx + 44, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, sw - 54, ALIGN_LEFT);
       gfx_offset_pop();
+    }
+    float fx = rtl ? cx - 10.0f : cx + sw + 10.0f;
+    for (int qi = 0; qi < S.nqb; qi++) {
+      char ql[32]; qbit_label(S.qBtns[qi], ql, sizeof ql);
+      int on = (S.qMask & S.qBtns[qi]) != 0;
+      int f = S.zone == 4 && S.ctrlIdx == qi + 1;
+      float qw = text_width(ql, 19, 700, 0) + (on ? 46.0f : 32.0f);
+      float qx = rtl ? fx - qw : fx;
+      if ((!rtl && qx + qw > x0 + LW + 2) || (rtl && qx < x0 - 2)) break;
+      float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
+      hit_add(qx, cy, qw, CTRL_H, ctrl_focus, ctrl_act, qi + 1, 0);
+      gfx_offset_push(nx, ny);
+      gfx_rrect(qx, cy, qw, CTRL_H, 14, f ? (ACC | 0xff000000u) : on ? acc_a(0.28f) : RGBA(20, 21, 28, 205));
+      gfx_ring(qx, cy, qw, CTRL_H, 14, f ? 1.8f : 1.1f, f ? WHITE_A(230) : on ? acc_a(0.85f) : WHITE_A(36));
+      uint32_t fg = f ? ACC_FG : on ? WHITE_A(255) : WHITE_A(212);
+      if (on) {
+        icon_draw("check", qx + 12, cy + (CTRL_H - 18) * 0.5f, 18, fg);
+        text_draw(ql, qx + 34, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, 0, ALIGN_LEFT);
+      } else {
+        text_draw(ql, qx + qw * 0.5f, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, 0, ALIGN_CENTER);
+      }
+      gfx_offset_pop();
+      fx = rtl ? qx - 8.0f : qx + qw + 8.0f;
     }
     /* Stream count summary: "44 OF 44 STREAMS · BY ADDON" */
     char cntLine[128], n1[12], n2[12];
@@ -864,7 +937,7 @@ static void draw(void) {
   gfx_clip_push(x0 - 16, clY, LW + 32, SB_H - clY);
   gfx_offset_push(0, clY + LIST_PAD + S.listY.v);
   if (S.msgA.v > 0.001f && !S.n) {
-    const char *m = S.qFilter != QF_ALL ? T("No streams match this filter.") : S.filter >= 0 ? T("No streams from this provider yet…") : emptyNote[0] ? emptyNote : T("No streams found.");
+    const char *m = S.qMask != 0 ? T("No streams match this filter.") : S.filter >= 0 ? T("No streams from this provider yet…") : emptyNote[0] ? emptyNote : T("No streams found.");
     text_draw(m, rtl ? lx - 22 : lx + 22, 28 + 8 * (1 - S.msgA.v), 24, 400, WHITE_A((int)(205 * S.msgA.v)), 0, LW - 44, al);
   }
   if (S.phA.v > 0.001f) {
@@ -959,6 +1032,11 @@ static void draw(void) {
         ADD_BDG(sp->source, f ? fBg : isRm ? RGBA(20, 184, 166, 46) : WHITE_A(16), f ? fBd : isRm ? RGBA(94, 234, 212, 145) : WHITE_A(42), f ? ACC_FG : isRm ? RGB(0x5e, 0xea, 0xd4) : WHITE_A(212));
       }
       if (sp->sameRel) ADD_BDG(T("Same release"), f ? fBg : RGBA(56, 189, 248, 48), f ? fBd : RGBA(125, 211, 252, 160), f ? ACC_FG : RGB(0x7d, 0xd3, 0xfc));
+      if (sp->mirrors > 0) {
+        char mb[32], mn[12]; snprintf(mn, sizeof mn, "%d", sp->mirrors);
+        snprintf(mb, sizeof mb, "%s", sp->mirrors == 1 ? T("+1 mirror") : T1("+{n} mirrors", "n", mn));
+        ADD_BDG(mb, f ? fBg : RGBA(148, 163, 184, 34), f ? fBd : RGBA(148, 163, 184, 120), f ? ACC_FG : RGB(0xcb, 0xd5, 0xe1));
+      }
       #undef ADD_BDG
       if (sp->size[0]) text_draw(sp->size, rtl ? x0 + 22 + nx : x0 + LW - 22 + nx, ty + (28 - text_line_height(19)) * 0.5f, 19, 800, f ? ACC_FG : WHITE_A(240), 0, szW, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
       ty += 38.0f;

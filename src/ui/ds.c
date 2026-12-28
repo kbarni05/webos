@@ -6,8 +6,15 @@
 #include "ui/text.h"
 
 void ds_surface(float x, float y, float w, float h, float r, int focused) {
-  gfx_rrect(x, y, w, h, r, focused ? DS_SURFACE_HOVER : DS_SURFACE);
-  gfx_ring(x, y, w, h, r, focused ? 2.0f : 1.0f, focused ? DS_FOCUS_RING : DS_HAIRLINE);
+  gfx_glass_panel(x, y, w, h, r, focused ? DS_SURFACE_HOVER : DS_SURFACE,
+                  focused ? DS_FOCUS_RING : DS_HAIRLINE, focused ? 0.08f : 0.03f);
+  if (focused) gfx_ring(x, y, w, h, r, 2.0f, DS_FOCUS_RING);
+}
+
+void ds_frost_panel(float x, float y, float w, float h, float r, int focused) {
+  gfx_shadow(x, y + 10.0f, w, h, r, 32.0f, DS_SHADOW_SOFT);
+  gfx_glass_panel(x, y, w, h, r, DS_FROST_TINT,
+                  focused ? DS_FROST_RIM_FOCUS : DS_FROST_RIM, focused ? 0.16f : 0.10f);
 }
 
 void ds_focus_ring(float x, float y, float w, float h, float r, float thickness) {

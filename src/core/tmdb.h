@@ -78,4 +78,9 @@ void tmdb_apply_meta(cJSON *meta, const TmdbLoc *L);
    0 when there is no key. path: "/movie/123/release_dates" */
 #include "core/net.h"
 unsigned tmdb_request(const char *path, NetCb cb, void *ud);
+
+/* Shared IMDb <-> TMDB ID cache (thread-safe; eliminates duplicate /find/{imdb} bursts across modules).
+   Returns cached TMDB numeric ID > 0 or 0 if not yet cached. outKind receives "movie" or "tv" if non-NULL. */
+int  tmdb_id_get(const char *imdbId, const char *type, char *outKind, size_t kindCap);
+void tmdb_id_put(const char *imdbId, const char *kind, int tmdbId);
 #endif

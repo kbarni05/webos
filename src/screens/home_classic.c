@@ -165,9 +165,20 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
     if (n > 2 && castH > 0.0f) n = 2; /* Keep generous breathing gap between Cast, Synopsis & Play pill */
     if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(234), 0, align, lh2);
   }
-  if (pl) {
+  if (pl || h->ctaFocus >= 0) {
     gfx_opacity_pop();
-    ops->play_line(ops->board, h->it, x, pTop, 24, h->titleA, align);
+    int res = h->it && h->it->cw && h->it->progress > 0;
+    float pH = 52.0f;
+    const char *pLb = T(res ? "Resume" : "Play");
+    float pW = home_cta_button(x, pTop, pH, pLb, "play", 1, h->ctaFocus == 0, rtl);
+    if (ops->hit_cta) ops->hit_cta(rtl ? x - pW : x, pTop, pW, pH, 0);
+    float dX = rtl ? x - pW - 12.0f : x + pW + 12.0f;
+    float dW = home_cta_button(dX, pTop, pH, T("Details"), NULL, 0, h->ctaFocus == 1, rtl);
+    if (ops->hit_cta) ops->hit_cta(rtl ? dX - dW : dX, pTop, dW, pH, 1);
+    float lX = rtl ? dX - dW - 12.0f : dX + dW + 12.0f;
+    int inLib = h->it && lib_has(h->it->id);
+    float lW = home_cta_button(lX, pTop, pH, T(inLib ? "In Library" : "Library"), inLib ? "check" : "plus", 0, h->ctaFocus == 2, rtl);
+    if (ops->hit_cta) ops->hit_cta(rtl ? lX - lW : lX, pTop, lW, pH, 3);
     gfx_opacity_push(h->metaA);
   }
   gfx_opacity_pop();

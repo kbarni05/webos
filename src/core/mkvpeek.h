@@ -7,13 +7,17 @@
 #define SB_MKVPEEK_H
 
 typedef struct {
-  int state; /* 0 probing, 1 ok, -1 not MKV / failed */
+  int state; /* 0 probing, 1 ok, -1 not MKV/MP4 / failed */
+  char container[8]; /* "MKV" or "MP4" */
   char vcodec[32];
+  int width, height;
+  char hdr[16];      /* "DV", "HDR10", "HLG", "" */
   int dvProfile, dvEl;
   int naudio;
   char audio[8][48];
   int nsubs;
   char subs[16][24];
+  char subCodecs[16][12];
   double dur;
   long long size;
 } MkvPeek;

@@ -2,6 +2,7 @@
  * Grounded in the neutral obsidian Design System (ui/ds.h): no purple fog,
  * calm matte surfaces, artwork-first cards, strict 8px rhythm. */
 #include "screens/home_layouts.h"
+#include "ui/ds.h"
 
 static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
   /* 0: Classic — Apple TV+ / Infuse full-bleed luminous hero + spacious poster shelves */
@@ -17,7 +18,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 1040.0f, .scrimLeftAlpha = 0.86f,
     .scrimTopH = 148.0f, .scrimTopAlpha = 0.60f,
     .scrimBotY = 470.0f, .scrimBotAlpha = 0.94f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
     .scaleMax = 100, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
@@ -34,7 +35,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.86f,
     .scrimTopH = 148.0f, .scrimTopAlpha = 0.56f,
     .scrimBotY = 660.0f, .scrimBotAlpha = 0.82f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.50f, .glassEdgeAlpha = 0.20f, .glassSpecAlpha = 0.34f,
     .scaleMax = 115, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
   },
@@ -53,7 +54,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 0.0f, .scrimLeftAlpha = 0.0f,
     .scrimTopH = 0.0f, .scrimTopAlpha = 0.0f,
     .scrimBotY = 0.0f, .scrimBotAlpha = 0.0f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.0f, .glassEdgeAlpha = 0.0f, .glassSpecAlpha = 0.0f,
     .scaleMax = 130, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
@@ -70,7 +71,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 1040.0f, .scrimLeftAlpha = 0.86f,
     .scrimTopH = 148.0f, .scrimTopAlpha = 0.54f,
     .scrimBotY = 390.0f, .scrimBotAlpha = 0.72f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.48f, .glassEdgeAlpha = 0.20f, .glassSpecAlpha = 0.34f,
     .scaleMax = 100, .hasSubBelow = 0, .hasTop10 = 0, .usesLiquidGlass = 0,
   },
@@ -87,7 +88,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.86f,
     .scrimTopH = 156.0f, .scrimTopAlpha = 0.54f,
     .scrimBotY = 470.0f, .scrimBotAlpha = 0.72f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.48f, .glassEdgeAlpha = 0.20f, .glassSpecAlpha = 0.34f,
     .scaleMax = 115, .hasSubBelow = 0, .hasTop10 = 1, .usesLiquidGlass = 0,
   },
@@ -104,7 +105,7 @@ static const LayoutTokens HOME_TOKENS[LY_COUNT] = {
     .scrimLeftW = 1920.0f, .scrimLeftAlpha = 0.86f,
     .scrimTopH = 156.0f, .scrimTopAlpha = 0.54f,
     .scrimBotY = 580.0f, .scrimBotAlpha = 0.78f,
-    .pageBg = 0x09090bu,
+    .pageBg = DS_BG_RGB,
     .glassFillAlpha = 0.46f, .glassEdgeAlpha = 0.20f, .glassSpecAlpha = 0.34f,
     .scaleMax = 115, .hasSubBelow = 1, .hasTop10 = 0, .usesLiquidGlass = 0,
   },

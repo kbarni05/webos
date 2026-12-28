@@ -6,6 +6,7 @@
    TV and the line carry, torrents need live peers. The scoring is the web app's, number for number. */
 #include "core/best.h"
 #include "core/i18n.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -354,13 +355,49 @@ double best_stream_mb(const Stream *s) {
   if (mb <= 0 && s->size > 0) mb = s->size / (1024.0 * 1024.0);
   return mb;
 }
+void best_dedup_key(const Stream *s, char *out, size_t cap) {
+  if (!out || !cap) return;
+  out[0] = 0;
+  if (!s) return;
+  /* Prefer exact torrent p2p://infoHash/fileIdx or videoHash when present (catches identical releases across addons) */
+  if (!strncmp(s->url, "p2p://", 6)) {
+    const char *p = s->url + 6;
+    size_t len = strcspn(p, "?#");
+    if (len > 0 && len < 80) {
+      char raw[84], lo[84];
+      snprintf(raw, sizeof raw, "%.*s", (int)len, p);
+      lower(raw, lo, sizeof lo);
+      snprintf(out, cap, "p2p:%s", lo);
+      return;
+    }
+  }
+  if (s->hash[0]) {
+    char vh[32]; lower(s->hash, vh, sizeof vh);
+    snprintf(out, cap, "vh:%s", vh);
+    return;
+  }
+  char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l);
+  const char *res = best_res_of(t), *src = best_source_of(t), *vc = best_vcodec_of(t);
+  char hd[32], au[32], grp[32]; best_hdr_of(t, hd, sizeof hd); best_audio_of(t, au, sizeof au); best_parse_group(s, grp, sizeof grp);
+  double mb = best_stream_mb(s);
+  /* Coarse size bucket absorbs GB vs GiB reporting differences across addons (e.g. 22.1 GB vs 22.2 GB) */
+  long szBucket = mb >= 2048.0 ? (long)(mb / 512.0 + 0.5) : mb > 0 ? (long)(mb / 128.0 + 0.5) : 0;
+  if (grp[0] && res[0] && szBucket > 0) {
+    snprintf(out, cap, "rel:%s|%s|%s|%s|%s|%ld", res, src, vc, hd, grp, szBucket);
+  } else if (s->filename[0]) {
+    char fn[160]; lower(s->filename, fn, sizeof fn);
+    snprintf(out, cap, "fn:%.120s", fn);
+  } else {
+    snprintf(out, cap, "url:%s", s->url);
+  }
+}
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {
   char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
   int p2p = s->p2p;
   static const char *CAM[] = { "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "tc", "telecine", "scr", "screener", "dvdscr" };
   for (size_t i = 0; i < sizeof CAM / sizeof CAM[0]; i++) if (has_word(l, CAM[i])) return 0;
-  if (!p2p) { char nt[1100], raw[1100]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt); /* debrid, not in the cloud yet */
-    if (strstr(nt, "download]") || strstr(nt, "uncached") || strstr(nt, "needs to download") || strstr(nt, "\xe2\x8f\xb3")) return 0; }
+  if (!p2p) { char nt[1280], raw[1280]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt); /* debrid, not in the cloud yet */
+    if (is_uncached_text(nt)) return 0; }
   int sd = p2p ? seeds_of(t) : -1; if (p2p && sd >= 0 && sd < 8) return 0; /* a torrent needs a healthy swarm: a thin one stalls */
   const char *rl = best_res_of(t); int r = res_n(rl), rr = r ? r : 720; char hd[32], au[32], a0[32]; best_hdr_of(t, hd, sizeof hd); best_audio_of(t, au, sizeof au);
   snprintf(a0, sizeof a0, "%s", au); { char *sp = strchr(a0, ' '); if (sp) *sp = 0; }
@@ -370,11 +407,11 @@ static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestR
   sc += strstr(l, "remux") ? 30 : (strstr(l, "bluray") || strstr(l, "blu ray") || strstr(l, "bdrip") || strstr(l, "brrip")) ? 24 : (strstr(l, "webdl") || strstr(l, "web dl") || strstr(l, "webrip") || has_word(l, "web")) ? 20 : strstr(l, "hdtv") ? 4 : 0;
   if (hd[0]) sc += c->hdr ? 12 : -10;
   int dv = has_word(l, "dv") || has_word(l, "dovi") || has_word(l, "dolby vision"); if (dv) sc += c->dv ? 20 : (strstr(l, "hdr") ? -5 : -30); /* the TV's own Dolby Vision first; without it the HDR base plays */
-  int dm = best_dts_mode(), dts = dm != 2 && strstr(au, "DTS") != NULL, thd = strstr(au, "TrueHD") != NULL, cdts = dm == 1 ? 0 : c->dts; /* DTS: Off, neither favoured nor avoided; Convert, it will be; Auto, what was found out */
-  int mute = ((dts && !cdts && dm != 1) || (thd && !c->truehd)) && !other_audio(l); /* nothing else named: the sound is the one this TV can't decode (DTS set to Convert: it will be) */
-  if ((dts && cdts) || (thd && c->truehd)) sc += 16; /* the TV decodes the special track: the best sound it can give */
+  int dm = best_dts_mode(), dts = dm != 2 && strstr(au, "DTS") != NULL, thd = strstr(au, "TrueHD") != NULL, cdts = dm == 1 ? 1 : c->dts; /* DTS: Off, neither favoured nor avoided; Convert, it will be; Auto, what was found out */
+  int mute = ((dts && !cdts) || (thd && !c->truehd)) && !other_audio(l); /* nothing else named: the sound is the one this TV can't decode (DTS set to Convert: it will be) */
+  if ((dts && cdts) || (thd && c->truehd)) sc += 16; /* the TV decodes or converts the special track */
   else if (dts || thd) sc -= 45;                       /* the file's other tracks have to stand in */
-  else if (!strcmp(a0, "EAC3")) sc += 14; else if (!strcmp(a0, "AC3")) sc += 12; else if (!strcmp(a0, "AAC")) sc += 8; else if (!strcmp(a0, "Opus") || !strcmp(a0, "FLAC")) sc -= 15;
+  else if (!strcmp(a0, "DD+") || !strcmp(a0, "EAC3")) sc += 14; else if (!strcmp(a0, "AC3")) sc += 12; else if (!strcmp(a0, "AAC")) sc += 8; else if (!strcmp(a0, "Opus") || !strcmp(a0, "FLAC")) sc -= 15;
   if (strstr(au, "Atmos")) sc += 6;
   int nodec = 0; if (has_word(l, "av1") && !c->av1) { sc -= 200; nodec = 1; } /* nothing to fall back to: the picture won't decode */
   { int ten = has_word(l, "10bit") || strstr(l, "10 bit") || has_word(l, "hi10") || has_word(l, "hi10p"), hevc = has_word(l, "x265") || has_word(l, "hevc") || has_word(l, "h265") || strstr(l, "h 265");
@@ -434,7 +471,7 @@ void best_facts(const Stream *s, const TvCaps *c, double mbps, double durMin, Be
   int ten = has_word(l, "10bit") || strstr(l, "10 bit") || has_word(l, "hi10") || has_word(l, "hi10p"), hevc = has_word(l, "x265") || has_word(l, "hevc") || has_word(l, "h265") || strstr(l, "h 265");
   int avc = has_word(l, "x264") || has_word(l, "h264") || strstr(l, "h 264") || has_word(l, "avc"), hi10 = (has_word(l, "hi10") || has_word(l, "hi10p") || (ten && avc)) && !hevc;
   int maxr = c->maxRes ? c->maxRes : 1080;
-  int unc = 0; if (!p2p) { char nt[1100], raw[1100]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt); unc = strstr(nt, "download]") || strstr(nt, "uncached") || strstr(nt, "needs to download") || strstr(nt, "\xe2\x8f\xb3"); }
+  int unc = 0; if (!p2p) { char nt[1280], raw[1280]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt); unc = is_uncached_text(nt); }
   int dm = best_dts_mode(), dts = dm != 2 && strstr(au, "DTS") != NULL, thd = strstr(au, "TrueHD") != NULL, cdts = dm == 1 ? 1 : c->dts, mute = ((dts && !cdts) || (thd && !c->truehd)) && !other_audio(l);
   double need = mb ? mb * 8 / (durMin * 60) * (p2p ? 1.6 : 1.15) : 0, /* (the pick's own headroom: the warning agrees with it) */ line = mbps > 0 ? mbps : 0, cap = p2p ? (line > 0 ? fmin(line, sd > 0 ? 2 + sd * 0.8 : 4) : (sd > 0 ? 2 + sd * 0.8 : 0)) : line;
   char rb[16]; snprintf(rb, sizeof rb, "%dp", maxr >= 2160 ? 2160 : maxr);
@@ -793,6 +830,16 @@ static unsigned long long url_hash(const char *u) { unsigned long long h = 14695
 void best_skip(const char *url) { if (url && *url) skipped[nSkipped++ % 24] = url_hash(url); }
 static int was_skipped(const Stream *s) { unsigned long long h = url_hash(s->url); for (int i = 0; i < nSkipped && i < 24; i++) if (skipped[i] == h) return 1; return 0; }
 static struct { unsigned tok; int on, done, fin, wait, said3, t12, t30, dur; double t0; char type[16], vid[SB_VID]; Stream *all; int n, cap; BestStatusCb status; BestDoneCb cb; void *ud; } F;
+/* In-memory failover pool: retains the last fetched stream list for 10 min so autoTryNext failover switches in <50ms without re-querying every addon */
+static struct { char type[16], vid[SB_VID]; Stream *all; int n; double at; } FPOOL;
+static void fpool_save(const char *type, const char *vid, const Stream *all, int n) {
+  if (!all || n <= 0) return;
+  free(FPOOL.all); FPOOL.all = malloc((size_t)n * sizeof *FPOOL.all);
+  if (!FPOOL.all) { FPOOL.n = 0; return; }
+  memcpy(FPOOL.all, all, (size_t)n * sizeof *FPOOL.all);
+  FPOOL.n = n; FPOOL.at = app_now();
+  snprintf(FPOOL.type, sizeof FPOOL.type, "%s", type); snprintf(FPOOL.vid, sizeof FPOOL.vid, "%s", vid);
+}
 static void flow_end(void) { F.on = 0; free(F.all); F.all = NULL; F.n = F.cap = 0; }
 static void say(void) {
   if (!F.on || F.fin || !F.status) return; int slow = F.wait > 0 && app_now() - F.t0 > 2.8; char t[256], n[16]; /* only when it takes a while: some addons are slow */
@@ -804,11 +851,23 @@ static void say(void) {
 static void decide(int force) {
   if (!F.on || F.fin) return;
   double el = app_now() - F.t0;
-  if (!F.done && !force && el < 10) return;
+  /* Latency-aware early-exit quorum: after 3.2s, if >=5 streams arrived and we already have a strong cached match at panel res, start immediately instead of blocking 10s on slow addons */
+  int earlyQuorum = 0;
+  if (!F.done && !force && el >= 3.2 && el < 10.0 && F.n >= 5) {
+    const Stream **ql = malloc((size_t)F.n * sizeof *ql); int nq = 0;
+    if (ql) {
+      for (int i = 0; i < F.n; i++) if (!was_skipped(&F.all[i])) ql[nq++] = &F.all[i];
+      BestRate qr; best_set_show_ctx(!strcmp(F.type, "series") ? F.vid : NULL);
+      const Stream *qb = best_pick(ql, nq, F.dur, NULL, -1, &qr); best_set_show_ctx(NULL); free(ql);
+      if (qb && !qb->p2p && best_stream_cached(qb) && !qr.mute && !qr.nodec && qr.sc >= 420.0) earlyQuorum = 1;
+    }
+  }
+  if (!F.done && !force && !earlyQuorum && el < 10) return;
   const Stream **l = F.n ? malloc(F.n * sizeof *l) : NULL; int nl = 0; for (int i = 0; i < F.n; i++) if (!was_skipped(&F.all[i])) l[nl++] = &F.all[i]; /* never one that just failed */
   BestRate r; best_set_show_ctx(!strcmp(F.type, "series") ? F.vid : NULL); const Stream *b = best_pick(l, nl, F.dur, NULL, -1, &r); best_set_show_ctx(NULL); free(l);
   if (!b) { if (!F.done && el < 30) return; F.fin = 1; BestDoneCb cb = F.cb; void *ud = F.ud; fprintf(stderr, "[best] nothing suits this TV (%d streams)\n", F.n); flow_end(); if (cb) cb(NULL, NULL, ud); return; }
-  F.fin = 1; char info[2048]; best_stream_info(b, info, sizeof info); if (strlen(info) > 160) info[160] = 0; fprintf(stderr, "[best] %s | %s\n", r.sum, info);
+  F.fin = 1; fpool_save(F.type, F.vid, F.all, F.n);
+  char info[2048]; best_stream_info(b, info, sizeof info); if (strlen(info) > 160) info[160] = 0; fprintf(stderr, "[best] %s%s | %s\n", earlyQuorum ? "[fast-quorum] " : "", r.sum, info);
   if (F.status) F.status(r.sum, F.ud);
   Stream pick = *b; r.s = &pick; BestDoneCb cb = F.cb; void *ud = F.ud; flow_end(); if (cb) cb(&pick, &r, ud);
 }
@@ -828,7 +887,26 @@ unsigned best_choose(const char *type, const char *vid, int durMin, BestStatusCb
   { char au[16]; snprintf(au, sizeof au, "%s", store_get("defaultAudioTrack", "")); if (!au[0] || !strcmp(au, "orig")) best_pref_lang_code(au, sizeof au); best_set_langs(au, store_get("subsLang", "")); } /* the user's audio and subtitle languages, for this choice */
   F.tok = ++tokN; F.on = 1; F.wait = -1; F.t0 = app_now(); F.dur = durMin > 0 ? durMin : 100; F.status = status; F.cb = done; F.ud = ud;
   snprintf(F.type, sizeof F.type, "%s", type); snprintf(F.vid, sizeof F.vid, "%s", vid);
-  unsigned tok = F.tok; say();
+  unsigned tok = F.tok;
+  /* Instant in-memory failover: if we already fetched streams for this exact video recently and unskipped candidates remain, pick the next best immediately! */
+  if (FPOOL.all && FPOOL.n > 0 && app_now() - FPOOL.at < 600.0 && !strcmp(FPOOL.type, type) && !strcmp(FPOOL.vid, vid) && best_caps()) {
+    const Stream **l = malloc((size_t)FPOOL.n * sizeof *l); int nl = 0;
+    if (l) {
+      for (int i = 0; i < FPOOL.n; i++) if (!was_skipped(&FPOOL.all[i])) l[nl++] = &FPOOL.all[i];
+      if (nl > 0) {
+        BestRate r; best_set_show_ctx(!strcmp(type, "series") ? vid : NULL);
+        const Stream *b = best_pick(l, nl, F.dur, NULL, -1, &r); best_set_show_ctx(NULL); free(l);
+        if (b) {
+          fprintf(stderr, "[best] instant failover from memory pool (%d candidates): %s\n", nl, r.sum);
+          if (status) status(r.sum, ud);
+          Stream pick = *b; r.s = &pick; flow_end();
+          if (done) done(&pick, &r, ud);
+          return tok;
+        }
+      } else free(l);
+    }
+  }
+  say();
   best_caps_probe(on_caps, (void *)(uintptr_t)tok);
   return tok;
 }
@@ -841,14 +919,13 @@ void best_tick(void) {
   if (cr) caps_landed(&c, csure, ccfg);
   if (sr) speed_landed(sok, mb);
   if (F.on) { double el = app_now() - F.t0;
-    if (!F.said3 && el >= 3) { F.said3 = 1; say(); }
+    if (!F.said3 && el >= 3.2) { F.said3 = 1; say(); decide(0); }
     if (F.on && !F.t12 && el >= 10.1) { F.t12 = 1; decide(0); }
     if (F.on && !F.t30 && el >= 30.1) { F.t30 = 1; decide(1); } }
 }
 #endif
 
 /* ---- formats this TV refused (see best.h) ---- */
-static const char *const FMT_KEY[5] = { "refAv1", "refHevc10", "refDv", "ref4k", "refHdr" };
 static int fmt_bit(int fmt) { for (int i = 0; i < 5; i++) if (fmt == 1 << i) return i; return -1; }
 const char *best_fmt_word(int fmt) { static const char *const W[5] = { "AV1", "HEVC 10-bit", "Dolby Vision", "4K", "HDR" }; int b = fmt_bit(fmt); return b >= 0 ? W[b] : "?"; }
 int best_fmt_of(const char *label) {
@@ -864,6 +941,7 @@ int best_fmt_of(const char *label) {
 int best_fmt_blame(const char *label) { int f = best_fmt_of(label);
   if (f & FMT_AV1) return FMT_AV1; if ((f & FMT_DV) && !(f & FMT_HDR)) return FMT_DV; if (f & FMT_HEVC10) return FMT_HEVC10; if (f & FMT_HDR) return FMT_HDR; if (f & FMT_4K) return FMT_4K; return 0; }
 #ifndef SB_BEST_PURE
+static const char *const FMT_KEY[5] = { "refAv1", "refHevc10", "refDv", "ref4k", "refHdr" };
 static int fmt_count(int b) { return (int)js_num(store_node("tvCaps2"), FMT_KEY[b], 0); }
 static void fmt_set(int b, int v) { const cJSON *o = store_node("tvCaps2"); cJSON *n = cJSON_IsObject(o) ? cJSON_Duplicate(o, 1) : cJSON_CreateObject(); if (!n) return;
   cJSON_DeleteItemFromObjectCaseSensitive(n, FMT_KEY[b]); if (v > 0) cJSON_AddNumberToObject(n, FMT_KEY[b], v); store_set_node("tvCaps2", n); capsKnown = -1; } /* (the caps read again with it) */
