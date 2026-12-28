@@ -6,12 +6,12 @@
   <img src="docs/platform-lg.svg" height="72" alt="LG" align="middle">
 </p>
 
-<h1 align="center">Stremio Origin for LG webOS (Enhanced Fork)</h1>
+<h1 align="center">Stremio Origin 2.0 for LG webOS (Enhanced Fork)</h1>
 
-<p align="center">A native app for Stremio addons, written in C — extended with end-to-end encrypted cloud sync, smart stream filters, Parents Guide 2.0, Profiles 2.0, HTTP/2 + ETag caching, and an 8-stop Accent Liquid-Glass Player Studio.</p>
+<p align="center">A native C11 + GLES2 + Clay app for Stremio addons — featuring Obsidian Optics 2.0, Dual-Kawase frosted glass, Unified StreamPicker 2.0, bidirectional multi-tracker &amp; encrypted Cloud Sync 2.0, subtitle-grounded X-Ray AI, and a tabbed Phone Companion PWA.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v1.2.76)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v2.0.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;
@@ -36,9 +36,9 @@ LG TVs on **webOS 3 or later (ARM)**.
 
 ---
 
-## Highlights & Enhancements in This Fork (`v1.2.57`)
+## Highlights & Enhancements in This Fork (`v2.0.0`)
 
-See [CHANGELOG.md](CHANGELOG.md) for the recent release notes (v1.2.52 – v1.2.56).
+See [CHANGELOG.md](CHANGELOG.md) for the full Stremio Origin 2.0 release notes.
 
 ### Latest upgrades (v1.2.48 – v1.2.55)
 - **Detail page & typography refresh:** unified cinema-scrim detail page, pre-play Parents Guide / profanity pills with age certification, editorial Source Sans 3 default font (IBM Plex Sans, Open Sans & Inter selectable live), larger readable synopses and episode descriptions, character roles on cast portraits, and clean cast rows that never overlap the cover.

@@ -147,9 +147,10 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   if (def) *def = ""; return 0; }
 static int lookList, openLookList; /* Appearance as the plain list (else two rows: Home Studio, All options as a list) */
 #define NCAT 20
-#define MAXROWS 48
+#define MAXROWS 64
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[42], playS[16], subS[16], audS[8], pgS[4], dispS[8], remS[16], netS[12], syncS[16], lookS[12], langS[44], langOpt, keyS[10], traktS[24], addonS[44], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[42], subBase[12], audBase[6], pgBase[4], dispBase[8];
+static Setting playS[32], subS[28], dispS[16], syncS[32], lookS[12], langS[44], langOpt, traktS[24], addonS[60], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -186,13 +187,15 @@ static struct {
 } S;
 static void set_s(Setting *s, const char *k, const char *lb, const char *ds, const Opt *o, int n, const char *d) { memset(s, 0, sizeof *s); snprintf(s->k, sizeof s->k, "%s", k); snprintf(s->lb, sizeof s->lb, "%s", lb); snprintf(s->ds, sizeof s->ds, "%s", ds ? ds : ""); s->opts = o; s->nopts = n; s->d = d; }
 static void set_act(Setting *s, const char *k, const char *lb, const char *ds) { set_s(s, k, lb, ds, NULL, 0, ""); s->action = 1; }
+static int iUsb = 6, iKeys = 0; /* row indices for deep-links (USB notice & Keys) */
+static void ts_row(void);
 /* a switch per addon: on or off for the profile in use (core/stremio.c sb_addon_on) */
 static int addon_opts(void) {
   int n = 0; cJSON *l = sb_addons(); const cJSON *a;
-  set_act(&addonS[n++], "__sync", "Sync addons now", "Fetch your addon list from your account");
+  set_act(&addonS[n], "__sync", "Sync addons now", "Fetch your addon list from your account"); addonS[n++].sec = "Installed addons";
   set_act(&addonS[n++], "__ahTest", sb_addon_health_probing() ? "Testing addons…" : "Test all addons", "Ping every enabled addon to measure response time and health");
   set_act(&addonS[n++], "__ahReset", "Reset addon health", "Clear paused status and retry slow or failing addons immediately");
-  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 44) continue;
+  if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 50) continue;
     char key[160], ak[150]; sb_addon_key(a, ak, sizeof ak); snprintf(key, sizeof key, "adOn_%s", ak);
     Setting *s = &addonS[n++]; set_s(s, key, nm, "", OO, 2, "true"); s->raw = 1;
     char ds[200] = ""; const char *ver = js_str(m, "version", ""); if (*ver) snprintf(ds, sizeof ds, "v%s", ver);
@@ -220,6 +223,15 @@ static int addon_opts(void) {
     if (sb_addon_on(a)) snprintf(s->ds, sizeof s->ds, "%s", ds);
     else if (profiles_on() && profiles_count() > 1 && profiles_get(profiles_active()) && profiles_get(profiles_active())->name[0]) { char nm[64]; profiles_short(profiles_get(profiles_active())->name, nm, sizeof nm); snprintf(s->ds, sizeof s->ds, "%s", T1("Off for {name} only", "name", nm)); } /* (off for this person: their other profiles keep it) */
     else snprintf(s->ds, sizeof s->ds, "%s", T("Off on this TV only")); } /* (one profile: it stays this TV's choice) */
+  if (n + 7 <= 60 && playBase[31].k[0]) {
+    addonS[n] = playBase[31]; addonS[n++].sec = "Catalogs & network";
+    addonS[n] = playBase[26]; addonS[n++].sec = NULL;
+    addonS[n] = playBase[20]; addonS[n++].sec = NULL;
+    addonS[n] = playBase[19]; addonS[n++].sec = "Torrents & USB";
+    addonS[n] = playBase[13]; addonS[n++].sec = NULL;
+    ts_row(); addonS[n] = playBase[14]; addonS[n++].sec = NULL;
+    iUsb = n; addonS[n] = playBase[5]; addonS[n++].sec = NULL;
+  }
   return n;
 }
 /* the user's own keys, added from the phone: TMDB (titles and descriptions in the app's language, its reviews) and
@@ -236,21 +248,26 @@ static int lang_opts(void) {
   if (!tmdb_builtin()) set_act(&langS[n++], "__keys", "Titles and descriptions", tmdbOn ? "In the app\xe2\x80\x99s language, from TMDB (under Keys)" : "Only in English. Add a TMDB key under Keys");
   return n;
 }
-static int keys_opts(void) {
-  int n = 0; tmdbOn = tmdb_has_key(); traktOn = trakt_has_key();
-  if (!tmdb_builtin()) set_act(&keyS[n++], "__tmdb", "Titles and descriptions", tmdbOn ? "In the app\xe2\x80\x99s language, from TMDB. OK to change the key" : "Only in English. OK to add a TMDB key from your phone");
-  if (tmdbOn && !tmdb_builtin()) set_act(&keyS[n++], "__tmdbOff", "Remove the TMDB key", "Titles and descriptions go back to English");
-  if (!trakt_builtin()) set_act(&keyS[n++], "__trakt", "Ratings and reviews", traktOn ? "The rating, its spread and people\xe2\x80\x99s comments, from Trakt. OK to change the id" : "OK to add a Trakt client id from your phone");
-  if (traktOn && !trakt_builtin()) set_act(&keyS[n++], "__traktOff", "Remove the Trakt id", "Ratings and comments from the other sources alone");
+static int append_keys_opts(Setting *dst, int n, int max) {
+  tmdbOn = tmdb_has_key(); traktOn = trakt_has_key();
+  iKeys = n;
+  int start = n;
+  if (!tmdb_builtin() && n < max) set_act(&dst[n++], "__tmdb", "Titles and descriptions", tmdbOn ? "In the app\xe2\x80\x99s language, from TMDB. OK to change the key" : "Only in English. OK to add a TMDB key from your phone");
+  if (tmdbOn && !tmdb_builtin() && n < max) set_act(&dst[n++], "__tmdbOff", "Remove the TMDB key", "Titles and descriptions go back to English");
+  if (!trakt_builtin() && n < max) set_act(&dst[n++], "__trakt", "Ratings and reviews", traktOn ? "The rating, its spread and people\xe2\x80\x99s comments, from Trakt. OK to change the id" : "OK to add a Trakt client id from your phone");
+  if (traktOn && !trakt_builtin() && n < max) set_act(&dst[n++], "__traktOff", "Remove the Trakt id", "Ratings and comments from the other sources alone");
   /* the AI companion: BYOK, off until a key is added; nothing runs or is asked without one */
   if (ai_enabled()) {
     static char aiSub[140];
     snprintf(aiSub, sizeof aiSub, "%s  \xc2\xb7  %s", ai_provider_label(), ai_model());
-    set_act(&keyS[n++], "__ai", "AI assistant", aiSub);
-    set_act(&keyS[n++], "__aiNext", "Switch AI preset", "Cycle through Gemini, OpenAI, OpenRouter, Groq, Ollama presets");
-    set_act(&keyS[n++], "__aiTest", "Test the AI connection", "Ask it one short question and see its answer");
-    set_act(&keyS[n++], "__aiOff", "Turn off the AI assistant", "Removes its key from this TV");
-  } else set_act(&keyS[n++], "__ai", "AI assistant", "Add a key from your phone: Gemini, OpenAI-compatible or a local Ollama");
+    if (n < max) set_act(&dst[n++], "__ai", "AI assistant", aiSub);
+    if (n < max) set_act(&dst[n++], "__aiNext", "Switch AI preset", "Cycle through Gemini, OpenAI, OpenRouter, Groq, Ollama presets");
+    if (n < max) set_act(&dst[n++], "__aiTest", "Test the AI connection", "Ask it one short question and see its answer");
+    if (n < max) set_act(&dst[n++], "__aiOff", "Turn off the AI assistant", "Removes its key from this TV");
+  } else if (n < max) {
+    set_act(&dst[n++], "__ai", "AI assistant", "Add a key from your phone: Gemini, OpenAI-compatible or a local Ollama");
+  }
+  if (n > start) dst[start].sec = "API keys & AI";
   return n;
 }
 /* Tracking hub: 6 branded tracker account cards (Trakt, SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB)
@@ -306,7 +323,6 @@ static void play_layout(void);
 static void trakt_relayout(void) { play_layout(); S.dirty = 1; }
 static void on_tracker_card(int connected, void *ud) { (void)connected; (void)ud; trakt_relayout(); }
 static void trakt_go(void); /* (Trakt's card: further down) */
-static int iUsb = 5; /* the USB row's place in Playback */
 static int trakt_card_check(void *ud) { (void)ud; int r = scrobble_link_poll(); if (r == 1) { traktrows_forget(); tw_forget(); board_invalidate(); } /* (connected: Trakt's rows on Home, never another account's kept copy first) */ if (r < 0) { if (scrobble_link_error()[0]) toast(scrobble_link_error(), 3000, NULL); qrcard_close(); } return r == 1; } /* (cancelled: nothing to say) */
 static void trakt_card_closed(void *ud) { (void)ud; scrobble_link_cancel(); trakt_relayout(); }
 static void trakt_code_ready(int ok, void *ud) {
@@ -317,7 +333,8 @@ static void trakt_code_ready(int ok, void *ud) {
   o.doneTitle = T("Connected to Trakt"); o.doneSub = NULL; o.doneHold = 1.8f; o.onClose = trakt_card_closed;
   qrcard_show(&o);
 }
-static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { cats[i].n = keys_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
+static int sync_opts(void);
+static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == syncS) { cats[i].n = sync_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
 static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); if (on) toast(T("Titles and descriptions in your language"), 2000, NULL); }
 static int traktAutoLink;
 static void on_trakt_card(int on, void *ud) { (void)ud; int autoGo = traktAutoLink; traktAutoLink = 0; if (on == traktOn && !autoGo) return; relang(); if (on && autoGo) { trakt_go(); return; } if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
@@ -355,6 +372,7 @@ static int sync_opts(void) {
     Setting *ho = &syncS[n++]; set_act(ho, "__handoffGo", lb, ds); ho->raw = 1; ho->sec = "Device handoff";
     set_act(&syncS[n++], "__handoffDismiss", "Dismiss handoff", "Clear the pending resume offer from your other device");
   }
+  set_act(&syncS[n], "__phoneHub", "Phone Companion", "Scan one QR code to search, send links and configure all keys from your phone"); syncS[n++].sec = "Phone companion";
   char ss[180]; setsync_status(ss, sizeof ss);
   Setting *cs = &syncS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1; cs->sec = "Cloud settings sync";
   if (setsync_configured()) {
@@ -368,10 +386,11 @@ static int sync_opts(void) {
   }
   Setting *bk = &syncS[n++]; set_act(bk, "__backup", "Backup / Restore settings", "Export or restore settings JSON from your phone"); bk->sec = "Local backup";
   set_act(&syncS[n++], "__snapSave", "Save restore point", "Keep a local snapshot of your current settings (last 3 kept)");
-  if (setsync_snapshot_count() > 0 && n < 16) {
+  if (setsync_snapshot_count() > 0 && n < 24) {
     char sl[96]; setsync_snapshot_label(0, sl, sizeof sl);
     Setting *sr = &syncS[n++]; set_act(sr, "__snapRest", T("Restore previous snapshot"), sl); sr->raw = 1;
   }
+  n = append_keys_opts(syncS, n, 32);
   return n;
 }
 static int about_opts(void) {
@@ -404,7 +423,7 @@ static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_a
 static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
-  /* Playback: Streams & quality + Binge & progress */
+  /* Playback & Remote: Streams & quality + Binge & progress + OLED care & night + Remote & shortcuts */
   playS[n] = playBase[4]; playS[n++].sec = "Streams & quality";
   if (best_on() && !home_rows_only()) { playS[n] = playBase[15]; playS[n++].sec = NULL; }
   playS[n] = playBase[32]; playS[n++].sec = NULL;
@@ -416,33 +435,40 @@ static void play_layout(void) {
   playS[n] = playBase[25]; playS[n++].sec = NULL;
   playS[n] = playBase[28]; playS[n++].sec = NULL;
   playS[n] = playBase[29]; playS[n++].sec = NULL;
+  playS[n] = playBase[37]; playS[n++].sec = "OLED care & night";
+  playS[n] = playBase[38]; playS[n++].sec = NULL;
+  playS[n] = playBase[17]; playS[n++].sec = NULL;
+  playS[n] = playBase[30]; playS[n++].sec = NULL;
+  playS[n] = playBase[33]; playS[n++].sec = NULL;
+  playS[n] = playBase[16]; playS[n++].sec = "Remote & shortcuts";
+  playS[n] = playBase[39]; playS[n++].sec = NULL; /* confirmExitPlay */
+  playS[n] = playBase[18]; playS[n++].sec = NULL;
+  playS[n] = playBase[21]; playS[n++].sec = NULL;
+  playS[n] = playBase[22]; playS[n++].sec = NULL;
+  playS[n] = playBase[23]; playS[n++].sec = NULL;
+  playS[n] = playBase[24]; playS[n++].sec = NULL;
   set_count(playS, n);
-  /* Remote & Night Mode: OLED Care + Night comfort + Remote & shortcuts */
+  /* Subtitles & Audio: Subtitles + Audio & lip-sync + TV sounds + Parents guide */
   n = 0;
-  remS[n] = playBase[37]; remS[n++].sec = "OLED care & night";
-  remS[n] = playBase[38]; remS[n++].sec = NULL;
-  remS[n] = playBase[17]; remS[n++].sec = NULL;
-  remS[n] = playBase[30]; remS[n++].sec = NULL;
-  remS[n] = playBase[33]; remS[n++].sec = NULL;
-  remS[n] = playBase[16]; remS[n++].sec = "Remote & shortcuts";
-  remS[n] = playBase[39]; remS[n++].sec = NULL; /* confirmExitPlay */
-  remS[n] = playBase[18]; remS[n++].sec = NULL;
-  remS[n] = playBase[21]; remS[n++].sec = NULL;
-  remS[n] = playBase[22]; remS[n++].sec = NULL;
-  remS[n] = playBase[23]; remS[n++].sec = NULL;
-  remS[n] = playBase[24]; remS[n++].sec = NULL;
-  set_count(remS, n);
-  /* Content & Network: Catalogs & display + Addons & torrents */
+  for (int i = 0; i < 11; i++) subS[n++] = subBase[i];
+  subS[n] = audBase[0]; subS[n++].sec = "Audio & lip-sync";
+  subS[n] = audBase[1]; subS[n++].sec = NULL;
+  subS[n] = audBase[2]; subS[n++].sec = NULL;
+  subS[n] = audBase[3]; subS[n++].sec = "TV sounds";
+  if (strcmp(store_get("uiSound", "true"), "false")) { subS[n] = audBase[4]; subS[n++].sec = NULL; }
+  subS[n] = pgBase[0]; subS[n++].sec = "Parents guide";
+  subS[n] = pgBase[1]; subS[n++].sec = NULL;
+  subS[n] = pgBase[2]; subS[n++].sec = NULL;
+  subS[n] = pgBase[3]; subS[n++].sec = NULL;
+  set_count(subS, n);
+  /* Display & Presets: 1-click TV Presets + Typography & glass + Player ambient light + Clock & screensaver */
   n = 0;
-  netS[n] = playBase[31]; netS[n++].sec = "Catalogs & display";
-  netS[n] = playBase[26]; netS[n++].sec = NULL;
-  netS[n] = playBase[20]; netS[n++].sec = NULL;
-  netS[n] = playBase[27]; netS[n++].sec = NULL;
-  netS[n] = playBase[19]; netS[n++].sec = "Addons & torrents";
-  netS[n] = playBase[13]; netS[n++].sec = NULL;
-  ts_row(); netS[n] = playBase[14]; netS[n++].sec = NULL;
-  iUsb = n; netS[n] = playBase[5]; netS[n++].sec = NULL;
-  set_count(netS, n);
+  set_act(&dispS[n], "__preOled", "OLED Cinema preset", "Liquid glass, cinema ambient light, 75% HDR subtitles and pixel shift"); dispS[n++].sec = "1-click TV presets";
+  set_act(&dispS[n++], "__preNight", "Night Comfort preset", "30% night dimmer, warm amber filter, 55% HDR subtitles and 60 min sleep timer");
+  set_act(&dispS[n++], "__preEco", "Low-Power TV preset", "Solid panes, fast motion, ambient light and background trailers off");
+  for (int i = 0; i < 8; i++) dispS[n++] = dispBase[i];
+  dispS[n] = playBase[27]; dispS[n++].sec = NULL; /* secondClock */
+  set_count(dispS, n);
   if (home_edit_available() && !lookList) { /* two rows: the studio on Home (at its far end: Press [yellow] on Home), and every setting as a list (screen readers, an empty Home, a remote without colour keys) */
     n = 0; set_act(&lookS[n++], "__homeEdit", home_rows_only() ? "Arrange rows" : "Home Studio", home_rows_only() ? "" : "Change how Home looks, on Home itself"); set_act(&lookS[n++], "__lookList", "All options as a list", "");
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = NULL; set_count(lookS, n); }
@@ -450,9 +476,9 @@ static void play_layout(void) {
     lookS[n++] = playBase[3]; if (on) { if (!home_rows_only()) lookS[n++] = lookB[3]; lookS[n++] = playBase[6]; lookS[n++] = lookB[4]; lookS[n++] = lookB[5]; } /* (Where: the LG face's own; a rows-only face's trailer plays behind Home) */ /* (where they play, volume, start delay and auto-fullscreen, right under them while they are on) */
     for (int i = 0; i < ncat; i++) if (cats[i].opts == lookS) cats[i].prev = "look"; set_count(lookS, n); }
   set_count(traktS, trakt_opts());
+  set_count(addonS, addon_opts());
   set_count(syncS, sync_opts());
   set_count(supS, about_opts());
-  set_count(audS, strcmp(store_get("uiSound", "true"), "false") ? 5 : 4); /* the sound level: its last row, only while the sounds are on */
 }
 static void usb_row(void) {
   Setting *s = &playBase[5]; UsbDrive d; usbSeen = usb_serial();
@@ -521,64 +547,64 @@ static void build(void) {
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
-  /* Subtitles (dedicated category: Languages & filtering + Appearance & timing) */
-  set_s(&subS[0], "subsLang", "Default subtitles", "Chosen by itself when a film starts", LANG_OPTS, NLANGOPTS, "eng"); subS[0].sec = "Languages & filtering";
+  /* Subtitles (base options merged with Audio & Parents guide in Subtitles & Audio) */
+  set_s(&subBase[0], "subsLang", "Default subtitles", "Chosen by itself when a film starts", LANG_OPTS, NLANGOPTS, "eng"); subBase[0].sec = "Languages & filtering";
   { static const Opt SM[] = { { "smart", "Smart (Forced on matching audio)" }, { "all", "All subtitles" }, { "forced", "Forced only" } };
-    set_s(&subS[1], "subsMode", "Subtitle preference", "Smart picks forced subtitles when audio matches your language, and full subtitles otherwise (File → Addons → OpenSubtitles)", SM, 3, "smart"); }
+    set_s(&subBase[1], "subsMode", "Subtitle preference", "Smart picks forced subtitles when audio matches your language, and full subtitles otherwise (File → Addons → OpenSubtitles)", SM, 3, "smart"); }
   { static const Opt SF[] = { { "all", "All" }, { "def", "Default language only" }, { "def+eng", "Default + English" }, { "eng", "English" }, { "eng,fre,gre", "English, French, Greek" }, { "eng,spa", "English, Spanish" }, { "eng,ara", "English, Arabic" }, { "eng,heb", "English, Hebrew" }, { "eng,ger", "English, German" }, { "eng,ita", "English, Italian" }, { "eng,por", "English, Portuguese" }, { "eng,tur", "English, Turkish" }, { "eng,dut", "English, Dutch" }, { "eng,pol", "English, Polish" }, { "eng,rum", "English, Romanian" }, { "eng,rus", "English, Russian" } };
-    set_s(&subS[2], "subsTrayFilter", "Subtitles shown", "Filter the subtitle tray to only chosen languages", SF, (int)(sizeof SF / sizeof SF[0]), "all"); }
-  set_s(&subS[3], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, "");
+    set_s(&subBase[2], "subsTrayFilter", "Subtitles shown", "Filter the subtitle tray to only chosen languages", SF, (int)(sizeof SF / sizeof SF[0]), "all"); }
+  set_s(&subBase[3], "subsDualLang", "Secondary subtitles (dual)", "Show a second subtitle language at the top of the screen", LANG_OPTS, NLANGOPTS, "");
   { static const Opt HIO[] = { { "any", "Any" }, { "nohi", "Prefer non-HI" }, { "hi", "Prefer HI / SDH" } };
-    set_s(&subS[4], "subsHiPref", "Hearing-impaired (SDH/CC)", "Auto-selection preference for SDH / closed-caption tracks", HIO, 3, "any"); }
-  set_s(&subS[5], "subsStripHi", "Clean HI / SDH subtitles", "Strip [music], (sound effects) and speaker tags from text subtitles", OO, 2, "false");
+    set_s(&subBase[4], "subsHiPref", "Hearing-impaired (SDH/CC)", "Auto-selection preference for SDH / closed-caption tracks", HIO, 3, "any"); }
+  set_s(&subBase[5], "subsStripHi", "Clean HI / SDH subtitles", "Strip [music], (sound effects) and speaker tags from text subtitles", OO, 2, "false");
   { static const Opt SA[] = { { "auto", "Auto" }, { "center", "Center" }, { "left", "Left" }, { "right", "Right" } };
-    set_s(&subS[6], "subsAlign", "Subtitle alignment", "Auto right-aligns Hebrew, Arabic, Persian and Urdu; centers other languages", SA, 4, "auto"); subS[6].sec = "Appearance & timing"; }
+    set_s(&subBase[6], "subsAlign", "Subtitle alignment", "Auto right-aligns Hebrew, Arabic, Persian and Urdu; centers other languages", SA, 4, "auto"); subBase[6].sec = "Appearance & timing"; }
   { static const Opt OWO[] = { { "1", "1 px" }, { "2", "2 px" }, { "3", "3 px" }, { "4", "4 px" } };
-    set_s(&subS[7], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
+    set_s(&subBase[7], "subsOutlineW", "Subtitle outline thickness", "Border width around subtitle text", OWO, 4, "2"); }
   { static const Opt SHO[] = { { "off", "Off" }, { "soft", "Soft" }, { "strong", "Strong" } };
-    set_s(&subS[8], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
+    set_s(&subBase[8], "subsShadow", "Subtitle drop shadow", "Extra shadow behind subtitle text for bright HDR scenes", SHO, 3, "off"); }
   { static const Opt DSO[] = { { "0.1", "0.1 s" }, { "0.25", "0.25 s" }, { "0.5", "0.5 s" }, { "1.0", "1.0 s" } };
-    set_s(&subS[9], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
-  set_s(&subS[10], "subsAutoSync", "Auto-sync downloaded subtitles", "Automatically line up external subtitles with the video when chosen", OO, 2, "true");
+    set_s(&subBase[9], "subDelayStep", "Subtitle delay step", "How much each press adjusts subtitle timing", DSO, 4, "0.25"); }
+  set_s(&subBase[10], "subsAutoSync", "Auto-sync downloaded subtitles", "Automatically line up external subtitles with the video when chosen", OO, 2, "true");
   /* a subtitle height kept as one of the old six steps carries over to the % the player and its studio use */
   if (!store_get("subsPosPct", "")[0]) { static const int OLD[6] = { 3, 8, 13, 18, 23, 28 }; int i = atoi(store_get("subsPosition", "1")); char b[8]; snprintf(b, sizeof b, "%d", OLD[i < 0 || i > 5 ? 1 : i]); store_set("subsPosPct", b); }
-  /* Parents guide (dedicated category: the notice, spoilers, the meter and its colours) */
+  /* Parents guide (merged into Subtitles & Audio) */
   { static const Opt PN[] = { { "full", "Full card" }, { "compact", "Compact pill" }, { "off", "Off" } };
-    set_s(&pgS[0], "pgNotice", "Startup viewer notice", "An age and the reasons as a film starts, or nothing", PN, 3, "full"); pgS[0].sec = "Notice"; }
+    set_s(&pgBase[0], "pgNotice", "Startup viewer notice", "An age and the reasons as a film starts, or nothing", PN, 3, "full"); }
   { static const Opt SPO[] = { { "blur", "Blur until revealed" }, { "show", "Show" }, { "hide", "Hide" } };
-    set_s(&pgS[1], "pgSpoilers", "Spoiler examples", "What the guide does with examples marked as spoilers", SPO, 3, "blur"); }
+    set_s(&pgBase[1], "pgSpoilers", "Spoiler examples", "What the guide does with examples marked as spoilers", SPO, 3, "blur"); }
   { static const Opt MET[] = { { "segments", "Segments" }, { "bar", "Bar" }, { "dots", "Dots" } };
-    set_s(&pgS[2], "pgMeter", "Intensity meter", "How each category's level is drawn", MET, 3, "segments"); pgS[2].sec = "Look"; }
+    set_s(&pgBase[2], "pgMeter", "Intensity meter", "How each category's level is drawn", MET, 3, "segments"); }
   { static const Opt COL[] = { { "severity", "Severity colours" }, { "accent", "Accent colour" } };
-    set_s(&pgS[3], "pgColors", "Guide colours", "Green to red by what people voted, or the app's accent", COL, 2, "severity"); }
-  /* Audio (dedicated category: Track & lip-sync + TV sounds) */
+    set_s(&pgBase[3], "pgColors", "Guide colours", "Green to red by what people voted, or the app's accent", COL, 2, "severity"); }
+  /* Audio (merged into Subtitles & Audio) */
   { static Opt AUDO[NLANGOPTS]; AUDO[0].v = "orig"; AUDO[0].lb = "Original"; for (int i = 1; i < NLANGOPTS; i++) AUDO[i] = LANG_OPTS[i];
     if (!store_get("audOrigDone", NULL)) { if (strcmp(store_get("enableDefaultAudioTrack", "false"), "true")) store_set("defaultAudioTrack", "orig"); store_set("audOrigDone", "1"); }
-    set_s(&audS[0], "defaultAudioTrack", "Default audio language", "Automatically pick this audio language, or Original for each film\xe2\x80\x99s own", AUDO, NLANGOPTS, "orig"); audS[0].sec = "Track & lip-sync"; }
+    set_s(&audBase[0], "defaultAudioTrack", "Default audio language", "Automatically pick this audio language, or Original for each film\xe2\x80\x99s own", AUDO, NLANGOPTS, "orig"); }
   { static const Opt ADO[] = { { "-250", "-250 ms" }, { "-150", "-150 ms" }, { "-100", "-100 ms" }, { "-50", "-50 ms" }, { "0", "0 ms" }, { "50", "+50 ms" }, { "100", "+100 ms" }, { "150", "+150 ms" }, { "250", "+250 ms" } };
-    set_s(&audS[1], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
-  set_s(&audS[2], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
-  set_s(&audS[3], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true"); audS[3].sec = "TV sounds";
+    set_s(&audBase[1], "audDelayMs", "Audio delay (lip-sync)", "Compensate soundbar / eARC audio offset", ADO, 9, "0"); }
+  set_s(&audBase[2], "dtsMode", "DTS sound", "Auto finds out what this TV plays. Convert if you are not sure. Off leaves it to the TV", DTSM, 3, "auto");
+  set_s(&audBase[3], "uiSound", "Interface sounds", "A soft click as you move between titles", OO, 2, "true");
   { int v = atoi(store_get("uiSoundVol", "10")); if (v > 40) store_set("uiSoundVol", "40"); else if (v % 5 || v < 5) { char b[8]; snprintf(b, sizeof b, "%d", v < 5 ? 5 : (v + 2) / 5 * 5); store_set("uiSoundVol", b); } }
-  set_s(&audS[4], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audS[4].sub = 1;
+  set_s(&audBase[4], "uiSoundVol", "Interface sound level", "Of the TV\xe2\x80\x99s volume", UIVOL, 8, "10"); audBase[4].sub = 1;
   set_s(&lookAcc, "accent", "Accent colour", "Dynamic: the colours of the title you open", ACCENT_OPTS, 20, look_def("accent")); /* first, right under its picture */
   set_s(&lookB[1], "clockFormat", "Clock", "24-hour or 12-hour time, everywhere the app shows it", CLOCKO, 2, look_def("clockFormat"));
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
   set_s(&lookB[0], "ssDelay", "Screensaver", "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, look_def("ssDelay"));
-  /* Display: the app's motion, the glass, the clock and the screensaver (the panels that are about how it shows) */
+  /* Display base (merged with 1-click TV Presets in Display & Presets) */
   { static const Opt UF[] = { { "opensans", "Open Sans" }, { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" } };
-    set_s(&dispS[0], "uiFont", "UI font", "Editorial typeface used across menus, details and cards", UF, 4, "opensans"); dispS[0].sec = "Typography & glass"; }
+    set_s(&dispBase[0], "uiFont", "UI font", "Editorial typeface used across menus, details and cards", UF, 4, "opensans"); dispBase[0].sec = "Typography & glass"; }
   { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
-    set_s(&dispS[1], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); }
+    set_s(&dispBase[1], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
-    set_s(&dispS[2], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
+    set_s(&dispBase[2], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
   { static const Opt MG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
-    set_s(&dispS[3], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
+    set_s(&dispBase[3], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
   { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
-    set_s(&dispS[4], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispS[4].sec = "Player ambient light"; }
+    set_s(&dispBase[4], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispBase[4].sec = "Player ambient light"; }
   { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
-    set_s(&dispS[5], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
-  dispS[6] = lookB[1]; dispS[6].sec = "Clock & screensaver"; dispS[7] = lookB[0];
+    set_s(&dispBase[5], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
+  dispBase[6] = lookB[1]; dispBase[6].sec = "Clock & screensaver"; dispBase[7] = lookB[0];
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -586,31 +612,26 @@ static void build(void) {
     for (int j = 0; j < (int)(sizeof ORDER / sizeof *ORDER) && n < 40; j++) { int have = 0; for (int i = 0; i < i18n_lang_count(); i++) if (!strcmp(i18n_lang_code(i), ORDER[j])) have = 1; if (!have) continue;
       snprintf(s->dynS[n], 64, "%s", ORDER[j]); s->dyn[n].v = s->dynS[n]; s->dyn[n].lb = i18n_lang_name(ORDER[j]); n++; }
     s->opts = s->dyn; s->nopts = n; }
-  int nl = lang_opts(), nk = keys_opts(), na = addon_opts();
+  int nl = lang_opts(), na = addon_opts();
   set_act(&acctS[0], "__logout", "Log out", ""); /* (who it is: the card above it) */
   int nab = about_opts(), nsy = sync_opts();
-  /* grouped intuitively into 4 sections: Watch, Customize, Sync & Account, System; Log out separated at end */
+  /* Settings 2.0: consolidated into crisp living-room sections across 4 groups */
   Cat c[] = {
-    { "Watch", "Playback", "set_play", "Best stream, preferred audio language, auto-play & binge", NULL, playS, 7, 0 },
-    { "Watch", "Subtitles", "set_subs", "Languages, auto-sync, dual subtitles, HI/SDH filter & timing", NULL, subS, 11, 0 },
-    { "Watch", "Parents guide", "pf_lock", "IMDb votes, intensity meters, examples & spoilers", NULL, pgS, 4, 0 },
-    { "Watch", "Audio", "set_aud", "Audio language, lip-sync delay, DTS & interface sounds", NULL, audS, 5, 0 },
-    { "Watch", "Remote & Night", "wn_remote", "Sleep timer, night dimmer, warm filter, pointer & colour keys", NULL, remS, 9, 0 },
+    { "Watch", "Playback & Remote", "set_play", "Best stream, binge, OLED night care & colour shortcuts", NULL, playS, 1, 0 },
+    { "Watch", "Subtitles & Audio", "set_subs", "Subtitles, dual captions, audio lip-sync, DTS & parents guide", NULL, subS, 1, 0 },
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
     { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
-    { "Customize", "Display", "st_clock", "UI font, animations, glass, menu glow, player light & clock", NULL, dispS, 8, 0 },
-    { "Customize", "Content & Network", "set_net", "Metadata source, adult filter, addon timeout & torrents", NULL, netS, 8, 0 },
+    { "Customize", "Display & Presets", "st_clock", "1-click TV presets, UI font, glass, ambient light & clock", NULL, dispS, 1, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
-    { "Sync & Account", "Cloud sync", "g_sync", "Google Drive, GitHub Gist, QR pairing & local JSON backup", NULL, syncS, nsy, 0 },
-    { "Sync & Account", "Profiles", "wn_people", "Switch, add or PIN-lock viewer profiles", NULL, profS, prof_opts(), 0 },
-    { "Sync & Account", "Addons", "set_addon", "Sync and enable or disable installed Stremio addons", NULL, addonS, na, 0 },
     { "Sync & Account", "Tracking", "set_trakt", "Trakt, SIMKL, MDBList, AniList, Private Viewing & watch sources", NULL, traktS, 1, 0 },
-    { "Sync & Account", "Keys", "set_keys", "Titles in your language (TMDB), ratings & reviews (Trakt), the AI assistant", "keys", keyS, nk, 0 },
+    { "Sync & Account", "Add-ons & Sources", "set_addon", "Installed addons, health test, metadata priority, torrents & USB", NULL, addonS, na, 0 },
+    { "Sync & Account", "Cloud Sync & Keys", "g_sync", "Phone companion, cloud sync, backup, TMDB, Trakt & AI keys", NULL, syncS, nsy, 0 },
+    { "Sync & Account", "Profiles", "wn_people", "Switch, add or PIN-lock viewer profiles", NULL, profS, prof_opts(), 0 },
     { "System", "About", "info", "Version, updates, watch stats, logs & support", "about", supS, nab, 0 },
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } };
   int fullHome = home_edit_available() && !home_rows_only();
-  ncat = 0; for (int i = 0; i < (int)(sizeof c / sizeof *c); i++) if ((c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
+  ncat = 0; for (int i = 0; i < (int)(sizeof c / sizeof *c); i++) if ((c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
   play_layout(); S.dirty = 1;
   best_caps_probe(caps_known, NULL); /* (the Dolby Vision row, once the TV has said) */
 }
@@ -911,6 +932,27 @@ static int key(int k) {
       }
       if (!strcmp(op->k, "__aiOff")) { ai_clear(); relang(); toast(T("The AI assistant is off"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__aiTest")) { ai_test(ai_test_done, NULL); toast(T("Asking the AI\u2026"), 1800, NULL); return 1; }
+      if (!strcmp(op->k, "__preOled")) {
+        store_set("uiGlass", "glass"); store_set("uiMotion", "full"); store_set("oledDim", "0"); store_set("warmNight", "off");
+        store_set("ambientGlow", "cinema"); store_set("subsHdrBright", "75"); store_set("subsPixelShift", "true"); store_set("menuGlow", "aurora");
+        play_layout(); S.dirty = 1; toast(T("Applied OLED Cinema preset"), 2400, NULL); return 1;
+      }
+      if (!strcmp(op->k, "__preNight")) {
+        store_set("oledDim", "30"); store_set("warmNight", "warm"); store_set("ambientGlow", "warm"); store_set("subsHdrBright", "55");
+        store_set("subsPixelShift", "true"); store_set("sleepTimer", "60"); store_set("uiMotion", "calm");
+        play_layout(); S.dirty = 1; toast(T("Applied Night Comfort preset"), 2400, NULL); return 1;
+      }
+      if (!strcmp(op->k, "__preEco")) {
+        store_set("uiGlass", "solid"); store_set("uiMotion", "fast"); store_set("menuGlow", "off"); store_set("ambientGlow", "off");
+        store_set("bgTrailer", "false"); store_set("seekPreviews", "false");
+        play_layout(); S.dirty = 1; toast(T("Applied Low-Power TV preset"), 2400, NULL); return 1;
+      }
+      if (!strcmp(op->k, "__phoneHub")) {
+        httpd_set_sync_cur(store_root_get("syncUrl", ""), store_root_get("syncCode", ""));
+        static char phUrl[256]; if (!httpd_url("", phUrl, sizeof phUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
+        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Phone Companion"); o.sub = T("Scan with your phone to search, send links and set up keys"); o.url = phUrl; qrcard_show(&o);
+        return 1;
+      }
       if (!strcmp(op->k, "__keys")) { settings_open_keys(); return 1; }
       if (!strcmp(op->k, "__tserver")) { qrcard_show_tserver(ts_closed, NULL); return 1; }
       if (!strncmp(op->k, "__prof:", 7)) { int i = (int)(op - cat->opts); if (i >= 0 && i < PROF_MAX + 2 && pcFd[i] > 0) whos_edit_from(op->k + 7, pcFx[i], pcFy[i], pcFd[i]); else whos_edit(op->k + 7); return 1; }
@@ -1288,9 +1330,9 @@ static void preview_about(float x, float y, float w) {
     gfx_circle(rtl ? x + w - 30 - 6 : x + 30 + 6, ny + 17, 3.5f, WHITE_A(140));
     text_draw_wrapped(nt, rtl ? x + w - 30 - 24 : x + 30 + 24, ny + (34 - text_line_height(26)) / 2, lw, 3, 26, 400, WHITE_A(204), 0, al, 34); ny += k * 34 + 8; }
 }
-/* a USB notice: Playback, on the USB drive's row (there it is switched on) */
-void settings_open_usb(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == netS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = iUsb; if (S.idx >= cats[i].n) S.idx = cats[i].n - 1; show_cat(i, i >= c ? 1 : -1); return; } }
-void settings_open_keys(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = 0; show_cat(i, i >= c ? 1 : -1); return; } }
+/* a USB notice: Add-ons & Sources, on the USB drive's row (there it is switched on) */
+void settings_open_usb(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == addonS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = iUsb; if (S.idx >= cats[i].n) S.idx = cats[i].n - 1; show_cat(i, i >= c ? 1 : -1); return; } }
+void settings_open_keys(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == syncS) { int c = S.cat; S.cat = i; S.zone = 1; S.idx = iKeys < cats[i].n ? iKeys : 0; show_cat(i, i >= c ? 1 : -1); return; } }
 void settings_dev_open(const char *spec) { /* (development: SB_OPEN="settings:<page>[:key=value;...]") */
   char b[300]; snprintf(b, sizeof b, "%s", spec); char *kv = strchr(b, ':'); if (kv) { *kv++ = 0; for (char *t = strtok(kv, ";"); t; t = strtok(NULL, ";")) { char *e = strchr(t, '='); if (e) { *e = 0; store_set(t, e + 1); } } }
   for (int i = 0; i < ncat; i++) if (!strcmp(cats[i].lb, b)) { S.cat = i; S.zone = cats[i].out || cats[i].go ? 0 : 1; S.idx = 0; show_cat(i, 1); return; } }

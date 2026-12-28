@@ -1,5 +1,22 @@
 # Changelog (recent releases)
 
+## v2.0.0 — Stremio Origin 2.0
+- **Core Safety & Media Engine 2.0:**
+  - Upgraded `best.c` with DD+/Atmos & uncached scoring fixes, `best_dedup_key()` release fingerprinting, 10-minute failover pool (`FPOOL`), and 3.2s quorum early-exit.
+  - Added MP4/ISO-BMFF (`moov/trak`) + MKV video resolution, HDR (`HDR10`/`HLG`/`DV`), and subtitle codec inspection (`mkvpeek.c`), 512-entry IMDb↔TMDB cache (`tmdb.c`), official TMDB `/videos` trailer priority (`trailer.c`), smart subtitle scoring & cancellation (`subs.c`), and thread-safety/fsync/POST JSON hardening across core modules.
+- **Obsidian Optics 2.0 & GLES2 Engine + Clay Renderer:**
+  - Indexed `GL_UNSIGNED_SHORT` quad batcher + GL state cache + single-pass `P_GLASS_UI`, `P_SHIMMER`, and Dual-Kawase `P_KAWASE` shaders (`gfx.c`, `glass.c`, `app.c`), 0-FBO CPU-blurred `ambient.c`, `clock_nanosleep` frame pacing (`pace.c`), spring physics (`anim.h`), full `ds_clay_render_cmds()` + `ds_clay_compute_bento2()` (`clay_gl.c`), ARMv7 `img.c` mutex + `GL_RGB` uploads, O(1) icon hash (`icon.c`), and FBO teardown during fullscreen playback.
+- **Bidirectional Multi-Tracker 2.0 & Cloud Sync 2.0:**
+  - Per-profile disk-persisted offline retry queue (`tracking-queue.json`), local + synced 1–10 user ratings (`Trakt` / `SIMKL` / `AniList`), bidirectional SIMKL `/sync/all-items` + live scrobbling, Trakt watchlist pull, MDBList custom Home rows + multi-source ratings, and AniList GraphQL library pull.
+  - Cloud Sync 2.0 LWW deletion tombstones (`__SB_DEL__`), `showPrefs` FNV-1a mutation detection, profile-scoped vault salt, 60s background Handoff poll, live `setsync_on_applied()` hot-reload, and bidirectional `tmdbKey` persistence.
+- **Living-Room Cinema UX 2.0:**
+  - Full D-pad Hero CTAs (`Play | Details | Library`) across Cinema/Split/Stage Home layouts, Clay-powered **Bento 2.0**, optional auto-appearing **`Live TV`** top-bar tab, interactive **1–10 Star Rating** & **Mark Season Watched** on Detail, dedicated **Collection / Person / Studio Hubs 2.0**, consolidated 5-view Library + Calendar, 64-result Search with People & Hungarian accented OSK toggle, and dynamic Live TV channel list.
+- **Player 2.0, Unified StreamPicker 2.0 & X-Ray 2.0:**
+  - Combinable multi-select stream filter toggles (`4K` + `HDR/DV` + `Instant` + `HUN`), cross-addon deduplication (`+N mirrors`), upgraded MKV/MP4 header peek, and instant in-player **StreamPicker 2.0 hot-swap** at the active playback timestamp.
+  - One-click **Comfort & Tools** player dock (Night dimmer, Warm filter, Ambient light, Sleep timer, Bookmark, A-B loop, Dual subtitles, HDR brightness, Stats for nerds, Phone Handoff, live Player Studio), quick subtitle delay stepping, and **X-Ray 2.0** with Obsidian Frost styling, RTL support, visible D-pad `Quote Search` button, and subtitle-grounded AI (`ai_xray_ctx`).
+- **Settings 2.0 & Phone Companion 2.0 PWA:**
+  - Consolidated Settings sidebar with 3 one-click **TV Presets** (`OLED Cinema`, `Night Comfort`, `Low-Power TV`) and unified **Phone Companion 2.0** Obsidian OLED tabbed web app sending all API keys & secrets exclusively via `POST` JSON.
+
 ## v1.2.76
 - **Pre-Detail Badges on Home & Explore (`src/ui/widgets.c`, `board.c`, `home_classic.c`, `home_marquee.c`, `home_cinema.c`):**
   - Added pre-detail hero badge strip (`Movie/Series · Cert | Status · Original Language`) across all 5 Home presets and Explore, plus top-leading `★ 8.6` / `★ 8.6 · 16+` micro-badges on poster cards before opening Detail (with automatic width fallback to `★ 8.6` on compact cards).

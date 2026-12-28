@@ -4536,8 +4536,8 @@ static float item_w(TItem *it, int ak) {
   if (it->ww > 0) return it->ww; /* measured on the first frame it shows */
   if (it->k == 0) return it->ww = 20 + text_width(it->lb, 24, 400, 0) + (it->spin ? 34 : 0);
   if (it->k == 2) return 336; if (it->k == 3) return 400;
-  float tw = text_width(it->lb, 27, 700, 0), sw = it->sub[0] ? text_width(it->sub, 23, 600, 0) : 0; /* (a chip's two lines: the wider one) */
-  float w = 20 + (it->tool ? 0 : 38) + (tw > sw ? tw : sw) + (it->vl[0] ? 34 + text_width(it->vl, 22, it->vwt ? it->vwt : 700, 0) : 0) + (it->tag[0] ? 14 + 22 + text_width(it->tag, 19, 700, 0.6f) : 0) + (it->sw ? 14 + 22 : 0) + 28; (void)ak;
+  float tw = text_width(it->lb, 27, 800, 0), sw = it->sub[0] ? text_width(it->sub, 23, 600, 0) : 0; /* (a chip's two lines: the wider one, measured at focused bold weight) */
+  float w = 20 + (it->tool ? 0 : 38) + (tw > sw ? tw : sw) + (it->vl[0] ? 48 + text_width(it->vl, 22, it->vwt ? it->vwt : 700, 0) : 0) + (it->tag[0] ? 14 + 22 + text_width(it->tag, 19, 700, 0.6f) : 0) + (it->sw ? 14 + 22 : 0) + 28; (void)ak;
   return it->ww = w < 240 ? 240 : w;
 }
 /* the "Playing" tag, upper-cased and measured once per language */

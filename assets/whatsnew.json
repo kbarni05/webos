@@ -1,20 +1,20 @@
 {
-  "version": "1.2.76",
+  "version": "2.0.0",
   "items": [
     {
-      "icon": "star",
-      "title": "Pre-Detail Badges & Accurate Localized Metadata",
-      "text": "See rating, age certification, release status, and language badges right on Home, Explore, and poster cards — with fixed Hungarian/UI language handling across TMDB, custom addons, Library, and episode lists."
+      "icon": "g_spark",
+      "title": "Obsidian Optics 2.0 & Indexed GLES2 Engine",
+      "text": "True OLED #06070A canvas with ABL-safe contrast, 1-pass frosted glass, Dual-Kawase blur, 0-FBO ambient cinema light, spring motion physics, and Clay layout powering Bento 2.0."
     },
     {
       "icon": "set_play",
-      "title": "Stream Tech Badges & Redesigned Picker",
-      "text": "Streams now display color-coded Debrid/P2P, 4K UHD, Dolby Vision, HDR10+, HEVC/AV1, Atmos, language, and REMUX/WEB-DL badges, with a one-click Play best for this device button, quick Sort & Filters, and Refresh."
+      "title": "Unified StreamPicker 2.0 & Player 2.0",
+      "text": "Combinable multi-select stream filters (4K + HDR/DV + Instant + HUN), cross-addon deduplication (+N mirrors), MP4/MKV header peek, instant in-player hot-swap, Quick Comfort & Tools dock, and subtitle-grounded AI X-Ray."
     },
     {
       "icon": "set_trakt",
-      "title": "Unified Tracking Hub & Private Viewing",
-      "text": "Connect Trakt, SIMKL, MDBList, AniList, WeTrakr, and PublicMetaDB via QR code, enable Private Viewing, and customize watch sources, in-app ratings, anime ID preference, and watched threshold."
+      "title": "Bidirectional Trackers, Cloud Sync 2.0 & Entity Hubs",
+      "text": "Offline retry queue, in-app 1–10 ratings, two-way SIMKL/Trakt/AniList/MDBList sync, LWW deletion tombstones, Hero CTAs, interactive Collection/Person/Studio Hubs, 1-click TV Presets, and a tabbed Phone Companion PWA."
     },
     "And much more."
   ],
