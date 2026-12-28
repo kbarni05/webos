@@ -113,7 +113,24 @@ static unsigned char *rasterise_stroke(Shape *sh, float vb, int px, float sw) {
 /* ---- the icon set ---- */
 typedef struct { char name[32]; char *d; float vb, stroke; } IconDef;
 #define MAXDEFS 256 /* (every assets/icons*.json together; one past it is logged, never dropped quietly) */
+#define ICON_HT 512 /* open-addressed FNV-1a index for O(1) per-frame icon lookup */
 static IconDef defs[MAXDEFS]; static int ndefs;
+static short defHt[ICON_HT]; /* 0 = empty, else index + 1 */
+static unsigned icon_hash(const char *s) { unsigned h = 2166136261u; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return h; }
+static int icon_find(const char *name) {
+  if (!name || !*name) return -1;
+  for (unsigned i = icon_hash(name) & (ICON_HT - 1), n = 0; n < ICON_HT; i = (i + 1) & (ICON_HT - 1), n++) {
+    int slot = defHt[i];
+    if (!slot) return -1;
+    if (!strcmp(defs[slot - 1].name, name)) return slot - 1;
+  }
+  return -1;
+}
+static void icon_ht_put(int idx) {
+  for (unsigned i = icon_hash(defs[idx].name) & (ICON_HT - 1), n = 0; n < ICON_HT; i = (i + 1) & (ICON_HT - 1), n++) {
+    if (!defHt[i]) { defHt[i] = (short)(idx + 1); return; }
+  }
+}
 int icon_exists(const char *name);
 typedef struct { int def, px, rot; AtlasSlot slot; GLuint own; unsigned use; } Cached; /* in the shared pages, or a texture of its own when they are full */
 static Cached cache[192]; static int ncache; static unsigned useTick;
@@ -124,9 +141,10 @@ static void icon_load(const char *path) {
   cJSON *e; cJSON_ArrayForEach(e, j) { if (!cJSON_IsString(e) || icon_exists(e->string)) continue;
     if (ndefs >= MAXDEFS) { fprintf(stderr, "[icon] too many icons: %s from %s left out\n", e->string, path); continue; }
     const char *svg = e->valuestring; const char *d = strstr(svg, " d=\""); if (!d) continue; d += 4; const char *end = strchr(d, '"'); if (!end) continue;
-    IconDef *ic = &defs[ndefs++]; snprintf(ic->name, sizeof ic->name, "%s", e->string); ic->d = strndup(d, end - d); ic->vb = 24;
+    int idx = ndefs++; IconDef *ic = &defs[idx]; snprintf(ic->name, sizeof ic->name, "%s", e->string); ic->d = strndup(d, end - d); ic->vb = 24;
     const char *vbp = strstr(svg, "viewBox=\""); if (vbp) { float a, b, c, dd; if (sscanf(vbp + 9, "%f %f %f %f", &a, &b, &c, &dd) == 4) ic->vb = c; }
-    const char *swp = strstr(svg, "stroke-width=\""); ic->stroke = swp ? strtof(swp + 14, NULL) : 0; }
+    const char *swp = strstr(svg, "stroke-width=\""); ic->stroke = swp ? strtof(swp + 14, NULL) : 0;
+    icon_ht_put(idx); }
   cJSON_Delete(j);
 }
 /* icons.json, then every icons.<part>.json beside it (each feature ships its own icons) */
@@ -139,7 +157,7 @@ int icon_init(const char *dir) {
   if (dd) closedir(dd);
   return 1;
 }
-int icon_exists(const char *name) { for (int i = 0; i < ndefs; i++) if (!strcmp(defs[i].name, name)) return 1; return 0; }
+int icon_exists(const char *name) { return icon_find(name) >= 0; }
 static Cached *icon_get(int def, int px, int rot) {
   useTick++;
   Cached *c = NULL;
@@ -160,7 +178,7 @@ static Cached *icon_get(int def, int px, int rot) {
   return c;
 }
 void icon_draw_rot(const char *name, float x, float y, float size, uint32_t color, float deg) {
-  int def = -1; for (int i = 0; i < ndefs; i++) if (!strcmp(defs[i].name, name)) { def = i; break; }
+  int def = icon_find(name);
   if (def < 0) return;
   int px = (int)(size * gfx_scale() + 0.5f); if (px < 4) px = 4; if (px > 512) px = 512;
   /* one picture per size, turned by the GPU (a picture per 6-degree step was a rasterised icon every few frames of a turn) */

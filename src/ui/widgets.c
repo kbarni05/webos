@@ -153,14 +153,25 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   float bh = lh + 10.0f; if (bh < 28.0f) bh = 28.0f;
   float gap = 10.0f;
 
-  /* Measure pass */
-  float wType = typeTxt[0] ? text_width(typeTxt, px, 700, 0.2f) + 20.0f : 0;
-  float wCert = cert[0] ? text_width(cert, px, 700, 0.2f) : 0;
-  float wStat = stUp[0] ? text_width(stUp, px - 1, 700, 0.6f) : 0;
+  /* Cached badge text widths (avoids 6 text_width() calls every 60 FPS frame for the same hero item) */
+  static char hbKey[256]; static int hbPx; static unsigned hbIg;
+  static float hbWType, hbWCert, hbWStat, hbWImdbTag, hbWImdbVal, hbWLang;
+  char keyNow[256];
+  snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s|%s", typeTxt, cert, stUp, imdb, olUp);
+  if (hbPx != px || hbIg != i18n_gen() || strcmp(hbKey, keyNow)) {
+    snprintf(hbKey, sizeof hbKey, "%s", keyNow); hbPx = px; hbIg = i18n_gen();
+    hbWType = typeTxt[0] ? text_width(typeTxt, px, 700, 0.2f) + 20.0f : 0;
+    hbWCert = cert[0] ? text_width(cert, px, 700, 0.2f) : 0;
+    hbWStat = stUp[0] ? text_width(stUp, px - 1, 700, 0.6f) : 0;
+    hbWImdbTag = imdb[0] ? text_width("IMDb", px - 2, 800, -0.3f) + 12.0f : 0;
+    hbWImdbVal = imdb[0] ? text_width(imdb, px, 700, 0) : 0;
+    hbWLang = olUp[0] ? text_width(olUp, px - 1, 700, 0.6f) + 18.0f : 0;
+  }
+  float wType = hbWType, wCert = hbWCert, wStat = hbWStat;
   float wCombo = (wCert > 0 && wStat > 0) ? (wCert + wStat + 36.0f) : (wCert > 0 ? wCert + 20.0f : wStat > 0 ? wStat + 20.0f : 0);
-  float wImdbTag = imdb[0] ? text_width("IMDb", px - 2, 800, -0.3f) + 12.0f : 0;
-  float wImdb = imdb[0] ? (wImdbTag + 7.0f + text_width(imdb, px, 700, 0) + 14.0f) : 0;
-  float wLang = olUp[0] ? text_width(olUp, px - 1, 700, 0.6f) + 18.0f : 0;
+  float wImdbTag = hbWImdbTag;
+  float wImdb = imdb[0] ? (wImdbTag + 7.0f + hbWImdbVal + 14.0f) : 0;
+  float wLang = hbWLang;
 
   float tot = 0; int cnt = 0;
   if (wType > 0) { tot += (cnt++ ? gap : 0) + wType; }
@@ -226,29 +237,13 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
    tile (one period) sampled at screen coordinates (per-vertex uv: one affine map per tile), drawn over the shape's
    middle cross; each corner square gets the shape's own corner mask tinted with the light's value at that spot
    (it hardly changes over a corner). Big corners (circles) are cut into tiles so the light stays smooth. */
-#define PH_P 1400.0f    /* one period of the light on screen */
-#define PH_VH 1320.0f   /* the tile's height: the screen and a margin */
-#define PH_Y0 (-120.0f)
-#define PH_TW 256
-#define PH_TH 32
-#define PH_LEAN 0.404f  /* tan 22 degrees: the 158 degree sheen's angle, as the light's lean */
-#define PH_SPEED 640.0f /* units a second: a calm gleam crosses a poster in about half a second, one every 2.2 s */
-#define PH_PEAK 0.105f  /* the light's strength at its middle: a soft gleam on frosted glass, never a white band */
-#define PH_HALF 370.0f  /* half the main swell's width */
+#define PH_P 1400.0f
+#define PH_SPEED 640.0f
 #define PH_TINT RGB(0xe4, 0xe4, 0xe7) /* neutral calm zinc highlight */
-void gfx_xform_point(float *x, float *y); /* layout -> screen with the current transform (gfx.c) */
-static float ph_swell(float d, float half) { float x = 1 - fabsf(d) / half; if (x <= 0) return 0; return x * x * x * (x * (x * 6 - 15) + 10); } /* wide soft swell: an S-curve, no core, no edge */
-static float ph_profile(float d) { return ph_swell(d, PH_HALF) + 0.30f * ph_swell(d + PH_HALF * 0.64f, PH_HALF * 0.42f); } /* a comet: the main swell with a quieter echo trailing behind it */
-/* the light's value (0..1) at a point of the tile (X in 0..PH_P, Y in 0..PH_VH); periodic in X */
-static float ph_tile(float X, float Y) { float d = fmodf(X + PH_LEAN * (Y - PH_VH / 2) - PH_P / 2, PH_P); if (d < 0) d += PH_P; return ph_profile(d - PH_P / 2); }
-static AtlasSlot phStrip; static int phStripOk;
-/* small masks of our own in the shared alpha pages (kept until evicted here): the placeholder's corner, the hold
-   line's quarter band and its round end. Each repeats its inner row and column once, so a piece sampled at the seam
-   with the straight parts reads the same on both sides */
 enum { KM_CORNER, KM_BAND, KM_CAPX, KM_CAPY };
 #define KM_N 32
 static struct { int kind, p, q; AtlasSlot s; } km[KM_N]; static int nkm;
-static int ph_page(void) { return phStripOk && atlas_valid(&phStrip) ? phStrip.page : 0; }
+static int ph_page(void) { return 0; }
 static float km_cover(float d) { float t = clampf(d + .5f, 0, 1); return 1 - t * t * (3 - 2 * t); } /* the shapes' 1 px soft edge */
 /* KM_CORNER: a filled quarter, radius p px. KM_BAND: a quarter ring, outer radius p/4 px, q/4 px wide. KM_CAPX/Y: a
    half disc of radius 16 px, flat side at x = 0 (CAPX, bulging to +x) or y = 0 (CAPY, bulging to +y) */
@@ -269,77 +264,20 @@ static const AtlasSlot *km_get(int kind, int p, int q) {
   if (ok) { if (kind == KM_CAPX) { km[k].s.x += 1; km[k].s.w = R; } else if (kind == KM_CAPY) { km[k].s.y += 1; km[k].s.h = R; } else km[k].s.w = km[k].s.h = R; }
   km[k].kind = ok ? kind : -1; km[k].p = p; km[k].q = q; return ok ? &km[k].s : NULL;
 }
-static const AtlasSlot *ph_mask(int R) { return R >= 1 && R <= 160 ? km_get(KM_CORNER, R, 0) : NULL; }
-static const AtlasSlot *ph_strip_slot(void) {
-  if (phStripOk && atlas_valid(&phStrip)) { atlas_touch(&phStrip); return &phStrip; }
-  static unsigned char px[PH_TW * PH_TH];
-  for (int y = 0; y < PH_TH; y++) for (int x = 0; x < PH_TW; x++) /* texel centres on the tile's ends: the samples at a seam match the next tile's */
-    px[y * PH_TW + x] = (unsigned char)(ph_tile((float)x / (PH_TW - 1) * PH_P, (y + .5f) / PH_TH * PH_VH) * 255 + .5f);
-  for (int i = 0; i < nkm; i++) if (km[i].kind >= 0) { atlas_release(&km[i].s); km[i].kind = -1; } /* the masks follow it to its page */
-  phStripOk = atlas_put(px, PH_TW, PH_TH, 0, 1, &phStrip);
-  return phStripOk ? &phStrip : NULL;
-}
 /* the motion clock scaled by Settings > Display > Animations (Off: placeholders rest still) */
 static float ph_clock(void) { float m = motion_factor(); return m <= 0.0001f ? 0.0f : (float)app_now() / m; }
-/* where the lights are now: the screen x where a tile starts (tiles repeat every PH_P) */
-static float ph_phase(void) { return fmodf((float)fmod(ph_clock() * PH_SPEED, PH_P), PH_P); }
-/* the surface breathes very slightly, once per light passing */
-static float ph_breath(void) { float p = (float)fmod(ph_clock() * PH_SPEED / PH_P, 1.0); return 0.5f - 0.5f * cosf(p * 6.2832f); }
-/* a screen x in the light's own frame (mirrored layouts: the lights drift the other way) */
-static float ph_lx(float X, int rtl) { return rtl ? SB_W - X : X; }
-/* the light over one rectangle of a placeholder (layout units), uv taken at its screen position, cut at the tiles' seams */
-static void ph_light_rect(GLuint tex, const AtlasSlot *s, float ph, int rtl, float x, float y, float w, float h, uint32_t col) {
-  if (w <= 0.01f || h <= 0.01f) return;
-  float X0 = x, Y0 = y, X1 = x + w, Y1 = y + h; gfx_xform_point(&X0, &Y0); gfx_xform_point(&X1, &Y1);
-  if (X1 - X0 < 0.01f || Y1 - Y0 < 0.01f) return;
-  float sx = (X1 - X0) / w, sy = (Y1 - Y0) / h;
-  float cy0 = Y0 > PH_Y0 ? Y0 : PH_Y0, cy1 = Y1 < PH_Y0 + PH_VH ? Y1 : PH_Y0 + PH_VH; if (cy1 - cy0 < 0.01f) return;
-  float su0, sv0, su1, sv1; atlas_uv(s, &su0, &sv0, &su1, &sv1);
-  float hu = 0.5f / ATLAS_W, hv = 0.5f / ATLAS_H; su0 += hu; su1 -= hu; sv0 += hv; sv1 -= hv; /* texel centres: never the empty border */
-  float v0 = sv0 + (sv1 - sv0) * (cy0 - PH_Y0) / PH_VH, v1 = sv0 + (sv1 - sv0) * (cy1 - PH_Y0) / PH_VH;
-  /* in the light's frame the rectangle spans [a, b]; tile k covers [ph + k P, ph + (k + 1) P] */
-  float a = ph_lx(X0, rtl), b = ph_lx(X1, rtl); if (a > b) { float t = a; a = b; b = t; }
-  for (float t0 = ph + floorf((a - ph) / PH_P) * PH_P; t0 < b; t0 += PH_P) {
-    float p0 = a > t0 ? a : t0, p1 = b < t0 + PH_P ? b : t0 + PH_P; if (p1 - p0 < 0.01f) continue;
-    float u0 = su0 + (su1 - su0) * (p0 - t0) / PH_P, u1 = su0 + (su1 - su0) * (p1 - t0) / PH_P;
-    float q0 = ph_lx(p0, rtl), q1 = ph_lx(p1, rtl); /* back to the screen; mirrored, the uv runs right to left */
-    if (rtl) { float t = q0; q0 = q1; q1 = t; t = u0; u0 = u1; u1 = t; }
-    gfx_alpha_tex_uv(tex, x + (q0 - X0) / sx, y + (cy0 - Y0) / sy, (q1 - q0) / sx, (cy1 - cy0) / sy, col, u0, v0, u1, v1); }
-}
-/* the light's value at a layout point */
-static float ph_at(float ph, int rtl, float x, float y) {
-  gfx_xform_point(&x, &y); float X = ph_lx(x, rtl) - ph; X = fmodf(X, PH_P); if (X < 0) X += PH_P;
-  return ph_tile(X, clampf(y - PH_Y0, 0, PH_VH));
-}
+static float ph_phase(void) { float p = (float)fmod(ph_clock() * (PH_SPEED / PH_P), 1.0); return p < 0 ? p + 1.0f : p; }
+static float ph_breath(void) { float p = ph_phase(); return 0.5f - 0.5f * cosf(p * 6.2832f); }
 #define PH_SURF RGB(0x16, 0x16, 0x1a)
 void ph_surface(float x, float y, float w, float h, float r) { gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, 0.062f), col_mix(PH_SURF, 0xffffffffu, 0.014f)); if (w > 8 && h > 8) gfx_ring(x, y, w, h, r, 1, WHITE_A(12)); }
 void ph_wait(float x, float y, float w, float h, float r) { ph_box(x, y, w, h, r); }
 void ph_box(float x, float y, float w, float h, float r) {
   if (w <= 0 || h <= 0) return;
   if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2; if (r < 0) r = 0;
+  /* 1-quad GPU shimmer (replaces 25-40 corner tile quads + CPU atlas mask rasterisation) */
   float breath = ph_breath();
-  float br = breath * 0.015f, top = 0.062f + br, bot = 0.014f + br;
-  gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, top), col_mix(PH_SURF, 0xffffffffu, bot));
-  if (w > 8 && h > 8) { gfx_ring(x, y, w, h, r, 1, WHITE_A(12 + (int)(8 * breath))); gfx_rrect_v(x + 1, y + 1, w - 2, fminf(h * 0.42f, 26.0f), r > 1 ? r - 1 : 0, WHITE_A(7 + (int)(5 * breath)), WHITE_A(0)); } /* the glass's thin lit edge and a quiet top sheen */
-  float ph = ph_phase(); int rtl = app_rtl();
-  const AtlasSlot *s = ph_strip_slot(); if (!s) return; GLuint tex = atlas_tex(s->page);
-  float scl = gfx_scale(); int R = (int)(r * scl + 0.5f); float rq = R / scl; /* the radius the nine-slice corners are drawn at */
-  uint32_t col = col_alpha(PH_TINT, PH_PEAK);
-  ph_light_rect(tex, s, ph, rtl, x + rq, y, w - 2 * rq, h, col);                /* the middle cross */
-  ph_light_rect(tex, s, ph, rtl, x, y + rq, rq, h - 2 * rq, col);
-  ph_light_rect(tex, s, ph, rtl, x + w - rq, y + rq, rq, h - 2 * rq, col);
-  if (R < 1) return;
-  const AtlasSlot *m = ph_mask(R); if (!m) return; GLuint mt = atlas_tex(m->page);
-  float mu0, mv0, mu1, mv1; atlas_uv(m, &mu0, &mv0, &mu1, &mv1);
-  int n = (int)ceilf(rq / 40); if (n < 1) n = 1; if (n > 4) n = 4; float tile = rq / n;  /* corner tiles of at most 40 units */
-  for (int c = 0; c < 4; c++) { int fx = c & 1, fy = c >> 1; float ox = fx ? x + w - rq : x, oy = fy ? y + h - rq : y;
-    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
-      float tx = ox + i * tile, ty = oy + j * tile, v = ph_at(ph, rtl, tx + tile / 2, ty + tile / 2); if (v < 0.004f) continue;
-      /* the mask is the top-left corner: mirrored for the others; tile i,j of the square maps to its own part of it */
-      float a0 = (float)i / n, a1 = (float)(i + 1) / n, b0 = (float)j / n, b1 = (float)(j + 1) / n;
-      float u0 = fx ? mu0 + (mu1 - mu0) * (1 - a0) : mu0 + (mu1 - mu0) * a0, u1 = fx ? mu0 + (mu1 - mu0) * (1 - a1) : mu0 + (mu1 - mu0) * a1;
-      float v0 = fy ? mv0 + (mv1 - mv0) * (1 - b0) : mv0 + (mv1 - mv0) * b0, v1 = fy ? mv0 + (mv1 - mv0) * (1 - b1) : mv0 + (mv1 - mv0) * b1;
-      gfx_alpha_tex_uv(mt, tx, ty, tile, tile, col_alpha(PH_TINT, PH_PEAK * v), u0, v0, u1, v1); } }
+  uint32_t base = col_mix(PH_SURF, 0xffffffffu, 0.025f + breath * 0.015f);
+  gfx_shimmer(x, y, w, h, r, ph_phase(), app_rtl(), base, PH_TINT);
 }
 void ph_circle(float cx, float cy, float rad) { ph_box(cx - rad, cy - rad, 2 * rad, 2 * rad, rad); }
 /* text on its way: n rounded bars at the lines' places, the last one shorter */
@@ -352,6 +290,7 @@ void ph_text(float x, float y, float w, int n, int px, float lineH, int align) {
 /* the app's loading motions: one tapered comet turning on a faint ring (head bright, tail fading) */
 void ui_spinner(float cx, float cy, float r) {
   if (r <= 0.5f) return;
+  int wasLive = gfx_live_shapes(1);
   float th = fmaxf(2.0f, r * 0.24f);
   float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f, pulse = 0.5f + 0.5f * sinf(ph);
   gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(32 + (int)(8 * pulse)));
@@ -367,6 +306,7 @@ void ui_spinner(float cx, float cy, float r) {
   }
   { float an = ph - span * 0.5f - 0.32f; gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rad * 0.55f, col_alpha(ACC2 | 0xff000000u, 0.28f + 0.18f * pulse)); } /* a small spark trailing the tail */
   gfx_circle(hx, hy, rad * 1.12f, WHITE_A((int)(236 + 18 * pulse)));
+  gfx_live_shapes(wasLive);
 }
 /* a soft comet gliding along a slim glass rail; p: 0..1 of its turn */
 void ui_loading_bar(float x, float y, float w, float p) {
@@ -799,14 +739,14 @@ float live_mark(float x, float y, float sc, int rtl, float *k3, int st, int row,
   double now = app_now(); int px = (int)(19 * sc + 0.5f); float lw = text_width(T("LIVE"), px, 800, 2.4f * sc);
   float ch = 36 * sc, cw = (16 + 10 + 10) * sc + lw + 18 * sc, pu = 0.5f + 0.5f * sinf((float)now * 2.6f), rp = (float)fmod(now / 1.8, 1), is = 36 * sc;
   float x0 = rtl ? x - cw : x, dx = x0 + (16 + 5) * sc, tx = x0 + (16 + 10 + 10) * sc, ty = y + ch / 2 - text_line_height(px) / 2;
-  if (ka[0] > 0.01f) { gfx_opacity_push(ka[0]);
+  if (ka[0] > 0.01f) { int wl = gfx_live_shapes(1); gfx_opacity_push(ka[0]);
     gfx_ring(x0 - 8 * rp, y - 8 * rp, cw + 16 * rp, ch + 16 * rp, ch / 2 + 8 * rp, 2.0f, RGBA(0xff, 0x3b, 0x3b, (int)(110 * (1 - rp) * (1 - rp))));
     gfx_rrect_v(x0, y, cw, ch, ch / 2, RGB(0xf2, 0x3a, 0x3a), RGB(0xc8, 0x1e, 0x1e));
     gfx_circle(dx, y + ch / 2, (5 + 4 * pu) * sc, WHITE_A((int)(80 * (1 - pu)))); gfx_circle(dx, y + ch / 2, 5 * sc, WHITE_A(255));
-    text_draw(T("LIVE"), tx, ty, px, 800, WHITE_A(255), 2.4f * sc, 0, ALIGN_LEFT); gfx_opacity_pop(); }
-  if (ka[2] > 0.01f) { gfx_opacity_push(ka[2]); /* being tried: a small turning arc and the word, in the mark's place */
+    text_draw(T("LIVE"), tx, ty, px, 800, WHITE_A(255), 2.4f * sc, 0, ALIGN_LEFT); gfx_opacity_pop(); gfx_live_shapes(wl); }
+  if (ka[2] > 0.01f) { int wl = gfx_live_shapes(1); gfx_opacity_push(ka[2]); /* being tried: a small turning arc and the word, in the mark's place */
     float ccx = rtl ? x - 10 * sc : x + 10 * sc, ccy = y + ch / 2, ph = (float)fmod(now / 0.9, 1) * 6.2832f; for (int q = 0; q <= 8; q++) { float an = ph - 2.356f + 1.5708f * q / 8; gfx_circle(ccx + cosf(an) * 8 * sc, ccy + sinf(an) * 8 * sc, 1.6f * sc, WHITE_A(170)); }
-    int cp = (int)(18 * sc + 0.5f); text_draw(T("Checking…"), rtl ? x - 28 * sc : x + 28 * sc, ccy - text_line_height(cp) / 2, cp, 600, WHITE_A(150), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); }
+    int cp = (int)(18 * sc + 0.5f); text_draw(T("Checking…"), rtl ? x - 28 * sc : x + 28 * sc, ccy - text_line_height(cp) / 2, cp, 600, WHITE_A(150), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); gfx_live_shapes(wl); }
   if (ka[1] > 0.01f) { gfx_opacity_push(ka[1]); uint32_t g = WHITE_A(120); float ix = rtl ? x - is : x;
     icon_draw("wn_live", ix, y, is, g);
     for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 3.4f * sc, under ? under : RGB(9, 9, 11)); } /* the strike, cut out of the sign */

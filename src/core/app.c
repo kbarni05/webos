@@ -735,6 +735,11 @@ static void bg_show(const char *u, GLuint tex, float aspect) {
 static int bgBakeBroken;                                  /* the driver cannot draw offscreen: draw it all every frame */
 static int bg_baked_current(const BgLayer *l) { return !bgBakeBroken && l->bakedOk && !strcmp(l->bakedUrl, l->url) && l->bakedMode == l->mode && l->bakedRtl == app_rtl(); }
 void bg_tick(float dt) {
+  if (player_open() && !player_page_under()) {
+    /* Free 7.37 MB of baked 1280x720 backdrop FBOs while fullscreen video covers the screen */
+    for (int i = 0; i < 2; i++) if (bgL[i].baked.fbo) { gfx_target_free(&bgL[i].baked); bgL[i].bakedOk = 0; bgL[i].bakedUrl[0] = 0; }
+    return;
+  }
   if (timer_tick(&bgFade, dt) >= 1 && !bgFade.on && (bgFadingIn || bgFadingOut)) {
     if (bgFadingOut) { bgL[0].url[0] = bgL[1].url[0] = 0; bgL[0].tex = bgL[1].tex = 0; }
     else { bgL[!bgTop].url[0] = 0; bgL[!bgTop].tex = 0; } /* the old one is dropped once the fade really ended */
@@ -1345,7 +1350,8 @@ static void lg_bake(void) {
   board_glass_under(); /* (and what Home's layout lays over it: Cinema's veils, Unfold's glow) */
   gfx_target_end();
   gfx_target_begin(&lgS[1], PAGE); gfx_image(lgS[0].tex, 0, 0, SB_W, LG_H, 0, WHITE_A(255), 0, 1, 1, 0); gfx_target_end();
-  gfx_blur_pass(&lgS[2], lgS[1].tex, bw, bh, 0, 1.0f); gfx_blur_pass(&lgS[1], lgS[2].tex, bw, bh, 1, 1.0f);
+  /* 4-tap Dual-Kawase blur (1/2 texture fetches, smoother bokeh) */
+  gfx_kawase_pass(&lgS[2], lgS[1].tex, bw, bh, 0.5f); gfx_kawase_pass(&lgS[1], lgS[2].tex, bw, bh, 1.25f);
   lgOk = 1; lgAt = NOW;
   if (lgFWant) { /* the whole page, for the studio's glass: the same layers at a quarter of the screen, blurred at an eighth */
     static const int lw[3] = { 480, 240, 240 }, lh[3] = { 270, 135, 135 };
@@ -1358,19 +1364,26 @@ static void lg_bake(void) {
     board_glass_under(); gfx_target_end();
     gfx_target_begin(&lgF[1], PAGE); gfx_image(lgF[0].tex, 0, 0, SB_W, SB_H, 0, WHITE_A(255), 0, 1, 1, 0); gfx_target_end();
     if (SCR == SCR_DETAIL || (SCR == SCR_HOME && board_spatial_glass())) {
-      /* Silky 3-pass frosted glass blur shared by Detail & all frosted Home presets */
-      static const float sp[3] = { 1.0f, 1.8f, 2.8f };
-      for (int i = 0; i < 3; i++) {
-        gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, sp[i]);
-        gfx_blur_pass(&lgF[1], lgF[2].tex, 240, 135, 1, sp[i]);
-      }
+      /* Silky 3-pass Dual-Kawase Obsidian Frost pyramid (half the GPU passes of 6-pass separable blur) */
+      gfx_kawase_pass(&lgF[2], lgF[1].tex, 240, 135, 0.5f);
+      gfx_kawase_pass(&lgF[1], lgF[2].tex, 240, 135, 1.5f);
+      gfx_kawase_pass(&lgF[2], lgF[1].tex, 240, 135, 2.5f);
+      gfx_kawase_pass(&lgF[1], lgF[2].tex, 240, 135, 1.5f);
     } else {
-      gfx_blur_pass(&lgF[2], lgF[1].tex, 240, 135, 0, 1.0f); gfx_blur_pass(&lgF[1], lgF[2].tex, 240, 135, 1, 1.0f);
+      gfx_kawase_pass(&lgF[2], lgF[1].tex, 240, 135, 0.5f);
+      gfx_kawase_pass(&lgF[1], lgF[2].tex, 240, 135, 1.25f);
     }
     lgFOk = 1; }
 }
 unsigned app_detail_glass_tex(void) { return lgFOk ? lgF[1].tex : 0; }
 static void lg_tick(void) {
+  if (player_open() && !player_page_under()) {
+    if (lgOk || lgFOk) {
+      for (int i = 0; i < 3; i++) { if (lgS[i].fbo) gfx_target_free(&lgS[i]); if (lgF[i].fbo) gfx_target_free(&lgF[i]); }
+      lgOk = 0; lgFOk = 0;
+    }
+    return;
+  }
   if (SCR == SCR_LOGIN || player_open()) return;
   BgFace fc = bg_face(); static int lgFace = -1; int fk = (int)(fc.fade * 8 + .5f); /* (Home's face: the art's fade in eighths) */
   /* made again when what is behind the bar changes: a new backdrop (and each frame while it fades), another page, Home's

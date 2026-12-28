@@ -386,7 +386,7 @@ void streams_over_frame(float dt) { if (!overP) return; tick(dt); float a = S.cl
 int streams_over_key(int k) { return key(k); }
 void streams_close(int instant) {
   if (!S.open && !instant) return; S.open = 0; if (app_overlay == &sheet) app_overlay = sUnder; sUnder = NULL; S.info = 0; S.holding = 0; tween_set(&S.infoK, 0);
-  if (instant) { S.closing = 0; tween_set(&S.op, 0); return; }
+  if (instant) { S.closing = 0; tween_set(&S.op, 0); sglass_free(&S.glass); sglass_free(&S.pglass); return; }
   S.closing = 1; app_occluder_drop(); tween_set(&S.out, S.op.v); tween_to(&S.out, 0, 0.18f, EASE_IN_OUT); tween_to(&S.x, 32, 0.2f, EASE_CSS_EASEOUT);
 }
 
@@ -596,7 +596,8 @@ static void layout(void) {
 }
 
 static void tick(float dt) {
-  tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt); if (S.closing && !S.out.on && S.out.v <= 0) S.closing = 0;
+  tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt);
+  if (S.closing && !S.out.on && S.out.v <= 0) { S.closing = 0; sglass_free(&S.glass); sglass_free(&S.pglass); }
   nudge_tick(&S.nudge, dt); qt_tick(&S.chipsX, dt); qt_tick(&S.listY, dt); fpill_tick(&S.pill, dt); sglass_tick(&S.glass, dt);
   layout();
   /* Smart vertical scroll: keep previous row visible when possible, but never clip focused tall card off bottom */

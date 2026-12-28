@@ -1,214 +1,51 @@
-# Design System Master File
+# Stremio Origin 2.0 — Obsidian Optics Design System (1920×1080 TV)
 
-> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
-> If that file exists, its rules **override** this Master file.
-> If not, strictly follow the rules below.
+Native C11 + GLES2 + SDL2 + Clay v0.14 design specification for LG webOS 10-foot living-room television UI.
 
----
+## 1. Philosophy: Quiet Luxury OLED Cinema
+- **Artwork leads, chrome recedes:** Neutral true-black OLED canvas (`#06070A`) with zero artificial purple fog. Vibrant color lives exclusively in cinema artwork, semantic indicators, and subtle focal edge light.
+- **OLED ABL-Safe Contrast:** Primary text & focus rings peak at `#EAEAEF` (never harsh `#FFFFFF` blocks) to prevent Automatic Brightness Limiter dimming and eye fatigue in darkened living rooms.
+- **Strictly 3 Material Tiers:**
+  1. **Canvas (`DS_BG`):** `#06070A` true OLED black, with neutral directional scrims over 16:9 artwork.
+  2. **Matte Obsidian (`DS_SURFACE` / `DS_SURFACE_HOVER` / `DS_SURFACE_ELEV`):** `#111217` / `#1A1C24` / `#232630` for cards, list rows, and inline controls via single-pass `P_GLASS_UI`.
+  3. **Obsidian Frost (`DS_FROST_TINT`):** `#B00A0C12` over shared Dual-Kawase blur pyramid (`480×270 -> 240×135`) reserved strictly for floating top navigation, modal drawers, and side sheets.
 
-**Project:** Stremio Origin
-**Generated:** 2026-12-25 02:00:39
-**Category:** Theater/Cinema
+## 2. Color & Semantic Tokens (`src/ui/ds.h`)
+| Token | Value (ARGB) | Role | Contrast on `#06070A` |
+|---|---|---|---|
+| `DS_BG` | `0xFF06070A` | OLED canvas | — |
+| `DS_SURFACE` | `0xFF111217` | Resting matte card/row | — |
+| `DS_SURFACE_HOVER` | `0xFF1A1C24` | Focused surface | — |
+| `DS_SURFACE_ELEV` | `0xFF232630` | Elevated chip / secondary button | — |
+| `DS_FROST_TINT` | `0xB00A0C12` | Frosted overlay tint | — |
+| `DS_FOCUS_RING` | `0xEAEAEAEF` | Unified 2.5px D-pad focus ring | 16.9:1 |
+| `DS_TEXT_1` | `0xFFEAEAEF` | Primary ink (ABL-safe) | 16.9:1 |
+| `DS_TEXT_2` | `0xFFAAB0BC` | Metadata / subtitles | 8.2:1 (AAA) |
+| `DS_TEXT_3` | `0xFF7D8391` | Quiet captions / timestamps | 5.2:1 (AA) |
+| `DS_OK` | `0xFF22C55E` | Instant / Cached / Watched | — |
+| `DS_WARN` | `0xFFF59E0B` | HDR / DV / Caution | — |
+| `DS_ERR` | `0xFFEF4444` | Incompatible / Error / LIVE | — |
 
----
+## 3. Typography Scale (Variable Font + Optical Size `opsz = px`)
+- **Primary Latin/Hungarian:** Open Sans / Inter variable font with dynamic `opsz` wired to layout pixel size.
+- **Display Hero:** `DS_T_DISPLAY = 64px` (700)
+- **Screen / Detail Title:** `DS_T_TITLE = 38px` (700)
+- **Shelf / Section Header:** `DS_T_SECTION = 25px` (600)
+- **Body / Synopsis:** `DS_T_BODY = 22px` (400–500)
+- **Card Title / Row Label:** `DS_T_CARD = 19px` (600)
+- **Metadata / Pill Label:** `DS_T_META = 18px` (600)
+- **Micro Badge (`4K`, `HDR`, `IMDb`):** `DS_T_MICRO = 15px` (700)
 
-## Global Rules
+## 4. Spacing Grid & 10-Foot Safe Area
+- **Layout space:** `1920 × 1080` logical units (`SB_W × SB_H`), strict `8px` spacing multiples (`DS_S1=4` through `DS_S16=64`).
+- **TV Overscan Safe Margin:** `64px` horizontal (`56px` compact), `40px` vertical floor, `64px` slim Obsidian Frost top bar.
+- **Radii:** `DS_R_SM = 8px` (badges), `DS_R_MD = 14px` (cards/buttons), `DS_R_LG = 18px` (panels/sheets), `DS_R_PILL = 999px` (pills).
 
-### Color Palette
-
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#1E1B4B` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#312E81` | `--color-secondary` |
-| On Secondary | `#FFFFFF` | `--color-on-secondary` |
-| Accent/CTA | `#CA8A04` | `--color-accent` |
-| On Accent/CTA | `#0F172A` | `--color-on-accent` |
-| Background | `#0F0F23` | `--color-background` |
-| Foreground | `#F8FAFC` | `--color-foreground` |
-| Card | `#1B1B30` | `--color-card` |
-| Card Foreground | `#F8FAFC` | `--color-card-foreground` |
-| Muted | `#27273B` | `--color-muted` |
-| Muted Foreground | `#94A3B8` | `--color-muted-foreground` |
-| Border | `#4338CA` | `--color-border` |
-| Destructive | `#EF4444` | `--color-destructive` |
-| On Destructive | `#000000` | `--color-on-destructive` |
-| Ring | `#FFFFFF` | `--color-ring` |
-
-**Color Notes:** Dramatic dark + spotlight gold
-
-### Typography
-
-- **Heading Font:** Inter
-- **Body Font:** Inter
-- **Mood:** dark, cinematic, technical, precision, clean, premium, developer, professional, high-end utility
-- **Google Fonts:** [Inter + Inter](https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap)
-
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-```
-
-### Spacing Variables
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
-
----
-
-## Component Specs
-
-### Buttons
-
-```css
-/* Primary Button */
-.btn-primary {
-  background: #CA8A04;
-  color: #0F172A;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #F8FAFC;
-  border: 2px solid #1E1B4B;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
-
-### Cards
-
-```css
-.card {
-  background: #0F0F23;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
-}
-```
-
-### Inputs
-
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
-
-.input:focus {
-  border-color: #1E1B4B;
-  outline: none;
-  box-shadow: 0 0 0 3px #1E1B4B20;
-}
-```
-
-### Modals
-
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
-
----
-
-## Style Guidelines
-
-**Style:** Dark Mode (OLED)
-
-**Keywords:** Dark theme, low light, high contrast, deep black, midnight blue, eye-friendly, OLED, night mode, power efficient
-
-**Best For:** Night-mode apps, coding platforms, entertainment, eye-strain prevention, OLED devices, low-light
-
-**Key Effects:** Minimal glow (text-shadow: 0 0 10px), dark-to-light transitions, low white emission, high readability, visible focus
-
-### Page Pattern
-
-**Pattern Name:** Funnel (3-Step Conversion)
-
-- **Conversion Strategy:** Progressive disclosure. Show only essential info per step. Use progress indicators. Multiple CTAs.
-- **CTA Placement:** Each step: mini-CTA. Final: main CTA
-- **Section Order:** Hero > Step 1 (problem) > Step 2 (solution) > Step 3 (action) > CTA progression
-
----
-
-## Anti-Patterns (Do NOT Use)
-
-- ❌ Poor booking UX
-- ❌ No trailers
-
-### Additional Forbidden Patterns
-
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
-
----
-
-## Pre-Delivery Checklist
-
-Before delivering any UI code, verify:
-
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+## 5. Motion & Focus Grammar (`src/core/anim.h`)
+- **Single Unified Focus Treatment:** Subtle `1.04×` scale lift + crisp `2.5px` `DS_FOCUS_RING` + grounded contact shadow. Zero stacked neon halos.
+- **Analytical Springs:** `Spring1` / `Spring2` / `SpringRect` (`omega=18..22, zeta=0.85..0.95`) respecting `motion_factor()` (`Full`, `Calm`, `Fast`, `Off`).
+- **60 FPS Budget (LG webOS ARMv7 / Mali-400/G31):**
+  - Indexed quad batcher (`MAX_QUADS=4096`, 4 vertices/quad) + dirty GL state cache.
+  - 0-FBO CPU-blurred 16×9 Ambient Glow during playback.
+  - 1-quad GPU `P_SHIMMER` placeholders & 1-pass `P_GLASS_UI` panels.
+  - Zero mid-frame FBO switches during playback; backdrop & glass FBOs freed automatically while video plays fullscreen.

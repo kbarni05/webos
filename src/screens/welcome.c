@@ -976,6 +976,7 @@ static int chainTour; /* (the version's card is open: the tour comes when it has
 static int tour_due_again(void) { const char *g = store_get("guideVer", ""); return store_get("guideSeen", NULL) && strcmp(g, GUIDE_VER) != 0; }
 static void open_guide(int tour);
 static void finish(void) { W.open = W.closing = 0; W.fromSignIn = 0; app_ambient_guide(0); if (app_overlay == &card) app_overlay = NULL; sglass_free(&glass);
+  for (int i = 0; i < 2; i++) if (orbT[i].fbo) gfx_target_free(&orbT[i]); orbTOk = -1; sgOrb = 0;
   for (int s = 0; s < 2; s++) gfx_target_free(&pic[s]); picOk = -1; }
 /* it lets go of the keys at once (Home answers the next press) and fades out calmly over it */
 static void close_guide(void) {

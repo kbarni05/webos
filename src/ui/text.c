@@ -108,7 +108,35 @@ static Font *font_get(int fam, int weight) {
 static void font_size(Font *f, int px) { /* px in surface pixels */
   if (f->px == px) return;
   if (f->fam >= FAM_FB) { hb_font_set_scale(f->hb, px * 64, px * 64); hb_font_set_ppem(f->hb, (unsigned)px, (unsigned)px); } /* HarfBuzz's own metrics: positions in 26.6 pixels, as hb-ft gives */
-  else { FT_Set_Pixel_Sizes(f->face, 0, px); hb_ft_font_changed(f->hb); }
+  else {
+    FT_Set_Pixel_Sizes(f->face, 0, px);
+    /* Wire variable-font optical size (opsz) axis to layout size so 64px display titles & 15px micro badges both look crisp */
+    FT_MM_Var *mm = NULL;
+    if (!FT_Get_MM_Var(f->face, &mm) && mm) {
+      int hasOpsz = 0;
+      FT_Fixed coords[8];
+      unsigned na = mm->num_axis < 8 ? mm->num_axis : 8;
+      float layoutPx = sscale > 0.1f ? (float)px / sscale : (float)px;
+      for (unsigned a = 0; a < na; a++) {
+        coords[a] = mm->axis[a].def;
+        if (mm->axis[a].tag == FT_MAKE_TAG('w', 'g', 'h', 't')) {
+          FT_Fixed w = (FT_Fixed)f->weight << 16;
+          if (w < mm->axis[a].minimum) w = mm->axis[a].minimum;
+          if (w > mm->axis[a].maximum) w = mm->axis[a].maximum;
+          coords[a] = w;
+        } else if (mm->axis[a].tag == FT_MAKE_TAG('o', 'p', 's', 'z')) {
+          hasOpsz = 1;
+          FT_Fixed op = (FT_Fixed)(layoutPx * 65536.0f);
+          if (op < mm->axis[a].minimum) op = mm->axis[a].minimum;
+          if (op > mm->axis[a].maximum) op = mm->axis[a].maximum;
+          coords[a] = op;
+        }
+      }
+      if (hasOpsz) FT_Set_Var_Design_Coordinates(f->face, na, coords);
+      FT_Done_MM_Var(ft, mm);
+    }
+    hb_ft_font_changed(f->hb);
+  }
   f->px = px;
 }
 
@@ -760,14 +788,27 @@ float text_draw_hfade(const char *utf8, float x, float y, int px, int weight, ui
   if (!utf8 || !*utf8) return 0; const SbLine *l = text_line(utf8, px, weight, tracking, maxW); if (!l) return 0;
   float bx = x - 2.0f / sscale, W = (float)l->w, H = (float)l->h; if (W <= 0 || !l->tex) return l->width;
   y -= l->top;
-  float z = STRIP_ZONE < room / 3 ? STRIP_ZONE : room / 3; if (z < 1) z = 1; float zl = fl ? x0 + z : -1e9f, zr = fr ? x0 + room - z : 1e9f; unsigned ca = color >> 24;
-  for (float a = bx; a < bx + W - 0.01f; ) {
-    float b, mid; int ramp = (fl && a < zl) || (fr && a >= zr - 0.01f);
-    if (ramp) b = a + 3; else { b = bx + W; if (fl && zl > a && zl < b) b = zl; if (fr && zr > a && zr < b) b = zr; } /* (whole between the ramps) */
-    if (b > bx + W) b = bx + W; mid = (a + b) * 0.5f;
-    float k = ramp ? strip_fade_at(mid, x0, room, fl, fr) : 1; unsigned na = (unsigned)(ca * k + 0.5f);
-    if (na > 0) gfx_alpha_tex_uv(l->tex, a, y, b - a, H, (color & 0x00ffffffu) | (na << 24), l->u0 + (l->u1 - l->u0) * (a - bx) / W, l->v0, l->u0 + (l->u1 - l->u0) * (b - bx) / W, l->v1);
-    a = b; }
+  /* 3-quad vertex-alpha horizontal fade (left ramp, solid middle, right ramp) — replaces up to 40 thin strip quads */
+  float z = STRIP_ZONE < room / 3 ? STRIP_ZONE : room / 3; if (z < 1) z = 1;
+  float zl = fl ? x0 + z : -1e9f, zr = fr ? x0 + room - z : 1e9f;
+  float s0 = bx, s1 = bx + W;
+  float pts[4]; int np = 0;
+  pts[np++] = s0;
+  if (fl && zl > s0 + 0.5f && zl < s1 - 0.5f) pts[np++] = zl;
+  if (fr && zr > s0 + 0.5f && zr < s1 - 0.5f && zr > pts[np - 1] + 0.5f) pts[np++] = zr;
+  pts[np++] = s1;
+  unsigned ca = color >> 24;
+  uint32_t rgb = color & 0x00ffffffu;
+  for (int i = 0; i + 1 < np; i++) {
+    float a = pts[i], b = pts[i + 1];
+    float kl = (fl || fr) ? strip_fade_at(a, x0, room, fl, fr) : 1.0f;
+    float kr = (fl || fr) ? strip_fade_at(b, x0, room, fl, fr) : 1.0f;
+    unsigned al = (unsigned)(ca * kl + 0.5f), ar = (unsigned)(ca * kr + 0.5f);
+    if (al == 0 && ar == 0) continue;
+    float u0 = l->u0 + (l->u1 - l->u0) * (a - bx) / W;
+    float u1 = l->u0 + (l->u1 - l->u0) * (b - bx) / W;
+    gfx_alpha_tex_uv_h(l->tex, a, y, b - a, H, rgb | (al << 24), rgb | (ar << 24), u0, l->v0, u1, l->v1);
+  }
   if (l->nflag) draw_flags(l, bx, y, color, x0, room, fl, fr);
   return l->width;
 }

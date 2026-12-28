@@ -82,6 +82,17 @@ int main(void) {
     CHECK(!overlaps(hd.mainPane, hd.side), "720p panes disjoint");
   }
 
+  /* 3b. Home 2.0 Bento layout places Continue Watching at top-leading shelf (above Featured, no overlaps) */
+  for (int rtl = 0; rtl <= 1; rtl++) {
+    DsSpatialLayout b2;
+    ds_clay_compute_bento2(1920.0f, 1080.0f, sp->rowsTop, sp->sideMargin, 28.0f, rtl, &b2);
+    CHECK(inside(b2.mainPane, 1920.0f, 1080.0f) && inside(b2.side, 1920.0f, 1080.0f), rtl ? "RTL bento2 inside viewport" : "LTR bento2 inside viewport");
+    CHECK(!overlaps(b2.mainPane, b2.side), rtl ? "RTL bento2 panes disjoint" : "LTR bento2 panes disjoint");
+    CHECK(!overlaps(b2.cwPanel, b2.featPanel), rtl ? "RTL bento2 CW & feat disjoint" : "LTR bento2 CW & feat disjoint");
+    CHECK(b2.cwPanel.y < b2.featPanel.y, rtl ? "RTL bento2 CW above Featured" : "LTR bento2 CW above Featured");
+    CHECK(rtl ? (b2.side.x > b2.mainPane.x) : (b2.side.x < b2.mainPane.x), rtl ? "RTL bento2 CW on leading right" : "LTR bento2 CW on leading left");
+  }
+
   /* 4. Curated neutral obsidian DS invariant */
   {
     int n = 0;

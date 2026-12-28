@@ -50,6 +50,10 @@ void gfx_glare(float x, float y, float w, float h, float radius, float pos, uint
 void gfx_shadow_under(float x, float y, float w, float h, float r, float blur, uint32_t c, float bx, float by, float bw, float bh, float br); /* the shadow of an opaque box drawn over it */
 float gfx_opacity_now(void);
 void gfx_circle(float cx, float cy, float r, uint32_t color);
+/* Obsidian Optics 2.0 single-pass UI material quad (backdrop tint + subtle top sheen + crisp hairline rim in 1 draw) */
+void gfx_glass_panel(float x, float y, float w, float h, float r, uint32_t body, uint32_t rim, float sheen);
+/* Single-quad animated skeleton shimmer (replaces multi-tile ph_box corner loops) */
+void gfx_shimmer(float x, float y, float w, float h, float r, float phase, int rtl, uint32_t baseCol, uint32_t tintCol);
 int  gfx_live_shapes(int on);   /* 1: rounded shapes worked out in the shader (sizes that change every frame); returns what it was */
 
 /* textures */
@@ -72,6 +76,7 @@ void gfx_image_h(GLuint tex, float x, float y, float w, float h, float radius, u
 void gfx_alpha_tex_rot(GLuint tex, float x, float y, float w, float h, float deg, uint32_t c, float u0, float v0, float u1, float v1); /* turned about its centre */
 void gfx_alpha_tex(GLuint tex, float x, float y, float w, float h, uint32_t color);
 void gfx_alpha_tex_uv(GLuint tex, float x, float y, float w, float h, uint32_t color, float u0, float v0, float u1, float v1);
+void gfx_alpha_tex_uv_h(GLuint tex, float x, float y, float w, float h, uint32_t left, uint32_t right, float u0, float v0, float u1, float v1);
 void gfx_tex_update(GLuint tex, const unsigned char *px, int x, int y, int w, int h, int channels); /* replaces a part of a texture */
 
 /* offscreen pictures: draw once into a texture, then show it as one quad (the texture is upside
@@ -83,6 +88,7 @@ unsigned gfx_frame(void);                             /* frames begun so far */
 void gfx_target_begin(GfxTarget *t, uint32_t clear);  /* what is drawn next goes into t, in layout units */
 void gfx_target_end(void);
 void gfx_blur_pass(GfxTarget *dst, unsigned src, int srcW, int srcH, int vertical, float spread); /* one gaussian pass of a target into another */
+void gfx_kawase_pass(GfxTarget *dst, unsigned src, int srcW, int srcH, float offset); /* single-pass 4-tap Dual-Kawase blur */
 void gfx_set_screen_fbo(GLuint fbo);                  /* frames go to this framebuffer instead of the window (0 = the window) */
 
 /* state */

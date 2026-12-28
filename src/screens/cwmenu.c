@@ -175,7 +175,7 @@ static int key(int k) {
 }
 static float items_y(void) { return 40 + 30 + 6 + M.titleLines * 46 + (M.sub[0] ? 4 + text_line_height(24) : 0) + 26; }
 static void tick(float dt) {
-  tween_tick(&M.x, dt > 0.034f ? 0.034f : dt); tween_tick(&M.op, dt > 0.034f ? 0.034f : dt); tween_tick(&M.out, dt); tween_tick(&M.grow, dt > 0.034f ? 0.034f : dt); if (M.closing && !M.out.on) M.closing = 0;
+  tween_tick(&M.x, dt > 0.034f ? 0.034f : dt); tween_tick(&M.op, dt > 0.034f ? 0.034f : dt); tween_tick(&M.out, dt); tween_tick(&M.grow, dt > 0.034f ? 0.034f : dt); if (M.closing && !M.out.on) { M.closing = 0; sglass_free(&M.glass); }
   nudge_tick(&M.nudge, dt); fpill_tick(&M.pill, dt); sglass_tick(&M.glass, dt);
   if (M.open) fpill_to(&M.pill, 0, M.idx * (IH + 4), CW - 2 * PX, IH, GLIDE_DUR);
 }
