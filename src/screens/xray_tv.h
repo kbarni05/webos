@@ -20,6 +20,7 @@ typedef struct {
   void  (*jump_title)(const char *type, const char *id, const char *name, const char *poster);
   int   (*sub_search)(const char *q, int max, double *times, char (*lines)[96]);
   int   (*has_subs)(void);
+  int   (*recent_subs)(char *out, size_t cap);
   int   (*fill_scenes)(int max, double *times, char (*names)[96], int *kinds, int *curIdx);
   void  (*fill_stream)(char *v, size_t vc, char *a, size_t ac, char *s, size_t sc, char *n, size_t nc);
   void  (*meta_info)(const char **type, const char **id, const char **vid, const char **name,

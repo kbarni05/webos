@@ -45,6 +45,7 @@
 #include "core/setsync.h"
 #include "ui/ambient.h"
 #include "screens/xray_tv.h"
+#include "screens/streams.h"
 #include "core/trailer.h"
 #include "core/tmdb.h"
 #include "core/credits.h"
@@ -116,7 +117,7 @@ static void mo_tick(Mo *m, float dt) { if (!m->on) return; m->t += dt; if (m->t 
 static float kf(double at, float dur, const float *c, float delay) { if (!at) return 1; float f = motion_factor(); if (f <= 0.00001f) return 1; return bez(c, (float)((app_now() - at - delay * f) / (dur * f))); }
 
 /* ---- state ---- */
-#define MAXBTN 12
+#define MAXBTN 14
 #define MAXROW 64
 typedef struct { int k; /* 0 note 1 skel 2 ep 3 src 4 chip; ls: a subtitle row's list, 1 OpenSubtitles 2 the addons' */ char lb[200], sub[120], ov[300], th[512], vl[48], tag[12]; int on, spin, tool, hid, grey; int i, ls; const cJSON *v; Stream *st; char u[1024]; float d, hh, ww, vw; uint32_t sw; int vwt; } TItem; /* vwt: the value's weight (0: 700), a font row's in its own font */ /* hh, ww, vw: measured on first draw (items are made fresh, zeroed) */
 typedef struct { char title[64], vl[32]; TItem *items; int n; } TCol;
@@ -1526,6 +1527,7 @@ static void build_btns(void) {
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
   if (!P.isTrailer && !live_title()) B("spd", "", T("Speed"), 0); /* (its face: the speed, as a number) */
   const char *am = !strcmp(P.aspect, "fill") ? "Fill the screen" : !strcmp(P.aspect, "zoom") ? "Zoom" : "Original"; B("asp", "p_asp", T(am), 0);
+  if (!P.isTrailer) B("tools", "nav_set", T("Comfort & Tools"), 0); /* OLED dimmer, warm filter, ambient, sleep, bookmark, A-B loop, handoff */
   if (!P.isTrailer) B("studio", "pf_edit", T("Player Studio"), 0); /* 1-press Player Studio directly over playback */
   #undef B
   P.nbtn = i; if (P.bIdx >= i) P.bIdx = 0; if (fid) for (int k = 0; k < i; k++) if (!strcmp(P.btns[k].id, fid)) P.bIdx = k;
@@ -2163,6 +2165,14 @@ static int sub_tray_lang_ok(const char *lang) {
   }
   return 0;
 }
+static double dly_step(void);
+static void dly_change(double d);
+static void sleep_cycle(void);
+static void cycle_hdr_sub_bright(void);
+static void handoff_send_now(void);
+static const char *tray_btn_id(int ak) {
+  return (ak == 1 || ak == 5) ? "eps" : ak == 6 ? "chn" : ak == 2 ? "src" : ak == 3 ? "aud" : ak == 7 ? "tools" : "subs";
+}
 static void tray_add_aud_delay(void) { /* (#3 / v1.2.3: Audio lip-sync delay controls in both normal & DTS-converted Audio trays) */
   int ms = (int)lround(P.audDelay * 1000.0); char lb[64];
   snprintf(lb, sizeof lb, "%s: %+d ms", T("Audio delay"), ms);
@@ -2243,6 +2253,13 @@ static void tray_data(void) {
     if (!P.isTrailer && !strncmp(P.curSub, "ext:", 4)) { x = col_add(cd, 4); x->tool = 1; x->spin = SY.phase > 0; snprintf(x->lb, 200, "%s", T("Auto-sync")); snprintf(x->sub, 120, "%s", SY.st[0] ? SY.st : T("Line up with audio")); snprintf(x->u, 1024, "sync");
       if (sync_has_saved()) { x = col_add(cd, 4); x->tool = 1; snprintf(x->lb, 200, "%s", T("Reset saved sync")); snprintf(x->u, 1024, "syncreset"); } } /* a downloaded subtitle: lined up with the file's own */
     if (!P.isTrailer) { x = col_add(cd, 4); x->tool = 1; snprintf(x->lb, 200, "%s", T("Auto-sync on pick")); snprintf(x->vl, 48, "%s", strcmp(store_get("subsAutoSync", "true"), "false") ? T("On") : T("Off")); snprintf(x->u, 1024, "autosync"); }
+    if (!P.isTrailer) {
+      x = col_add(cd, 4); x->tool = 1; snprintf(x->lb, 200, "%s", T("Dual subtitles"));
+      snprintf(x->vl, 48, "%s", P.dualOn ? T("On") : T("Off")); snprintf(x->u, 1024, "dual");
+      double stp = dly_step(); char sl[24]; snprintf(sl, sizeof sl, "%.2f", stp);
+      x = col_add(cd, 4); x->tool = 1; x->d = -stp; snprintf(x->lb, 200, "%s", T("Earlier")); snprintf(x->vl, 48, "-%s s", sl); snprintf(x->u, 1024, "dly");
+      x = col_add(cd, 4); x->tool = 1; x->d = stp; snprintf(x->lb, 200, "%s", T("Later")); snprintf(x->vl, 48, "+%s s", sl); snprintf(x->u, 1024, "dly");
+    }
     x = col_add(cd, 4); x->tool = 1; snprintf(x->lb, 200, "%s", T("Adjust")); snprintf(x->sub, 120, "%s", T("While you watch")); snprintf(x->u, 1024, "dlyopen"); /* the small card at the top: the film stays in view */
     x = col_add(cd, 4); x->tool = 1; x->d = 0; snprintf(x->lb, 200, "%s", T("Reset")); snprintf(x->u, 1024, "dly"); }
     if (P.isTrailer) { /* one list: Off + the languages */ TCol *m = c1; for (int i = 0; i < c2->n; i++) if (c2->items[i].k == 4) { TItem *y = col_add(m, 4); *y = c2->items[i]; } free(c2->items); P.tray.cols[1] = P.tray.cols[2]; P.tray.cols[2] = P.tray.cols[3]; memset(&P.tray.cols[3], 0, sizeof P.tray.cols[3]); P.tray.ncols = 3; }
@@ -2287,6 +2304,33 @@ static void tray_data(void) {
       { char *p = strstr(x->th, "image.tmdb.org/t/p/"); if (p) { p += 19; char *q = strchr(p, '/'); if (q) { char rest[512]; snprintf(rest, sizeof rest, "%s", q); snprintf(p, 512 - (p - x->th), "w300%s", rest); } } }
       x->on = !strcmp(js_str(e, "id", ""), P.vid);
       if (sp) { int k = 0, w = 0; const cJSON *q; cJSON_ArrayForEach(q, P.videos) { if (q == e) { w = k < WATCH_MAX && wf[k]; break; } k++; } x->hid = !x->on && (!ep_unaired(e) || (*js_str(e, "thumbnail", "") && spoil_blurable(x->th))) && spoil_hidden(P.id, js_str(e, "id", ""), w, P.next.has ? P.next.vid : NULL); } } /* (no still: nothing to blur, never a grey card) */
+  } else if (t.kind == 7) { /* Quick Comfort & Tools 2.0: every power & OLED comfort feature 1 click away */
+    snprintf(P.tray.title, 300, "%s", T("Comfort & Tools"));
+    TItem *x;
+    { const char *dv = store_get("oledDim", "0"); int dm = atoi(dv);
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7001; x->on = dm > 0; snprintf(x->lb, 200, "%s", T("Night dimmer")); if (dm > 0) snprintf(x->vl, 48, "%d%%", dm); else snprintf(x->vl, 48, "%s", T("Off")); } }
+    { const char *wn = store_get("warmNight", "off");
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7002; x->on = strcmp(wn, "off") != 0; snprintf(x->lb, 200, "%s", T("Warm night filter")); snprintf(x->vl, 48, "%s", !strcmp(wn, "warm") ? T("Warm") : !strcmp(wn, "candle") ? T("Candle") : T("Off")); } }
+    { const char *ag = store_get("ambientGlow", "cinema");
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7003; x->on = strcmp(ag, "off") != 0; snprintf(x->lb, 200, "%s", T("Ambient light")); snprintf(x->vl, 48, "%s", !strcmp(ag, "off") ? T("Off") : !strcmp(ag, "subtle") ? T("Subtle") : !strcmp(ag, "vivid") ? T("Vivid") : !strcmp(ag, "warm") ? T("Warm Bias") : T("Cinema")); } }
+    { const char *st = store_get("sleepTimer", "0");
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7004; x->on = strcmp(st, "0") != 0; snprintf(x->lb, 200, "%s", T("Sleep timer"));
+        if (!strcmp(st, "ep")) snprintf(x->vl, 48, "%s", T("End of episode")); else if (atoi(st) > 0) snprintf(x->vl, 48, "%s min", st); else snprintf(x->vl, 48, "%s", T("Off")); } }
+    if (!live_bcast()) {
+      unsigned h = 2166136261u; const char *s = P.vid[0] ? P.vid : P.id; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
+      char bk[24]; snprintf(bk, sizeof bk, "bm_%08x", h); double bt = atof(store_get(bk, "-1"));
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7005; x->on = bt > 0; snprintf(x->lb, 200, "%s", T("Scene bookmark")); if (bt > 0) fmt_time(bt, x->vl, 48); else snprintf(x->vl, 48, "%s", T("Save")); }
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7006; x->on = abA >= 0; snprintf(x->lb, 200, "%s", T("A-B loop")); snprintf(x->vl, 48, "%s", abB > abA && abA >= 0 ? T("Active") : abA >= 0 ? T("A set") : T("Off")); }
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7007; x->on = P.dualOn; snprintf(x->lb, 200, "%s", T("Dual subtitles")); snprintf(x->vl, 48, "%s", P.dualOn ? T("On") : T("Off")); }
+    }
+    { const char *hb = store_get("subsHdrBright", "75");
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7008; x->on = strcmp(hb, "100") != 0; snprintf(x->lb, 200, "%s", T("HDR subtitle brightness")); snprintf(x->vl, 48, "%s%%", hb); } }
+    { int ns = !strcmp(store_get("nerdStats", "false"), "true");
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7009; x->on = ns; snprintf(x->lb, 200, "%s", T("Stats for nerds")); snprintf(x->vl, 48, "%s", ns ? T("On") : T("Off")); } }
+    if (!live_title()) {
+      x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7010; snprintf(x->lb, 200, "%s", T("Send to phone")); }
+    }
+    x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7011; snprintf(x->lb, 200, "%s", T("Player Studio")); }
   } else if (t.kind == 2 || t.kind == 5) {
     if (t.kind == 2) snprintf(P.tray.title, 300, "%s", T("Sources"));
     srcs_begin(t.kind == 5 ? P.tray.epvid : P.vid); src_tabs(); src_rows();
@@ -2323,7 +2367,7 @@ static void open_tray(int kind) {
   /* it starts small at its button and grows (the closing motion is set by the classes, see css()) */
   mo_set(&P.tray.open, 0.12f); mo_set(&P.tray.openA, 0); mo_set(&P.tray.rowX, 0); mo_set(&P.tray.tabsX, 0); for (int i = 0; i < 4; i++) mo_set(&P.tray.colY[i], 0); mo_set(&P.tray.ringA, 0); P.tray.ringW = 0; for (int i = 0; i < 4; i++) mo_set(&P.tray.plA[i], 0);
 }
-static void tray_origin(void) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; int b = btn_index(ak == 1 || ak == 5 ? "eps" : ak == 6 ? "chn" : ak == 2 ? "src" : ak == 3 ? "aud" : "subs");
+static void tray_origin(void) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; int b = btn_index(tray_btn_id(ak));
   P.tray.ox = b >= 0 ? P.btns[b].x0 + P.btns[b].w / 2 : SB_W - 72 - 39; P.tray.oy = SB_H - 54 - 47; } /* its button's centre, measured again on close: the tray may have grown since */
 static void dly_open(void);
 static void pos_open(void);
@@ -2346,10 +2390,23 @@ static void choose(TItem *it) {
   if (it->k == 4 && P.tray.kind == 4) {
     if (!strncmp(it->u, "lang:", 5)) { snprintf(P.subLang, sizeof P.subLang, "%s", it->u + 5); render_tray(0); if (P.tray.ncols > 1) { int r = first_on(P.tray.cols[1].items, P.tray.cols[1].n); if (r >= 0) { P.tray.c = 1; P.tray.r[1] = r; } } } /* its subtitles: the focus goes over */
     else if (it->tool && !strcmp(it->u, "assstyle")) { int on = strcmp(store_get("subsAssStyle", "styled"), "plain") != 0; store_set("subsAssStyle", on ? "plain" : "styled"); sound_play(SND_TOGGLE); fprintf(stderr, "[subs] styled %s (the tray)\n", on ? "off" : "on"); refresh_tray(4); } /* (ass_sync takes it on the next frame: styled tried again, the lines kept as read) */
-    else if (!strcmp(it->u, "off")) { subs_off(); show_pref_sub(); } else if (!strncmp(it->u, "emb:", 4)) { set_emb_sub(it->i); show_pref_sub(); } else if (it->tool && !strcmp(it->u, "studio")) { pstudio_open_film(); return; } else if (it->tool) { if (strcmp(it->u, "sync")) { TM.vkC = P.tray.c; snprintf(TM.vkU, sizeof TM.vkU, "%s", it->u); mo_set(&TM.vkA, 0); mo_to(&TM.vkA, 1, .2f, C_OUT, 0); } if (!strcmp(it->u, "sync")) sync_run(); else if (!strcmp(it->u, "autosync")) { int on = !strcmp(store_get("subsAutoSync", "true"), "false"); store_set("subsAutoSync", on ? "true" : "false"); sound_play(SND_TOGGLE); if (on && !strncmp(P.curSub, "ext:", 4) && !SY.phase) sync_run(); else render_tray(0); } else if (!strcmp(it->u, "syncreset")) { sync_undo(); toast(T("Saved sync cleared"), 2000, NULL); render_tray(0); } else if (!strcmp(it->u, "dlyopen")) { dly_open(); return; } else if (!strcmp(it->u, "pos")) { pos_open(); return; } else if (!strcmp(it->u, "size") || !strcmp(it->u, "color") || !strcmp(it->u, "bg") || !strcmp(it->u, "bright") || !strcmp(it->u, "font") || !strcmp(it->u, "fontar") || !strcmp(it->u, "align")) { style_open(!strcmp(it->u, "size") ? 1 : !strcmp(it->u, "color") ? 2 : !strcmp(it->u, "bright") ? 4 : !strcmp(it->u, "font") ? 5 : !strcmp(it->u, "fontar") ? 6 : !strcmp(it->u, "align") ? 7 : 3); return; } else if (!strcmp(it->u, "dly")) { P.subDelay = it->d ? (double)((int)((P.subDelay + it->d) * 10 + (P.subDelay + it->d >= 0 ? 0.5 : -0.5))) / 10 : 0; if (!it->d) sync_undo(); render_tray(0); } else adjust(it->u); }
+    else if (!strcmp(it->u, "off")) { subs_off(); show_pref_sub(); } else if (!strncmp(it->u, "emb:", 4)) { set_emb_sub(it->i); show_pref_sub(); } else if (it->tool && !strcmp(it->u, "studio")) { pstudio_open_film(); return; } else if (it->tool) { if (strcmp(it->u, "sync")) { TM.vkC = P.tray.c; snprintf(TM.vkU, sizeof TM.vkU, "%s", it->u); mo_set(&TM.vkA, 0); mo_to(&TM.vkA, 1, .2f, C_OUT, 0); } if (!strcmp(it->u, "sync")) sync_run(); else if (!strcmp(it->u, "autosync")) { int on = !strcmp(store_get("subsAutoSync", "true"), "false"); store_set("subsAutoSync", on ? "true" : "false"); sound_play(SND_TOGGLE); if (on && !strncmp(P.curSub, "ext:", 4) && !SY.phase) sync_run(); else render_tray(0); } else if (!strcmp(it->u, "dual")) { dual_sub_toggle(); sound_play(SND_TOGGLE); render_tray(0); } else if (!strcmp(it->u, "syncreset")) { sync_undo(); toast(T("Saved sync cleared"), 2000, NULL); render_tray(0); } else if (!strcmp(it->u, "dlyopen")) { dly_open(); return; } else if (!strcmp(it->u, "pos")) { pos_open(); return; } else if (!strcmp(it->u, "size") || !strcmp(it->u, "color") || !strcmp(it->u, "bg") || !strcmp(it->u, "bright") || !strcmp(it->u, "font") || !strcmp(it->u, "fontar") || !strcmp(it->u, "align")) { style_open(!strcmp(it->u, "size") ? 1 : !strcmp(it->u, "color") ? 2 : !strcmp(it->u, "bright") ? 4 : !strcmp(it->u, "font") ? 5 : !strcmp(it->u, "fontar") ? 6 : !strcmp(it->u, "align") ? 7 : 3); return; } else if (!strcmp(it->u, "dly")) { if (it->d) dly_change(it->d); else { P.subDelay = 0; sync_undo(); } render_tray(0); } else adjust(it->u); }
     else if (it->ls) { const SubEntry *l = it->ls == 1 ? P.ext : P.adx; int n = it->ls == 1 ? P.nExt : P.nAdx, k = it->i; /* the row's entry (found again by its file if the list moved) */
       if (k < 0 || k >= n || strncmp(l[k].url, it->u, sizeof it->u - 1)) for (k = 0; k < n && strncmp(l[k].url, it->u, sizeof it->u - 1); k++) ; /* (the row keeps as much of the address as fits) */
       if (k < n) { set_ext_sub(it->ls, &l[k]); sync_auto_arm(); show_pref_sub(); } }
+  } else if (it->k == 4 && P.tray.kind == 7) { /* Quick Comfort & Tools 2.0 actions */
+    sound_play(SND_TOGGLE);
+    if (it->i == 7001) { oled_dim_cycle(); render_tray(0); }
+    else if (it->i == 7002) { warm_night_cycle(); render_tray(0); }
+    else if (it->i == 7003) { ambient_glow_cycle(); render_tray(0); }
+    else if (it->i == 7004) { sleep_cycle(); render_tray(0); }
+    else if (it->i == 7005) { scene_bookmark_act(); render_tray(0); }
+    else if (it->i == 7006) { ab_loop_toggle(); render_tray(0); }
+    else if (it->i == 7007) { dual_sub_toggle(); render_tray(0); }
+    else if (it->i == 7008) { cycle_hdr_sub_bright(); render_tray(0); }
+    else if (it->i == 7009) { int on = strcmp(store_get("nerdStats", "false"), "true") != 0; store_set("nerdStats", on ? "true" : "false"); toast(on ? T("Stats for nerds on") : T("Stats for nerds off"), 1500, NULL); render_tray(0); }
+    else if (it->i == 7010) { handoff_send_now(); close_tray(); }
+    else if (it->i == 7011) { close_tray(); pstudio_open_film_at(live_title() ? PSTUDIO_PICTURE : PSTUDIO_SUBS, 0); }
   } else if (it->k == 4 && P.tray.kind == 3 && it->i >= 2000) { /* (#3: audio delay step / reset) */
     int ms = it->i == 2000 ? 0 : (int)lround(P.audDelay * 1000.0) + 50; if (ms > 500) ms = -500;
     P.audDelay = ms / 1000.0; char b[16]; snprintf(b, sizeof b, "%d", ms); store_set("audDelayMs", b);
@@ -2517,6 +2574,43 @@ static void xr_h_jump_title(const char *type, const char *id, const char *name, 
   close_player(0, 0);
 }
 static int xr_h_has_subs(void) { return P.ncues > 0; }
+static int xr_h_recent_subs(char *out, size_t cap) {
+  if (!out || cap < 2) return 0;
+  out[0] = 0;
+  double t = video_time() - P.subDelay - P.audDelay;
+  if (P.cues && P.ncues > 0 && strncmp(P.curSub, "emb:", 4)) {
+    int last = -1;
+    for (int i = P.ncues - 1; i >= 0; i--) if (P.cues[i].s <= t + 0.5) { last = i; break; }
+    if (last < 0) return 0;
+    int first = last - 7; if (first < 0) first = 0;
+    size_t o = 0;
+    for (int i = first; i <= last && o + 2 < cap; i++) {
+      if (t - P.cues[i].e > 90.0) continue; /* only lines from the recent ~90s */
+      const char *s = P.cues[i].t; if (!s || !*s) continue;
+      char cl[128]; size_t cn = 0; int inTag = 0, inBrace = 0;
+      for (const char *p = s; *p && cn + 1 < sizeof cl; p++) {
+        if (!inTag && *p == '<' && strchr(p + 1, '>')) { inTag = 1; continue; }
+        if (inTag && *p == '>') { inTag = 0; continue; }
+        if (!inBrace && *p == '{' && strchr(p + 1, '}')) { inBrace = 1; continue; }
+        if (inBrace && *p == '}') { inBrace = 0; continue; }
+        if (inTag || inBrace) continue;
+        if (*p == '\\' && (p[1] == 'N' || p[1] == 'n')) { p++; cl[cn++] = ' '; continue; }
+        cl[cn++] = (*p == '\n' || *p == '\r') ? ' ' : *p;
+      }
+      cl[cn] = 0;
+      if (cn > 0) o += (size_t)snprintf(out + o, cap - o, "%s%s", o ? "\n" : "", cl);
+    }
+    return o > 0;
+  }
+  if (!strncmp(P.curSub, "emb:", 4) && mkv) {
+    MkvLine ls[8]; static char tb[2048];
+    int n = mkv_lines_at(mkv, atoi(P.curSub + 4), t, ls, 8, tb, sizeof tb);
+    size_t o = 0;
+    for (int i = 0; i < n && o + 2 < cap; i++) if (ls[i].t && ls[i].t[0]) o += (size_t)snprintf(out + o, cap - o, "%s%s", o ? "\n" : "", ls[i].t);
+    return o > 0;
+  }
+  return 0;
+}
 static int xr_h_fill_scenes(int max, double *times, char (*names)[96], int *kinds, int *curIdx) {
   int n = 0; if (curIdx) *curIdx = -1; double nowT = video_time();
   { unsigned h = 2166136261u; const char *s = P.vid[0] ? P.vid : P.id; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
@@ -2562,7 +2656,7 @@ static void xr_h_pg_state(const ParGuide **g, int *certAge, const char **cert, c
 static void xray_ensure_bound(void) {
   static int bound;
   if (!bound) {
-    XrayTvHost h = { xr_h_is_open, xr_h_is_active, xr_h_on_open, xr_h_on_close, xr_h_nudge, xr_h_nudge_x, xr_h_nudge_y, xr_h_seek_to, xr_h_jump_title, player_sub_search, xr_h_has_subs, xr_h_fill_scenes, xr_h_fill_stream, xr_h_meta_info, xr_h_pg_state };
+    XrayTvHost h = { xr_h_is_open, xr_h_is_active, xr_h_on_open, xr_h_on_close, xr_h_nudge, xr_h_nudge_x, xr_h_nudge_y, xr_h_seek_to, xr_h_jump_title, player_sub_search, xr_h_has_subs, xr_h_recent_subs, xr_h_fill_scenes, xr_h_fill_stream, xr_h_meta_info, xr_h_pg_state };
     xray_tv_bind(&h);
     bound = 1;
   }
@@ -2576,7 +2670,15 @@ static void act(const char *id) {
   else if (!strcmp(id, "info")) { xray_open(); return; }
   else if (!strcmp(id, "chn")) { hub_from_player(); return; }
   else if (!strcmp(id, "studio")) { pstudio_open_film_at(live_title() ? PSTUDIO_PICTURE : PSTUDIO_SUBS, 0); return; }
-  else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "src") ? 2 : !strcmp(id, "aud") ? 3 : 4);
+  else if (!strcmp(id, "src")) {
+    char epLbl[320] = "";
+    if (P.season > 0 || P.episode > 0) snprintf(epLbl, sizeof epLbl, "S%d \xc2\xb7 E%d%s%s", P.season > 0 ? P.season : 1, P.episode, P.epTitle[0] ? "  \xc2\xb7  " : "", P.epTitle);
+    else if (P.year[0]) snprintf(epLbl, sizeof epLbl, "%s", P.year);
+    P.osd = 0; P.mode = 0;
+    streams_show_over_player_ex(P.type, P.id, P.vid, P.name, epLbl[0] ? epLbl : NULL, wrong_file() ? 0.0 : video_time());
+    return;
+  }
+  else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "aud") ? 3 : !strcmp(id, "tools") ? 7 : 4);
   arm_hide();
 }
 static void back(void) {
@@ -3178,7 +3280,7 @@ int player_cast_state(double *pos, double *du, char *title, int cap) {
   return vs == VID_ENDED ? 4 : vs == VID_ERROR ? 5 : paused() ? 3 : vs == VID_LOADING || vs == VID_BUFFERING ? 1 : 2;
 }
 static void pics_tex_drop(void);
-static void finish_close(void) { ab_loop_reset(); ambient_free(); xray_tv_reset(); subs_find_cancel(); if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); if (picsubs_on()) picsubs_close(); pics_tex_drop(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); subs_free(P.dualCues, P.nDualCues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
+static void finish_close(void) { if (streams_over_player()) streams_close(1); ab_loop_reset(); ambient_free(); xray_tv_reset(); subs_find_cancel(); if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); if (picsubs_on()) picsubs_close(); pics_tex_drop(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); subs_free(P.dualCues, P.nDualCues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
 static int closeNext, closeSim, closeArt; static double closeAt, closeT0; /* closeArt: closed on the loading screen (its line and words fade as the logo flies back) */
 /* what plays, for a crash report's context (core/crashrep.c reads the last such line): its kind, container, picture and
    sound, and torrent / HLS / direct / the phone's file; never a title or an address */
@@ -3383,7 +3485,7 @@ static void css(void) {
   else { mo_to(&P.tray.open, .12f, .26f, C_TROUT, 0); mo_to(&P.tray.openA, 0, .2f, C_EASE, .04f); }
 }
 static void foc_update(void) {
-  int fi = P.bIdx; if (P.mode == 2 && P.tray.kind) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; int b = btn_index(ak == 1 || ak == 5 ? "eps" : ak == 6 ? "chn" : ak == 2 ? "src" : ak == 3 ? "aud" : "subs"); if (b >= 0) fi = b; }
+  int fi = P.bIdx; if (P.mode == 2 && P.tray.kind) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; int b = btn_index(tray_btn_id(ak)); if (b >= 0) fi = b; }
   if (fi >= P.nbtn) fi = P.nbtn - 1; if (fi < 0) return;
   /* the focused button opens into a pill with its name: the others slide aside, the pill and the name follow (0.32 s) */
   int show = P.live && ((P.mode == 1 && P.row == 0) || P.mode == 2); float lw = show && P.btns[fi].lb[0] ? P.btns[fi].lw : 0;
@@ -4044,7 +4146,7 @@ static void bar_draw(const BarV *b) {
       if (chs) gfx_clip_push(s0, ty - 4, s1 - s0, th + 8);
       gfx_rrect(tx, ty, tw, th, 3, WHITE_A(51)); float be = d > 0 ? (float)(b->be / d) : 0; if (be > p) gfx_rrect(tx, ty, tw * (be > 1 ? 1 : be), th, 3, WHITE_A(66));
       if (chs && sg == kc && (f || sk)) gfx_rrect(tx, ty, tw, th, 3, WHITE_A(34));
-      if (b->skipsOk && d > 0) { const PSeg *segs = b->seg; for (int i = 0; i < 3; i++) if (segs[i].has) { float a = (float)(segs[i].s / d), w = (float)((segs[i].e - segs[i].s) / d); if (w < 0.004f) w = 0.004f; gfx_rrect(tx + tw * a, ty, tw * w, th, 3, WHITE_A(128)); } }
+      if (b->skipsOk && d > 0) { const PSeg *segs = b->seg; for (int i = 0; i < 3; i++) if (segs[i].has) { float a = (float)(segs[i].s / d), w = (float)((segs[i].e - segs[i].s) / d); if (w < 0.004f) w = 0.004f; gfx_rrect(tx + tw * a, ty, tw * w, th, 3, col_alpha(ACC2, 0.58f)); } }
       gfx_rrect_h(tx, ty, tw * p, th, 3, ACC, ACC2);
       if (chs) gfx_clip_pop(); }
     if (!lv && d > 0 && abA >= 0) { /* (v1.2.10: A-B loop markers on seek bar) */
@@ -4321,7 +4423,7 @@ static void draw_osd(void) {
     bar_draw(&b); } /* (the bar itself: bar_draw, above) */
   /* the buttons: one accent pill slides under the focused one and its name fades in */
   if (P.btnA.v > 0.001f) { gfx_opacity_push(P.btnA.v); gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 1 && P.row == 0), P.btnY.v);
-    int fi = P.mode == 1 && P.row == 0 ? P.bIdx : -1; if (P.mode == 2 && P.tray.kind) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; fi = btn_index(ak == 1 || ak == 5 ? "eps" : ak == 6 ? "chn" : ak == 2 ? "src" : ak == 3 ? "aud" : "subs"); }
+    int fi = P.mode == 1 && P.row == 0 ? P.bIdx : -1; if (P.mode == 2 && P.tray.kind) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind; fi = btn_index(tray_btn_id(ak)); }
     float fa = P.focA.v * fminf(1, kf(P.focFadeAt, .24f, C_EASE, 0));
     { static float sv, lx; lglass_stretch(&sv, &lx, P.focX.v, app_dt()); /* the lit button: accent glass that stretches as it glides and settles round */
       if (fa > 0.001f) { float w0 = P.focW.v, h0 = P.focH.v, sw = w0 * (1 + 0.16f * sv), sh = h0 * (1 - 0.08f * sv), px = P.focX.v + w0 / 2 - sw / 2, py = P.focY.v + h0 / 2 - sh / 2; lglass_accent(px, py, sw, sh, sh / 2, fa);
@@ -4596,7 +4698,7 @@ static void draw_tray(void) {
   float hdH = 0, hdW = 0, tabW[40], tabsW = 0;
   static TMemo tabM[40], ttlM;
   if (P.tray.ntabs) { for (int i = 0; i < P.tray.ntabs; i++) { tabW[i] = TAB_PAD + tm_width(&tabM[i], P.tray.tabs[i], TAB_FS, 700, 0); tabsW += tabW[i] + TAB_GAP; } hdW = tabsW; hdH = 28 + text_line_height(TAB_FS) + 22; if (ak == 5 || ak == 2) { hdH += L24 + 14; hdW = fmaxf(hdW, tm_width(&ttlM, P.tray.title, 24, 800, 0)); } }
-  else if (P.tray.title[0]) { hdH = L30 + 18; hdW = tm_width(&ttlM, P.tray.title, 30, 800, 0) + (ak == 3 ? 52 : 0); }
+  else if (P.tray.title[0]) { hdH = L30 + 18; hdW = tm_width(&ttlM, P.tray.title, 30, 800, 0) + ((ak == 3 || ak == 7) ? 52 : 0); }
   float xs[MAXROW], ws[MAXROW], hs[MAXROW], rowH = 0, rowW = 0;
   if (ak != 4 && ak != 2 && ak != 5) for (int i = 0; i < P.tray.n; i++) { ws[i] = item_w(&P.tray.row[i], ak); hs[i] = item_h(&P.tray.row[i]); xs[i] = rowW; rowW += ws[i] + (P.tray.row[i].k == 0 ? 0 : 18); /* notes have no margin */ if (hs[i] > rowH) rowH = hs[i]; }
   int srcs = ak == 2 || ak == 5;
@@ -4604,14 +4706,15 @@ static void draw_tray(void) {
   /* the subtitles' columns as tall as the tallest one's entries, COL_LH at most (more: that column scrolls) */
   float colLH = COL_LH; if (ak == 4) { float mx = 0; for (int c = 0; c < P.tray.ncols && c < 4; c++) { const TCol *cl = &P.tray.cols[c]; float h = 0; int n = cl->n < 300 ? cl->n : 300; for (int i = 0; i < n; i++) h += col_item_h(&cl->items[i]) + (cl->items[i].k == 0 ? 0 : 10); if (n && cl->items[n - 1].k != 0) h -= 10; if (c == 0 && studio_tab_on()) h += 14 + PV_H(CPW) + 52; /* (the picture and its key under it) */ if (h > mx) mx = h; } colLH = fminf(COL_LH, fmaxf(mx + 6, 72)); }
   float colH = 6 + (6 + L18 + 14) + colLH + 4, listH = ak == 4 ? colH : srcs ? SRC_VH : rowH;
-  float W = ak == 4 ? 56 + (P.tray.ncols ? P.tray.ncols : 4) * CP - 10 /* the last column as far from the edge as the first */ : srcs ? SRC_W : fminf(SB_W * 0.6f, 2 + 60 + fmaxf(rowW, hdW)), H = 2 + 22 + hdH + 8 + listH + 8 + 20, x = SB_W - 72 - W, y;
+  float maxRowW = ak == 7 ? SB_W * 0.78f : SB_W * 0.6f;
+  float W = ak == 4 ? 56 + (P.tray.ncols ? P.tray.ncols : 4) * CP - 10 /* the last column as far from the edge as the first */ : srcs ? SRC_W : fminf(maxRowW, 2 + 60 + fmaxf(rowW, hdW)), H = 2 + 22 + hdH + 8 + listH + 8 + 20, x = SB_W - 72 - W, y;
   if (P.tray.ntabs && !srcs && W < tabsW - TAB_GAP + 62) W = fminf(tabsW - TAB_GAP + 62, SB_W - 144); /* the tabs in view where they fit, never wider than the screen (many seasons: the pills scroll); Sources keeps its width (many addons: the pills scroll, the list stays in view) */
   /* every tray takes the size of what is in it, and glides there when that changes (a group folded, a tab switched) */
   { static Mo tH, tW; static int tk; if (tk != ak || P.tray.openA.v < 0.02f) { mo_set(&tH, H); mo_set(&tW, W); tk = ak; } else { if (fabsf(tH.to - H) > 0.5f) mo_to(&tH, H, .26f, C_OUT, 0); if (fabsf(tW.to - W) > 0.5f) mo_to(&tW, W, .26f, C_OUT, 0); } static double lt; double nw = now_(); float fdt = lt ? (float)(nw - lt) : 0; lt = nw; if (fdt > 0.05f) fdt = 0.05f; mo_tick(&tH, fdt); mo_tick(&tW, fdt); H = tH.v; W = tW.v; }
   x = SB_W - 72 - W; y = SB_H - 178 - H;
   PG.tray = P.tray.kind > 0 && P.tray.openA.v > 0.5f; PG.x = x; PG.y = y; PG.w = W; PG.h = H;
   float sc = P.tray.open.v; gfx_opacity_push(P.tray.openA.v); gfx_scale_push(sc, sc, P.tray.ox, P.tray.oy);
-  if (ak == 3 || ak == 4) {
+  if (ak == 3 || ak == 4 || ak == 7) {
     gfx_shadow(x, y + 12, W, H, 28, 38, BLACK_A(155));
     lglass_shell(x, y, W, H, 28, RGBA(12, 11, 20, 232), 1);
     gfx_rrect_v(x, y, W, H, 28, WHITE_A(18), WHITE_A(3));
@@ -4648,11 +4751,11 @@ static void draw_tray(void) {
     if (ak == 4) gfx_rect(ix + 30, cy + bh + 11, W - 62, 1, WHITE_A(18));
     cy += bh + 22; }
   else if (P.tray.title[0]) {
-    if (ak == 3) {
+    if (ak == 3 || ak == 7) {
       float icx = ix + 30 + 20, icy = cy + L30 / 2;
       gfx_circle(icx, icy, 20, col_alpha(ACC, 0.24f));
       gfx_ring(icx - 20, icy - 20, 40, 40, 20, 1.2f, col_alpha(ACC2, 0.55f));
-      icon_draw("p_spk", icx - 11, icy - 11, 22, ACC2);
+      icon_draw(ak == 7 ? "nav_set" : "p_spk", icx - 11, icy - 11, 22, ACC2);
       text_draw(P.tray.title, ix + 30 + 52, cy, 30, 800, WHITE_A(255), -0.2f, W - 114, ALIGN_LEFT);
       gfx_rect(ix + 30, cy + L30 + 9, W - 62, 1, WHITE_A(18));
     } else {
@@ -4788,8 +4891,8 @@ static void draw_tray(void) {
     if (P.tray.ringA.v > 0.001f && P.tray.ringW) {
       float rx = P.tray.ringX.v, rw = P.tray.ringW, rh = P.tray.ringH;
       gfx_opacity_push(P.tray.ringA.v);
-      gfx_rrect(rx, 0, rw, rh, 20, WHITE_A(ak == 3 ? 36 : 33));
-      if (ak == 3) {
+      gfx_rrect(rx, 0, rw, rh, 20, WHITE_A((ak == 3 || ak == 7) ? 36 : 33));
+      if (ak == 3 || ak == 7) {
         gfx_rrect_v(rx, 0, rw, rh, 20, WHITE_A(22), WHITE_A(0));
         gfx_ring(rx, 0, rw, rh, 20, 1.5f, WHITE_A(82));
       }
@@ -5062,7 +5165,7 @@ void player_ptr(int type, float x, float y) {
     return; }
   if (P.mode == 2) {
     if (PG.tray && in_box(x, y, PG.x, PG.y, PG.w, PG.h)) { ptr_tray(x, y, down); return; }
-    if (down) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind, ob = btn_index(ak == 1 || ak == 5 ? "eps" : ak == 6 ? "chn" : ak == 2 ? "src" : ak == 3 ? "aud" : "subs"); close_tray();
+    if (down) { int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind, ob = btn_index(tray_btn_id(ak)); close_tray();
       if (onBtns) for (int i = 0; i < P.nbtn; i++) if (i != ob && x >= P.btns[i].x && x <= P.btns[i].x + btn_ptr_w(i)) { P.row = 0; P.bIdx = i; act(P.btns[i].id); break; } }
     return; }
   if (P.prompt.k == 3 && MK.n && y >= MK.y + P.prY.v && y <= MK.y + P.prY.v + MK.h) for (int k = 0; k < 3; k++) if (fabsf(x - MK.cx[k]) <= MK.d / 2 + 4) { if (P.mode == 0) show_osd(1); P.mode = 3; MK.focus = 1; MK.sel = k; if (down) mk_pick(k); return; } /* (the marks, pointed at: focused; a click marks) */

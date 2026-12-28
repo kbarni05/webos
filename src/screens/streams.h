@@ -5,6 +5,7 @@ void streams_empty_note(const char *text); /* after streams_show: the words inst
 void streams_show(const char *type, const char *id, const char *vid, const char *title, const char *epLabel);
 void streams_close(int instant);
 void streams_show_over_player(const char *type, const char *id, const char *title); /* a channel's streams over the playing picture */
+void streams_show_over_player_ex(const char *type, const char *id, const char *vid, const char *title, const char *epLabel, double resumePos); /* VOD or channel streams over playback (resumePos >= 0 hot-swaps at timestamp) */
 int  streams_over_player(void);       /* shown there (it has the keys) */
 void streams_over_frame(float dt);    /* the player's side: ticked and drawn over the picture */
 int  streams_over_key(int k);

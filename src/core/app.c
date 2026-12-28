@@ -1066,7 +1066,7 @@ static double ptrHushAt;
 static void ptr_hush(void) { PTR.on = 0; PTR.hasHv = 0; if (!PTR.tvHid || NOW - ptrHushAt > 1) { ptrHushAt = NOW; PTR.tvHid = 1; plat_pointer_visible(0); } }
 static int ptr_in_player(void) { return !strcmp(store_get("playerPtr", "false"), "true"); } /* (#95: optional pointer during playback, off by default) */
 static void ptr_frame(void) {
-  if (player_open()) {
+  if (player_open() && !streams_over_player()) {
     if (!ptr_in_player()) { if (PTR.on) ptr_hush(); PTR.dirty = 0; return; }
     if (PTR.on && PTR.dirty) { PTR.dirty = 0; extern void player_ptr(int type, float x, float y); player_ptr(0, PTR.x, PTR.y); }
     return;
@@ -1085,7 +1085,7 @@ void app_pointer_button(int down, float x, float y) {
   if (down) { ptr_show(); idle_touch();
     if (PTR.okKeyAt && now - PTR.okKeyAt < PTR_DEDUPE) { PTR.eatUp = 1; return; } /* the OK key of this same press came first */
     PTR.clickAt = now;
-    if (player_open()) {
+    if (player_open() && !streams_over_player()) {
       if (ptr_in_player()) { extern void player_ptr(int type, float x, float y); PTR.down = 2; player_ptr(1, x, y); return; }
       ptr_hush(); PTR.down = 4; key_core(K_OK, 1, 0); return; /* playing: a click is OK */
     }
@@ -1149,7 +1149,7 @@ static void key_core(int k, int down, int repeat) {
   if (down && !repeat && k != K_CHAR) app_breadcrumb(crumbClick && k == K_OK ? "a click" : key_word(k)); /* (typed characters: counted where they are typed, never kept) */
   if (down) keyHeld = repeat != 0;
   if (k == K_OK) okDown = down;
-  if (player_open() && streams_over_player()) { if (down && !(k == K_OK && repeat)) streams_over_key(k); return; } /* a channel's streams over the picture: the sheet has the keys */
+  if (player_open() && streams_over_player()) { if (down && !(k == K_OK && repeat)) streams_over_key(app_mirror_key(k)); return; } /* streams sheet over playback: mirrored keys */
   if (player_open()) { if (!(k == K_OK && repeat && down)) player_key(k, down); return; }
   if (!down) { if (k == K_OK) ok_up(); return; }
   /* Pressing Play/Green while a background trailer is playing expands it seamlessly into fullscreen BEFORE idle_touch stops it */
