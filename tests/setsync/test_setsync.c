@@ -47,7 +47,8 @@ void store_set(const char *k, const char *val) {
   g_ser++;
 }
 void store_root_set(const char *k, const char *val) { store_set(k, val); }
-void store_root_remove(const char *k) { if (g_store) { cJSON_DeleteItemFromObjectCaseSensitive(g_store, k); g_ser++; } }
+void store_remove(const char *k) { if (g_store) { cJSON_DeleteItemFromObjectCaseSensitive(g_store, k); g_ser++; } }
+void store_root_remove(const char *k) { store_remove(k); }
 cJSON *store_node(const char *k) { return g_store ? cJSON_GetObjectItemCaseSensitive(g_store, k) : NULL; }
 cJSON *store_root_node(const char *k) { return store_node(k); }
 void store_set_node(const char *k, cJSON *node) {
@@ -307,6 +308,18 @@ int main(void) {
   pump_mock_net(); /* stale response from old request arrives */
   CHECK(!strcmp(store_get("subsHdrBright", ""), "55"), "stale in-flight response ignored after config change");
   CHECK(setsync_set_config("https://vault.example", "alpha-beta-gamma-delta") == 1, "restore vault config");
+
+  /* 5e. LWW deletion tombstone: removing a synced key propagates across devices instead of resurrecting */
+  store_remove("aiKey");
+  setsync_now();
+  pump_mock_net();
+  CHECK(!setsync_busy(), "tombstone sync pushed cleanly");
+  CHECK(store_get("aiKey", NULL) == NULL, "local deleted key stays deleted after sync");
+  store_set("aiKey", "stale-value-on-other-device");
+  /* Simulate older timestamp on Device B then pull tombstone */
+  setsync_pull();
+  pump_mock_net();
+  CHECK(store_get("aiKey", NULL) == NULL, "tombstone removed stale key on pull");
 
   /* 6. Tampered ciphertext & wrong sync code rejected by AES-GCM */
   store_set("subsHdrBright", "85");

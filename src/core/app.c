@@ -4,6 +4,9 @@
 #include "core/taste.h"
 #include "core/scrobble.h"
 #include "core/tracking.h"
+#include "core/tmdb.h"
+#include "core/trakt.h"
+#include "core/ai.h"
 #include "core/live.h"
 #include "screens/homeedit.h"
 #include "screens/livehub.h"
@@ -1195,6 +1198,19 @@ static void key_dispatch(int k, int repeat) {
 }
 void app_text(const char *utf8) { idle_touch(); if (app_overlay && app_overlay->text) app_overlay->text(utf8); else if (screens[SCR] && screens[SCR]->text) screens[SCR]->text(utf8); }
 void app_refresh_boards(void) { extern void board_invalidate(void); extern void board_refresh_quiet(void); board_invalidate(); if (app_is_board(SCR)) board_refresh_quiet(); } /* in place: no row replays its entrance */
+const char *setsync_profile_id(void) { const char *p = profiles_active(); return (p && strcmp(p, PROF_MAIN)) ? p : ""; }
+int setsync_can_poll(void) { return !player_open() && !saver_on(); }
+void setsync_on_applied(void) {
+  const char *tk = store_kept("tmdbKey", "");
+  if (tk && tk[0]) tmdb_set_key_local(tk);
+  const char *tc = store_kept("traktClientId", ""), *ts = store_kept("traktClientSecret", "");
+  if (tc && tc[0]) trakt_set_credentials(tc, ts);
+  ai_init();
+  tracking_reload();
+  sb_meta_invalidate();
+  lib_invalidate();
+  app_refresh_boards();
+}
 void app_init(void) {
   vig_tex(0); vig_tex(1); /* both shadings made at start: the first title page would make its own mid-zoom */
   topNav.want = -1; NOW = SDL_GetTicks() / 1000.0; lastIn = NOW; lastNav = NOW; bgMode = 0; tween_set(&toastA, 0);
@@ -1209,7 +1225,7 @@ void app_back_in_front(void) { lastIn = SDL_GetTicks() / 1000.0; app_pace_again(
    phone, Trakt, the library, the film's own state (paused for it) */
 void app_tick_behind(float dt) {
   DT = dt; NOW = SDL_GetTicks() / 1000.0; FRAME++;
-  away_tick(); sync_tick(); scrobble_tick(); tw_tick(); live_tick(); best_tick(); trailer_tick(); plat_luna_pump(); castlink_tick(dt); player_tick(dt); /* (a phone's best stream, channel or trailer still starts) */
+  away_tick(); sync_tick(); scrobble_tick(); tracking_tick(); tw_tick(); live_tick(); best_tick(); trailer_tick(); plat_luna_pump(); castlink_tick(dt); player_tick(dt); /* (a phone's best stream, channel or trailer still starts) */
 }
 /* #129: the launch's title, as OK on its Continue Watching card opens it (the stream this TV kept, else the best one
    when that is on, else the title page); a title not in Continue Watching (or another episode of it): its page. Only
@@ -1235,7 +1251,7 @@ void app_tick(float dt) {
   if (okHold.down && !okHold.menu && (NOW - okHold.at) * 1000 >= HOLD_MS) { okHold.menu = 1; menuGuard = 1; orbs_pulse(ORB_HOLD, 1); if (!okHold.ov && home_title(&okHold.item)) home_hold_page(&okHold.item); else if (app_card_menu_hook) app_card_menu_hook(&okHold.item); } /* (Play from Home: held, the title's page) */
   timer_tick(&xin, dt); timer_tick(&xmvT, dt); timer_tick(&xoutT, dt);
   saver_tick(dt);
-  accent_tick(dt); tint_tick(); toast_tick(dt); clock_tick(); if (SCR == SCR_LOGIN || splash_signed_in()) login_glow_bake(); /* (the sign-in's glass: the glows under it) */ amb_bake(); topnav_tick(dt); bg_tick(dt); lg_tick(); sync_tick(); setsync_tick(); scrobble_tick(); tw_tick(); live_tick(); update_tick(dt); best_tick();
+  accent_tick(dt); tint_tick(); toast_tick(dt); clock_tick(); if (SCR == SCR_LOGIN || splash_signed_in()) login_glow_bake(); /* (the sign-in's glass: the glows under it) */ amb_bake(); topnav_tick(dt); bg_tick(dt); lg_tick(); sync_tick(); setsync_tick(); scrobble_tick(); tracking_tick(); tw_tick(); live_tick(); update_tick(dt); best_tick();
   curKey = 0; /* (a page switch later in the frame is not a key's) */
   { extern void taste_tick(int); taste_tick(player_open()); } /* (Taste: a build when due, its answers taken) */
   btr_tick(dt); lpk_tick(dt); { extern void profiles_tick(void), profcarry_tick(void), face_tick(float); profiles_tick(); profcarry_tick(); face_tick(dt); } whos_tick(); welcome_tick(); { extern void supportcard_tick(void), crashcard_tick(void); supportcard_tick(); crashcard_tick(); } lift_tick(dt); if (!whos_covers()) tabs_warm_tick(); /* (the other tabs made once the profiles page has gone: its first seconds stuttered under them) */

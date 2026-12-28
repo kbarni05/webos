@@ -19,6 +19,7 @@
 #include "core/hit.h"
 #include "core/coll.h"
 #include "core/tmdb.h"
+#include "core/tracking.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,7 +59,7 @@ typedef struct { int left; float pct; char meta[200], gen[200], bits[120], lft[8
 typedef struct { Item it; int on; char logo[512]; Facts f; } Head;
 static struct {
   Tween sortDot; /* the lit dot of the sort pill (glides to the order chosen) */
-  int built; unsigned ver; LibIt *all; int nall, nreal, capall; unsigned collVer; int *items; int n; int counts[NF];
+  int built; unsigned ver, trkVer; char libSrc[16]; LibIt *all; int nall, nreal, capall; unsigned collVer; int *items; int n; int counts[NF];
   int zone; /* 0 the rail, 1 the grid */ int tab, ri, idx;
   /* the rail: each button glides to its place, its label fades in as it opens; three pills (current, sort, focus) */
   float lw[NB]; char lbl[NB][96], cnt[NF][12]; Tween bx[NB], la[NB], bw[NB]; /* bw: each button's width, gliding as it opens into a pill with its name */ Pill pc, ps, pf; Timer1 press; Nudge nudge; int laid;
@@ -133,9 +134,37 @@ static void up_warm_metas(void) {
   }
 }
 static void load(void) {
-  free(L.all); L.all = NULL; L.nall = L.nreal = L.capall = 0; L.collVer = 0; L.wantStage = 0; L.wantId[0] = 0; cJSON *lib = store_node("lib"); if (!cJSON_IsObject(lib)) return;
-  int cap = cJSON_GetArraySize(lib); if (!cap) return; L.capall = cap * 2; L.all = calloc((size_t)L.capall, sizeof *L.all); /* (room for a collection card per film at most) */
+  free(L.all); L.all = NULL; L.nall = L.nreal = L.capall = 0; L.collVer = 0; L.wantStage = 0; L.wantId[0] = 0;
+  const char *lsrc = tracking_library_src();
+  snprintf(L.libSrc, sizeof L.libSrc, "%s", lsrc ? lsrc : "stremio");
+  L.trkVer = tracking_data_ver();
   time_t now_t = time(NULL); struct tm ut; memset(&ut, 0, sizeof ut); gmtime_r(&now_t, &ut); ut.tm_hour = ut.tm_min = ut.tm_sec = 0; time_t today_t = timegm(&ut);
+  /* External Library Source ("trakt" | "simkl") when configured and populated */
+  if (strcmp(L.libSrc, "stremio") != 0) {
+    const TrkLibEntry *ents = NULL; int ne = tracking_library_entries(L.libSrc, &ents);
+    if (ne > 0 && ents) {
+      L.capall = ne * 2; L.all = calloc((size_t)L.capall, sizeof *L.all);
+      if (!L.all) return;
+      for (int i = 0; i < ne; i++) {
+        LibIt *o = &L.all[L.nall++]; Item *it = &o->it;
+        snprintf(it->id, sizeof it->id, "%s", ents[i].id);
+        snprintf(it->type, sizeof it->type, "%s", ents[i].type);
+        snprintf(it->name, sizeof it->name, "%s", ents[i].name);
+        snprintf(it->poster, sizeof it->poster, "%s", ents[i].poster);
+        snprintf(it->videoId, sizeof it->videoId, "%s", ents[i].id);
+        o->year = ents[i].year;
+        o->added = ents[i].addedAt;
+        CwInfo ci; o->cw = lib_cw_info(it, &ci); if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
+        o->done = ents[i].watched || lib_item_watched(it);
+        sb_poster_of(it, o->poster, sizeof o->poster);
+        scan_upcoming(o, today_t);
+      }
+      L.nreal = L.nall;
+      return;
+    }
+  }
+  cJSON *lib = store_node("lib"); if (!cJSON_IsObject(lib)) return;
+  int cap = cJSON_GetArraySize(lib); if (!cap) return; L.capall = cap * 2; L.all = calloc((size_t)L.capall, sizeof *L.all); /* (room for a collection card per film at most) */
   const cJSON *x; cJSON_ArrayForEach(x, lib) {
     if (js_bool(x, "removed", 0) || !js_str(x, "name", "")[0]) continue;
     LibIt *o = &L.all[L.nall++]; Item *it = &o->it; const cJSON *st = js_obj(x, "state");
@@ -340,7 +369,7 @@ static void paint(void) { rail_paint(0); head_want();
   int row = L.zone == 1 ? L.idx / COLS : 0; tween_to(&L.gridY, -row * LROWH, 0.32f, EASE_OUT); }
 static void enter(const void *p) {
   (void)p; int qf = atoi(store_get("libQuickFilter", "0")); lib_quick_f = (qf >= 0 && qf < 6) ? qf : 0; /* (v1.2.3/v1.2.26 QoL: remember quick/time-budget filter) */
-  int keep = L.built && L.ver == lib_version(); if (!L.built) L.zone = 1; /* the first visit opens on the grid */ L.built = 1;
+  int keep = L.built && L.ver == lib_version() && L.trkVer == tracking_data_ver() && !strcmp(L.libSrc, tracking_library_src()); if (!L.built) L.zone = 1; /* the first visit opens on the grid */ L.built = 1;
   if (!keep) { L.ver = lib_version(); load(); coll_cards(); L.collVer = coll_version(); render(); }
   up_warm_metas();
   L.pc.dur = L.ps.dur = L.pf.dur = GLIDE_DUR; L.cur.on = L.cur.on && L.shownId[0]; L.prev.on = 0; L.headIn.on = L.factsIn.on = 0; rail_paint(1);
@@ -407,7 +436,7 @@ static int key(int k) {
   (void)i0; paint(); return 1;
 }
 static void tick(float dt) {
-  if (L.built && L.ver != lib_version()) { L.ver = lib_version();
+  if (L.built && (L.ver != lib_version() || L.trkVer != tracking_data_ver() || strcmp(L.libSrc, tracking_library_src()) != 0)) { L.ver = lib_version();
     int nw = L.n; LibIt *was = nw && nw <= REM_MAX ? malloc(sizeof(LibIt) * (size_t)nw) : NULL; if (was) for (int i = 0; i < nw; i++) was[i] = *at(i); /* the grid as it was, to find one taken out */
     load(); coll_cards(); L.collVer = coll_version(); render();
     if (was && L.n == nw - 1) for (int i = 0; i < nw; i++) { int in = 0; for (int j = 0; j < L.n && !in; j++) in = !strcmp(at(j)->it.id, was[i].it.id); if (!in) { L.remIt = was[i]; L.remIdx = i; L.remAt = app_now(); break; } }

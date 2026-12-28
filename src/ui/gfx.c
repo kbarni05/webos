@@ -293,7 +293,7 @@ void gfx_flush(void) {
     if (vboOff + bytes > vboCap) { glBufferData(GL_ARRAY_BUFFER, vboCap, NULL, GL_STREAM_DRAW); vboOff = 0; }
     glBufferSubData(GL_ARRAY_BUFFER, vboOff, bytes, vtx);
     if (glAttribsProg != curProg || glPtrBase != vboOff) {
-      set_attribs(P, (const char *)0 + vboOff);
+      set_attribs(P, (const char *)(uintptr_t)vboOff);
       glAttribsProg = curProg; glPtrBase = vboOff;
     }
     glDrawElements(GL_TRIANGLES, nq * 6, GL_UNSIGNED_SHORT, (const void *)0);

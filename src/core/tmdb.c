@@ -378,6 +378,7 @@ static void drain(void) {
   if (!inited) tmdb_init(); /* on first use: nothing to start at launch */
   unsigned f = app_frame(); if (f == lastFrame) return; lastFrame = f;
   pthread_mutex_lock(&mu); int kg = phoneKeyGen != seenKeyGen; if (kg) { seenKeyGen = phoneKeyGen; snprintf(key, sizeof key, "%s", phoneKey); } pthread_mutex_unlock(&mu);
+  if (kg && key[0]) store_set("tmdbKey", key);
   const char *ms = store_get("metaSource", "auto");
   if (kg || resetReq || strcmp(tabLang, i18n_lang()) || strcmp(tabMetaSrc, ms)) {
     resetReq = 0; snprintf(tabLang, sizeof tabLang, "%s", i18n_lang());
@@ -416,6 +417,7 @@ void tmdb_init(void) {
   for (int i = 0; i < SBK_TMDB_API_KEY_LEN && i + 1 < (int)sizeof builtin; i++) builtin[i] = (char)(SBK_TMDB_API_KEY[i] ^ SBK_TMDB_API_KEY_PAD[i % 32]);
   if (!key_ok(builtin)) builtin[0] = 0;
   char *t = read_file(keyPath, NULL); if (t) { strip_ws(t, key, sizeof key); free(t); }
+  if (!key[0]) { const char *sk = store_get("tmdbKey", ""); if (sk && key_ok(sk)) snprintf(key, sizeof key, "%s", sk); }
   if (!key[0]) snprintf(key, sizeof key, "%s", builtin); /* a user's own key first, else the app's */
   snprintf(tabLang, sizeof tabLang, "%s", i18n_lang());
   snprintf(tabMetaSrc, sizeof tabMetaSrc, "%s", store_get("metaSource", "auto"));
@@ -435,11 +437,12 @@ int tmdb_call_any(const char *path, char *url, size_t ucap, char *hdr, size_t hc
   return 1;
 }
 int tmdb_call(const char *path, char *url, size_t ucap, char *hdr, size_t hcap) { drain(); return tmdb_call_any(path, url, ucap, hdr, hcap); }
-void tmdb_key_clear(void) { remove(keyPath); pthread_mutex_lock(&mu); snprintf(key, sizeof key, "%s", builtin); pthread_mutex_unlock(&mu); resetReq = 1; }
+void tmdb_key_clear(void) { remove(keyPath); store_set("tmdbKey", ""); pthread_mutex_lock(&mu); snprintf(key, sizeof key, "%s", builtin); pthread_mutex_unlock(&mu); resetReq = 1; }
 int tmdb_set_key_local(const char *raw) { /* save a TMDB API key locally (e.g. pasted from clipboard on phone) */
   if (!inited) tmdb_init();
   char k[420]; strip_ws(raw ? raw : "", k, sizeof k); if (!key_ok(k)) return 0;
   if (!write_file(keyPath, k, strlen(k))) return 0;
+  store_set("tmdbKey", k);
   pthread_mutex_lock(&mu); snprintf(key, sizeof key, "%s", k); pthread_mutex_unlock(&mu); resetReq = 1; return 1;
 }
 int tmdb_builtin(void) { if (!inited) tmdb_init(); return builtin[0] != 0; }

@@ -1,5 +1,6 @@
 #include "core/reviews.h"
 #include "core/trakt.h"
+#include "core/tracking.h"
 #include "core/i18n.h"
 #include "core/tmdb.h"
 #include "core/net.h"
@@ -147,5 +148,16 @@ const Reviews *reviews_get(const char *type, const char *id, int season, int epi
     if (seen && (t2 != tg || k2 != kg || l2 != lg)) { for (int i = 0; i < KEEP; i++) { free(kept[i].c); memset(&kept[i], 0, sizeof kept[i]); } gen++; } seen = 1; tg = t2; kg = k2; lg = l2; }
   Reviews *r = find(key);
   if (!r) { r = &kept[keptNext]; keptNext = (keptNext + 1) % KEEP; free(r->c); memset(r, 0, sizeof *r); snprintf(r->key, sizeof r->key, "%s", key); start(r); }
+  if (!season && sb_is_imdb(id)) {
+    TrkMdbRatings mr;
+    if (tracking_mdblist_ratings(id, &mr) && mr.ready) {
+      int had = r->ntiles; char s[16];
+      if (mr.imdb > 0) { snprintf(s, sizeof s, "%.1f", mr.imdb); tile(r, RK_IMDB, "IMDb", s); score(r, RK_IMDB, mr.imdb, 0, "IMDb"); }
+      if (mr.rt > 0) { snprintf(s, sizeof s, "%d%%", mr.rt); tile(r, RK_RT, "Rotten Tomatoes", s); }
+      if (mr.meta > 0) { snprintf(s, sizeof s, "%d", mr.meta); tile(r, RK_MC, "Metacritic", s); }
+      if (mr.trakt > 0) { snprintf(s, sizeof s, "%d%%", mr.trakt); tile(r, RK_TRAKT, "Trakt", s); score(r, RK_TRAKT, mr.trakt / 10.0f, 0, "Trakt"); }
+      if (r->ntiles != had) touched(r);
+    }
+  }
   return r;
 }

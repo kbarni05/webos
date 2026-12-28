@@ -3,6 +3,7 @@
 #include "core/notify.h"
 #include "core/stremio.h"
 #include "core/scrobble.h"
+#include "core/tracking.h"
 #include "core/traktrows.h"
 #include "core/traktwatch.h"
 #include "core/forcedsubs.h"
@@ -191,6 +192,7 @@ int sb_home_defs(CatalogDef *out, int max) {
     for (int i = 0; i < 4 && n < max; i++) def_set(&out[n++], defs[i][0], defs[i][1], defs[i][2], NULL, 1, defs[i][3]);
   }
   n += traktrows_defs(out + n, max - n); /* Trakt's rows last, as the official Trakt addon's come (none when the account has that addon) */
+  n += tracking_mdblist_defs(out + n, max - n); /* MDBList user custom lists when MDBList is connected */
   return n;
 }
 /* Discover, as the official app's: a type, one of that type's catalogs (every installed addon's, in their order, Cinemeta
@@ -497,7 +499,7 @@ static void on_cat_job(int st, const unsigned char *b, size_t n, void *ud) { (vo
 static void on_cat_cached(int st, const unsigned char *b, size_t n, void *ud) { (void)st; (void)b; (void)n; CatJob *k = ud; CatReq *r = k->r;
   if (k->l) r->cb(k->l, 1, r->ud);
   if (k->age) { free(r->cachedJson); free(r); free(k); return; } /* (younger than the addon's cacheMaxAge: no request) */
-  free(k); big_asked(r->url, 1); if (traktrows_is(r->url)) traktrows_fetch(r->url, on_catalog, r); else net_get(r->url, on_catalog, r); }
+  free(k); big_asked(r->url, 1); if (traktrows_is(r->url)) traktrows_fetch(r->url, on_catalog, r); else if (tracking_mdblist_is(r->url)) tracking_mdblist_fetch(r->url, on_catalog, r); else net_get(r->url, on_catalog, r); }
 static void *cat_cached_run(void *a) { plat_thread_background(5); CatJob *k = a; CatReq *r = k->r;
   size_t cl; unsigned char *t = cache_read(r->key, 0, &cl);
   if (t) { cJSON *c = cJSON_Parse((const char *)t); if (cJSON_IsArray(c) && cJSON_GetArraySize(c)) { r->cachedJson = (char *)t; if (!r->force) k->l = list_from_metas(c, r->type, r->n); } else free(t); cJSON_Delete(c); }
@@ -513,6 +515,7 @@ void sb_catalog_url(const char *url, const char *type, int n, void (*cb)(ItemLis
   if (r->cachedJson) { char hk[48], cp[1200]; url_hash_key(hk, sizeof hk, "cah:", url); size_t hl; unsigned char *h = cache_read(hk, 0, &hl); long age = h ? atol((const char *)h) : 0; free(h);
     if (age > 0 && cache_file(r->key, age, cp, sizeof cp)) { free(r->cachedJson); free(r); return; } }
   if (traktrows_is(url)) { traktrows_fetch(url, on_catalog, r); return; } /* (Trakt's rows: asked of Trakt with the account's token, answered as an addon would) */
+  if (tracking_mdblist_is(url)) { tracking_mdblist_fetch(url, on_catalog, r); return; }
   net_get_timeout(url, 45000, on_catalog, r); /* (an addon that makes its lists on demand, AIOMetadata from TMDB, took more than the 20 s of other calls: the row stayed hidden) */
 }
 /* a big list asked again past the addon's cacheMaxAge (its kept copy is not handed back again: only a change, or gone) */
@@ -814,7 +817,10 @@ double sb_watched_frac(void) {
 }
 int lib_cw_items(ItemList *out) {
   double wf = sb_watched_frac();
-  cJSON *lib = lib_arr(); const TwPlay *tp = NULL; int ntp = tw_plays(&tp); int cap = cJSON_GetArraySize(lib) + ntp, n = 0; const cJSON *it; CwPick *p = calloc((size_t)(cap ? cap : 1), sizeof *p); if (!p) { out->items = calloc(1, sizeof(Item)); out->n = 0; return 0; }
+  const char *psrc = tracking_progress_src();
+  int useTrakt = strcmp(psrc, "stremio") != 0;
+  int preferTrakt = !strcmp(psrc, "trakt");
+  cJSON *lib = lib_arr(); const TwPlay *tp = NULL; int ntp = useTrakt ? tw_plays(&tp) : 0; int cap = cJSON_GetArraySize(lib) + ntp, n = 0; const cJSON *it; CwPick *p = calloc((size_t)(cap ? cap : 1), sizeof *p); if (!p) { out->items = calloc(1, sizeof(Item)); out->n = 0; return 0; }
   cJSON_ArrayForEach(it, lib) { const cJSON *s = js_obj(it, "state"); const char *ty = js_str(it, "type", "");
     if (!strcmp(ty, "other") || !strcmp(ty, "tv") || !strcmp(ty, "channel") || (js_bool(it, "removed", 0) && !js_bool(it, "temp", 0)) || !js_str(it, "name", "")[0]) continue; /* (live channels: never, as in the official apps) */
     double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); int part = to > 0 && !(d > 0 && to >= d * wf);
@@ -823,12 +829,11 @@ int lib_cw_items(ItemList *out) {
     if (notify_cw_hidden(it, ne ? newest : 0)) continue; /* dismissed by hand, nothing new since */
     CwPick *c = &p[n++]; c->it = (cJSON *)it; c->newEp = ne; snprintf(c->vid, sizeof c->vid, "%s", vid);
     c->at = ne ? newest : tms(cJSON_GetObjectItemCaseSensitive(it, "_mtime")); if (ne && part) { double mt = tms(cJSON_GetObjectItemCaseSensitive(it, "_mtime")); if (mt > c->at) c->at = mt; } }
-  /* Trakt's paused positions (another app, another device: Settings > Trakt > Continue Watching from Trakt): one entry a
-     title, the newer position winning; a title watched or dismissed here since stays as the library says */
+  /* Trakt's paused positions (another app, another device: Settings > Tracking > Watch Progress / Continue Watching from Trakt) */
   for (int i = 0; i < ntp; i++) { const TwPlay *t = &tp[i]; double tat = (double)t->at * 1000; int k = -1;
     for (int j = 0; j < n && k < 0; j++) if (!strcmp(p[j].it ? js_str(p[j].it, "_id", "") : p[j].tw->id, t->id)) k = j;
-    if (k >= 0) { if (p[k].it && tat > p[k].at + TW_NEWER && !p[k].tw) { p[k].tw = t; p[k].at = tat; p[k].newEp = 0; } continue; } /* (one entry: an older pause of the same title adds nothing) */
-    const cJSON *l = lib_get(t->id); if (l && (lib_last_ms(l) + TW_NEWER >= tat || notify_cw_hidden(l, 0))) continue;
+    if (k >= 0) { if (p[k].it && (preferTrakt || tat > p[k].at + TW_NEWER) && !p[k].tw) { p[k].tw = t; p[k].at = tat; p[k].newEp = 0; } continue; }
+    const cJSON *l = lib_get(t->id); if (l && ((!preferTrakt && lib_last_ms(l) + TW_NEWER >= tat) || notify_cw_hidden(l, 0))) continue;
     if (n < cap) { CwPick *c = &p[n++]; c->it = NULL; c->tw = t; c->at = tat; } }
   qsort(p, (size_t)n, sizeof *p, cmp_cw); if (n > 100) n = 100;
   out->items = calloc(n ? n : 1, sizeof(Item)); out->n = n;
@@ -844,7 +849,10 @@ int lib_cw_items(ItemList *out) {
 }
 int lib_cw_info(const Item *it, CwInfo *out) {
   cJSON *l = lib_get(it->id); const cJSON *s = js_obj(l, "state");
-  const TwPlay *t = tw_play_of(it->id); if (t && (double)t->at * 1000 > (s ? lib_last_ms(l) : 0) + TW_NEWER) { copy_str(out->vid, sizeof out->vid, t->vid); out->pct = t->pct; out->leftMin = 0; return 1; } /* (Trakt's pause is the newer) */
+  const char *psrc = tracking_progress_src();
+  int useTrakt = strcmp(psrc, "stremio") != 0, preferTrakt = !strcmp(psrc, "trakt");
+  const TwPlay *t = useTrakt ? tw_play_of(it->id) : NULL;
+  if (t && (preferTrakt || (double)t->at * 1000 > (s ? lib_last_ms(l) : 0) + TW_NEWER)) { copy_str(out->vid, sizeof out->vid, t->vid); out->pct = t->pct; out->leftMin = 0; return 1; }
   if (!s) return 0;
   double to = js_num(s, "timeOffset", 0), d = js_num(s, "duration", 0); if (!(to > 0) || !(d > 0) || to >= d * sb_watched_frac()) return 0;
   const char *vid = js_str(s, "video_id", ""); if (!strcmp(it->type, "series") && !*vid) return 0;
@@ -852,7 +860,10 @@ int lib_cw_info(const Item *it, CwInfo *out) {
 }
 /* where to resume a title's video from Trakt: its pause there is the newer than the library's (0..1), 0 none */
 float lib_trakt_resume(const char *id, const char *vid) {
+  const char *psrc = tracking_progress_src();
+  if (!strcmp(psrc, "stremio")) return 0;
   const TwPlay *t = tw_play_of(id); if (!t || strcmp(t->vid, vid && *vid ? vid : id)) return 0; cJSON *l = lib_get(id);
+  if (!strcmp(psrc, "trakt")) return t->pct;
   return (double)t->at * 1000 > (js_obj(l, "state") ? lib_last_ms(l) : 0) + TW_NEWER ? t->pct : 0; }
 static void lib_fill_art(cJSON *l, const char *type, const char *id, int fresh);
 static char progId[SB_ID]; static Uint32 progPushT;
@@ -951,11 +962,19 @@ static void show_id_of(const cJSON *lit, const cJSON *videos, char *out, size_t 
 /* what shows: the library's marks, and on top of them the episodes the connected Trakt account has watched (never
    written back: Settings > Trakt > Watched marks from Trakt) */
 void lib_ep_watched_map(const cJSON *lit, const cJSON *videos, int *flags) {
-  ep_watched_raw(lit, videos, flags); if (!tw_on()) return;
-  char sid[SB_ID]; show_id_of(lit, videos, sid, sizeof sid); if (!tw_show_known(sid)) return;
+  ep_watched_raw(lit, videos, flags);
+  int useTw = tw_on(), useSk = tracking_connected(TRK_SIMKL) && !tracking_private();
+  if (!useTw && !useSk) return;
+  char sid[SB_ID]; show_id_of(lit, videos, sid, sizeof sid);
+  int twK = useTw && tw_show_known(sid), skK = useSk && tracking_simkl_show_known(sid);
+  if (!twK && !skK) return;
   int n = cJSON_GetArraySize(videos); if (n > WATCH_MAX) n = WATCH_MAX; int k = 0; const cJSON *v;
   cJSON_ArrayForEach(v, videos) { if (k >= n) break; const cJSON *se = cJSON_GetObjectItemCaseSensitive(v, "season"), *ep = cJSON_GetObjectItemCaseSensitive(v, "episode");
-    if (!flags[k] && cJSON_IsNumber(se) && cJSON_IsNumber(ep) && tw_ep(sid, (int)se->valuedouble, (int)ep->valuedouble)) flags[k] = 1; k++; } }
+    if (!flags[k] && cJSON_IsNumber(se) && cJSON_IsNumber(ep)) {
+      int sn = (int)se->valuedouble, en = (int)ep->valuedouble;
+      if ((twK && tw_ep(sid, sn, en)) || (skK && tracking_simkl_ep_watched(sid, sn, en))) flags[k] = 1;
+    }
+    k++; } }
 static void ep_encode(cJSON *s, const cJSON *videos, const int *flags) {
   int nid = ordered_ids(videos, wIdsInner, WATCH_MAX); unsigned char bytes[WATCH_MAX / 8] = { 0 }; int last = -1;
   if (nid > 0) {
@@ -1027,11 +1046,11 @@ void lib_set_movie_watched(cJSON *lit, int on) {
   else { cJSON_DeleteItemFromObjectCaseSensitive(s, "timesWatched"); cJSON_AddNumberToObject(s, "timesWatched", 0); cJSON_DeleteItemFromObjectCaseSensitive(s, "flaggedWatched"); cJSON_AddNumberToObject(s, "flaggedWatched", 0); }
   cJSON_DeleteItemFromObjectCaseSensitive(s, "watchedEpisodes"); lib_save(lit);
 }
-int lib_movie_watched(const cJSON *l) { if (tw_movie(js_str(l, "_id", ""))) return 1; const cJSON *s = js_obj(l, "state"); if (!s) return 0; if (js_num(s, "timesWatched", 0) > 0) return 1;
-  const cJSON *we = js_arr(s, "watchedEpisodes"), *e; const char *id = js_str(l, "_id", ""); if (we) cJSON_ArrayForEach(e, we) if (cJSON_IsString(e) && !strcmp(e->valuestring, id)) return 1; return 0; }
+int lib_movie_watched(const cJSON *l) { const char *id = js_str(l, "_id", ""); if (tw_movie(id) || tracking_simkl_movie_watched(id)) return 1; const cJSON *s = js_obj(l, "state"); if (!s) return 0; if (js_num(s, "timesWatched", 0) > 0) return 1;
+  const cJSON *we = js_arr(s, "watchedEpisodes"), *e; if (we) cJSON_ArrayForEach(e, we) if (cJSON_IsString(e) && !strcmp(e->valuestring, id)) return 1; return 0; }
 int lib_series_watched(const cJSON *l, const cJSON *videos) {
-  if (!videos || !cJSON_GetArraySize(videos)) return 0; const cJSON *s = js_obj(l, "state"); char sid[SB_ID]; show_id_of(l, videos, sid, sizeof sid); /* (l NULL: a show not in the library, its marks from Trakt alone) */
-  if (!tw_show_known(sid) && (!s || (!js_str(s, "watched", "")[0] && !js_arr(s, "watchedEpisodes")))) return 0;
+  if (!videos || !cJSON_GetArraySize(videos)) return 0; const cJSON *s = js_obj(l, "state"); char sid[SB_ID]; show_id_of(l, videos, sid, sizeof sid); /* (l NULL: a show not in the library, its marks from Trakt/SIMKL alone) */
+  if (!tw_show_known(sid) && !tracking_simkl_show_known(sid) && (!s || (!js_str(s, "watched", "")[0] && !js_arr(s, "watchedEpisodes")))) return 0;
   static int flags[WATCH_MAX]; lib_ep_watched_map(l, videos, flags); int k = 0, n = 0; const cJSON *v; time_t now = time(NULL);
   cJSON_ArrayForEach(v, videos) { if (k >= WATCH_MAX) break; const cJSON *se = cJSON_GetObjectItemCaseSensitive(v, "season"); if (!cJSON_IsNumber(se) || se->valuedouble == 0) { k++; continue; }
     const char *rel = js_str(v, "released", js_str(v, "firstAired", NULL)); double r = 0; if (rel) { cJSON tmp = { 0 }; tmp.type = cJSON_String; tmp.valuestring = (char *)rel; r = tms(&tmp); }
@@ -1050,12 +1069,12 @@ int lib_item_watched(const Item *it) {
   WMemo *w = NULL;
   for (int k = 0; k < 8; k++) { WMemo *e = &wMemo[(h + k) & 255]; if (!e->id[0] || (!strcmp(e->id, it->id) && e->series == series)) { w = e; break; } }
   if (!w) w = &wMemo[h & 255];
-  unsigned lv = libVer + (tw_ver() * 2u + (unsigned)tw_on()) * 7919u; /* (Trakt's marks move it too, and their switch) */
+  unsigned lv = libVer + (tw_ver() * 2u + (unsigned)tw_on()) * 7919u + tracking_data_ver() * 131u; /* (Trakt + SIMKL marks move it too) */
   if (w->id[0] && w->lv == lv && w->mv == metaVer && w->mn == mn && !strcmp(w->id, it->id) && w->series == series) { if (w->slot >= 0) metaMem[w->slot].use = ++metaUse; return w->on; }
   cJSON *l = lib_get(it->id); int on = 0, slot = -1;
-  if (l || tw_on()) {
+  if (l || tw_on() || tracking_connected(TRK_SIMKL)) {
     if (series) { cJSON *own = NULL; slot = meta_slot("series", it->id); const cJSON *vids = slot >= 0 ? js_arr(metaMem[slot].meta, "videos") : videos_cached(it->id, &own); on = lib_series_watched(l, vids); cJSON_Delete(own); } /* (#145: fall back to disk cache when evicted from 40-entry metaMem) */
-    else on = l ? lib_movie_watched(l) : tw_movie(it->id);
+    else on = l ? lib_movie_watched(l) : (tw_movie(it->id) || tracking_simkl_movie_watched(it->id));
   }
   copy_str(w->id, sizeof w->id, it->id); w->series = (unsigned char)series; w->on = (unsigned char)on; w->lv = lv; w->mv = metaVer; w->mn = mn; w->slot = slot;
   return on;
@@ -1150,7 +1169,18 @@ static void trakt_hand(const Item *it, const cJSON *videos, int on) {
   char sid[SB_ID]; show_id_of(NULL, videos, sid, sizeof sid); if (!sid[0]) copy_str(sid, sizeof sid, it->id);
   tw_mark_eps(sid, se, n, on); free(se); cJSON_Delete(own);
 }
-void lib_set_watched(const Item *it, const cJSON *videos, int on) { set_watched(it, videos, on); trakt_hand(it, videos, on); } /* (by hand) */
+void lib_set_watched(const Item *it, const cJSON *videos, int on) {
+  set_watched(it, videos, on); trakt_hand(it, videos, on);
+  if (!tracking_private() && it && it->id[0]) {
+    int s = -1, e = 0;
+    if (ep_item(it)) {
+      const char *c1 = strchr(it->videoId, ':'), *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+      if (c1 && c2) { s = atoi(c1 + 1); e = atoi(c2 + 1); }
+    }
+    if (on) tracking_on_watched(it->type, it->id, s, e);
+    else tracking_on_unwatched(it->type, it->id, s, e);
+  }
+} /* (by hand) */
 void lib_episode_watched(const Item *it, const cJSON *videos) { set_watched(it, videos, 1); } /* (the player, at the end: Trakt hears it from the scrobble, never twice) */
 void lib_toggle_watched(const Item *it, const cJSON *videos) { /* the direction read from the same episode list the mark uses */
   cJSON *l = lib_get(it->id); int w;

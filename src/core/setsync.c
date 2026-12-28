@@ -22,8 +22,11 @@ void text_set_rtl(int rtl); /* (ui/text.h: the UI direction, after a language sy
 
 __attribute__((weak)) void setsync_on_applied(void) {}
 __attribute__((weak)) void board_invalidate(void) {}
+__attribute__((weak)) const char *setsync_profile_id(void) { return ""; }
+__attribute__((weak)) int setsync_can_poll(void) { return 1; }
 
 #define GIST_FILE "stremio-origin-settings.json"
+#define TOMBSTONE "__SB_DEL__"
 
 /* Whitelisted user preferences synced across devices (never authKey, user, library, hardware caps or UI scale) */
 static const char *const SYNC_KEYS[] = {
@@ -66,12 +69,13 @@ static struct {
   unsigned serial, lastStoreSer, reqId;
   int rev;
   long long lastAt;
-  double bootAt, dirtyAt;
+  double bootAt, dirtyAt, lastAutoAt;
   int dirty;
   char dev[24];
   char lastErr[128];
   char snap[NSYNC_KEYS][512];
   int snapHas[NSYNC_KEYS];
+  unsigned snapShowHash;
   /* Pending stats for 2-step GitHub Gist sync */
   int gistApplied, gistPushed, gistNextRev;
   long long gistNextAt;
@@ -109,8 +113,10 @@ static void hkdf32(const uint8_t ikm[32], const char *salt, const char *info, ui
   sbc_hmac_sha256(prk, 32, msg, il + 1, out);
 }
 static void derive_creds(const char *code, char vaultId[33], char token[65], uint8_t key[32]) {
-  char buf[320]; uint8_t h[32];
-  snprintf(buf, sizeof buf, "stremio-origin-sync-v1:vault:%s", code);
+  char buf[360]; uint8_t h[32];
+  const char *pid = setsync_profile_id();
+  if (pid && *pid) snprintf(buf, sizeof buf, "stremio-origin-sync-v1:vault:%s:%s", code, pid);
+  else snprintf(buf, sizeof buf, "stremio-origin-sync-v1:vault:%s", code);
   sbc_sha256(buf, strlen(buf), h);
   hex_encode(h, 16, vaultId);
   snprintf(buf, sizeof buf, "stremio-origin-sync-v1:auth:%s", code);
@@ -214,12 +220,23 @@ static int is_newer(long long aTs, const char *aDev, long long bTs, const char *
   return strcmp(aDev ? aDev : "", bDev ? bDev : "") > 0;
 }
 
+static unsigned showprefs_hash(void) {
+  cJSON *sp = store_node("showPrefs");
+  if (!cJSON_IsObject(sp) || !cJSON_GetArraySize(sp)) return 0;
+  char *s = cJSON_PrintUnformatted(sp); if (!s) return 0;
+  unsigned h = 2166136261u;
+  for (const unsigned char *p = (const unsigned char *)s; *p; p++) h = (h ^ *p) * 16777619u;
+  free(s);
+  return h ? h : 1u;
+}
+
 static void snapshot_local(void) {
   for (int i = 0; i < NSYNC_KEYS; i++) {
     const char *v = store_kept(SYNC_KEYS[i], NULL);
     G.snapHas[i] = v != NULL;
     snprintf(G.snap[i], sizeof G.snap[i], "%s", v ? v : "");
   }
+  G.snapShowHash = showprefs_hash();
   G.lastStoreSer = store_serial();
 }
 
@@ -443,8 +460,15 @@ static int apply_remote_keys(const cJSON *keys, int forceAll) {
     long long lTs = 0; const char *lDev = "";
     ts_get(k, &lTs, &lDev);
     const char *cur = store_kept(k, NULL);
-    if (forceAll || !cur || is_newer(rTs, rDev, lTs, lDev)) {
-      if (!cur || strcmp(cur, v->valuestring) != 0) {
+    int isTomb = !strcmp(v->valuestring, TOMBSTONE);
+    if (forceAll || (!cur && !isTomb) || is_newer(rTs, rDev, lTs, lDev)) {
+      if (isTomb) {
+        if (cur) {
+          if (!snapSaved) { setsync_save_snapshot(); snapSaved = 1; }
+          store_remove(k);
+          applied++;
+        }
+      } else if (!cur || strcmp(cur, v->valuestring) != 0) {
         if (!snapSaved) { setsync_save_snapshot(); snapSaved = 1; }
         store_set(k, v->valuestring);
         applied++;
@@ -499,9 +523,19 @@ static cJSON *build_local_keys_obj(int stampNow) {
   for (int i = 0; i < NSYNC_KEYS; i++) {
     const char *k = SYNC_KEYS[i];
     const char *v = store_kept(k, NULL);
-    if (!v) continue;
     long long t = 0; const char *d = "";
     ts_get(k, &t, &d);
+    if (!v) {
+      /* Emit LWW tombstone when a previously synced key was deleted locally */
+      if (t > 0) {
+        cJSON *a = cJSON_CreateArray();
+        cJSON_AddItemToArray(a, cJSON_CreateString(TOMBSTONE));
+        cJSON_AddItemToArray(a, cJSON_CreateNumber((double)t));
+        cJSON_AddItemToArray(a, cJSON_CreateString(d && *d ? d : G.dev));
+        cJSON_AddItemToObject(keys, k, a);
+      }
+      continue;
+    }
     if (stampNow) { t = now; d = G.dev; ts_put(k, t, d); }
     else if (t <= 0) { t = 1; d = G.dev; }
     cJSON *a = cJSON_CreateArray();
@@ -1128,10 +1162,16 @@ static int sync_scan_local_changes(void) {
     const char *v = store_kept(k, NULL);
     int has = v != NULL;
     if (has != G.snapHas[i] || (has && strcmp(v, G.snap[i]) != 0)) {
+      int wasHas = G.snapHas[i];
       G.snapHas[i] = has;
       snprintf(G.snap[i], sizeof G.snap[i], "%s", v ? v : "");
-      if (has) { ts_put_local(k, now); changed = 1; }
+      if (has || wasHas) { ts_put_local(k, now); changed = 1; } /* both writes and deletions stamp LWW */
     }
+  }
+  unsigned sh = showprefs_hash();
+  if (sh != G.snapShowHash) {
+    G.snapShowHash = sh;
+    if (sh) { ts_put_local("__showPrefs", now); changed = 1; }
   }
   G.lastStoreSer = store_serial();
   return changed;
@@ -1146,11 +1186,18 @@ void setsync_tick(void) {
 
   double now = app_now();
   if (!G.bootDone && now - G.bootAt >= 2.5) {
-    G.bootDone = 1;
+    G.bootDone = 1; G.lastAutoAt = now;
     start_op(OP_SYNC, 1);
     return;
   }
   if (G.dirty && now - G.dirtyAt >= 5.0) {
+    G.lastAutoAt = now;
+    start_op(OP_SYNC, 1);
+    return;
+  }
+  /* Periodic silent background poll every 60s when idle so Phone -> TV Handoff arrives live */
+  if (G.bootDone && setsync_can_poll() && now - G.lastAutoAt >= 60.0) {
+    G.lastAutoAt = now;
     start_op(OP_SYNC, 1);
   }
 }

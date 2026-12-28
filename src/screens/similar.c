@@ -17,6 +17,7 @@
 #include "core/coll.h"
 #include "core/taste.h"
 #include "core/tmdb.h"
+#include "core/trakt.h"
 #include "core/store.h"
 
 #define COLS 6
@@ -87,6 +88,62 @@ static void sim_merge(void) {
   #undef ADD
   G.loading = 0; G.empty = G.items.n == 0; if (!had) { timer_start(&G.fade, 0.3f); G.idx = 0; } else { G.idx = 0; for (int i = 0; i < G.items.n; i++) if (!strcmp(G.items.items[i].id, focusId)) G.idx = i; } G.ring.shown = 0; }
 static void on_sim(ItemList *l, void *ud) { if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) { if (l) itemlist_free(l); return; } itemlist_clear(&simG); if (l) { simG = *l; free(l); } simGot = 1; sim_merge(); }
+static void on_tmdb_rec(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
+  cJSON *j = st == 200 ? net_json(body) : NULL;
+  const cJSON *res = js_arr(j, "results");
+  if (!res || !cJSON_GetArraySize(res)) { net_json_free(j); simGot = 1; sim_merge(); return; }
+  itemlist_clear(&simG); simG.items = calloc(40, sizeof(Item)); simG.n = 0;
+  int isSer = !strcmp(G.p.it.type, "series");
+  const cJSON *r;
+  cJSON_ArrayForEach(r, res) {
+    if (simG.n >= 36) break;
+    int tid = (int)js_num(r, "id", 0);
+    const char *nm = js_str(r, isSer ? "name" : "title", js_str(r, "title", js_str(r, "name", "")));
+    const char *pp = js_str(r, "poster_path", "");
+    if (tid <= 0 || !*nm) continue;
+    Item *it = &simG.items[simG.n++]; memset(it, 0, sizeof *it);
+    snprintf(it->id, sizeof it->id, "tmdb:%d", tid);
+    snprintf(it->type, sizeof it->type, "%s", isSer ? "series" : "movie");
+    snprintf(it->name, sizeof it->name, "%s", nm);
+    if (pp && *pp) snprintf(it->poster, sizeof it->poster, "https://image.tmdb.org/t/p/w342%s", pp);
+    const char *bp = js_str(r, "backdrop_path", "");
+    if (bp && *bp) snprintf(it->background, sizeof it->background, "https://image.tmdb.org/t/p/w1280%s", bp);
+  }
+  net_json_free(j); simGot = 1; sim_merge();
+}
+static void on_tmdb_find_rec(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
+  cJSON *j = st == 200 ? net_json(body) : NULL;
+  int isSer = !strcmp(G.p.it.type, "series");
+  const cJSON *arr = js_arr(j, isSer ? "tv_results" : "movie_results");
+  if (!arr || !cJSON_GetArraySize(arr)) arr = js_arr(j, isSer ? "movie_results" : "tv_results");
+  int tid = (arr && cJSON_GetArraySize(arr)) ? (int)js_num(cJSON_GetArrayItem(arr, 0), "id", 0) : 0;
+  net_json_free(j);
+  if (tid <= 0) { simGot = 1; sim_merge(); return; }
+  tmdb_id_put(G.p.it.id, isSer ? "tv" : "movie", tid);
+  char path[160]; snprintf(path, sizeof path, "/%s/%d/recommendations?language=%s", isSer ? "tv" : "movie", tid, i18n_lang());
+  if (!tmdb_request(path, on_tmdb_rec, ud)) { simGot = 1; sim_merge(); }
+}
+static void on_trakt_rel(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
+  cJSON *j = st == 200 ? net_json(body) : NULL;
+  if (!cJSON_IsArray(j)) { net_json_free(j); simGot = 1; sim_merge(); return; }
+  itemlist_clear(&simG); simG.items = calloc(40, sizeof(Item)); simG.n = 0;
+  int isSer = !strcmp(G.p.it.type, "series");
+  const cJSON *r;
+  cJSON_ArrayForEach(r, j) {
+    if (simG.n >= 36) break;
+    const char *im = js_str(js_obj(r, "ids"), "imdb", ""), *nm = js_str(r, "title", "");
+    if (strncmp(im, "tt", 2) || !*nm) continue;
+    Item *it = &simG.items[simG.n++]; memset(it, 0, sizeof *it);
+    snprintf(it->id, sizeof it->id, "%s", im);
+    snprintf(it->type, sizeof it->type, "%s", isSer ? "series" : "movie");
+    snprintf(it->name, sizeof it->name, "%s", nm);
+    snprintf(it->poster, sizeof it->poster, "https://images.metahub.space/poster/medium/%s/img", im);
+  }
+  net_json_free(j); simGot = 1; sim_merge();
+}
 static void on_cat(ItemList *l, int cached, void *ud) {
   (void)cached; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) { itemlist_free(l); return; }
   itemlist_clear(&simC); simC = *l; free(l); taste_hide_list(&simC); catGot = 1;
@@ -117,9 +174,32 @@ static void sim_start(void) {
   itemlist_clear(&simG); itemlist_clear(&simC); simGot = catGot = 0;
   const char *src = store_get("moreLikeSource", "auto");
   if (!strcmp(src, "addon")) { simGot = 1; return; } /* Addon/genre catalog only */
+  if (!strcmp(G.p.it.type, "movie") && sb_is_imdb(G.p.it.id)) { char key[24]; const char *cn; coll_of(G.p.it.type, G.p.it.id, key, sizeof key, &cn); }
+  if (!strcmp(src, "tmdb") && tmdb_has_key()) {
+    int isSer = !strcmp(G.p.it.type, "series");
+    int tid = !strncmp(G.p.it.id, "tmdb:", 5) ? atoi(G.p.it.id + 5) : tmdb_id_get(G.p.it.id, G.p.it.type, NULL, 0);
+    if (tid > 0) {
+      char path[160]; snprintf(path, sizeof path, "/%s/%d/recommendations?language=%s", isSer ? "tv" : "movie", tid, i18n_lang());
+      if (tmdb_request(path, on_tmdb_rec, (void *)(uintptr_t)G.gen)) return;
+    } else if (sb_is_imdb(G.p.it.id)) {
+      char path[160]; snprintf(path, sizeof path, "/find/%s?external_source=imdb_id", G.p.it.id);
+      if (tmdb_request(path, on_tmdb_find_rec, (void *)(uintptr_t)G.gen)) return;
+    }
+  }
+  if (!strcmp(src, "trakt") && trakt_has_key() && sb_is_imdb(G.p.it.id)) {
+    char path[128]; snprintf(path, sizeof path, "/%s/%s/related?limit=32", !strcmp(G.p.it.type, "series") ? "shows" : "movies", G.p.it.id);
+    if (trakt_request(path, on_trakt_rel, (void *)(uintptr_t)G.gen)) return;
+  }
   if (SB_TASTE_MORE && sb_is_imdb(G.p.it.id)) {
-    if (!strcmp(G.p.it.type, "movie")) { char key[24]; const char *cn; coll_of(G.p.it.type, G.p.it.id, key, sizeof key, &cn); }
     taste_similar(G.p.it.type, G.p.it.id, on_sim, (void *)(uintptr_t)G.gen);
+  } else if (tmdb_has_key()) {
+    int isSer = !strcmp(G.p.it.type, "series");
+    int tid = !strncmp(G.p.it.id, "tmdb:", 5) ? atoi(G.p.it.id + 5) : tmdb_id_get(G.p.it.id, G.p.it.type, NULL, 0);
+    if (tid > 0) {
+      char path[160]; snprintf(path, sizeof path, "/%s/%d/recommendations?language=%s", isSer ? "tv" : "movie", tid, i18n_lang());
+      if (tmdb_request(path, on_tmdb_rec, (void *)(uintptr_t)G.gen)) return;
+    }
+    simGot = 1;
   }
 }
 /* a collection (from a film's page or the Library's Collections): its films in the order they came out, the one it
@@ -148,7 +228,7 @@ static void enter(const void *pp) {
   sim_start(); sb_meta(G.p.it.type, G.p.it.id, on_meta, (void *)(uintptr_t)G.gen);
 }
 static const Item *focused(void) { return G.idx < G.items.n ? &G.items.items[G.idx] : NULL; }
-static void open_it(const Item *it) { if (!strncmp(it->id, "tmdb:", 5)) { G.pendTmdb = atoi(it->id + 5); G.pendAt = app_now(); return; } /* (its IMDb id on its way: opened when it comes, see tick) */
+static void open_it(const Item *it) { if (G.coll && !strncmp(it->id, "tmdb:", 5)) { G.pendTmdb = atoi(it->id + 5); G.pendAt = app_now(); return; } /* (collection item waiting for IMDb id: opened when it comes, see tick) */
   DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); }
 static int key(int k) {
   if (!G.items.n) { if (k == K_UP) topnav_focus(); return k != K_BACK; } int i0 = G.idx;
