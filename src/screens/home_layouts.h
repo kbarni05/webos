@@ -249,6 +249,7 @@ typedef struct {
   const MetaParts *mpL;
   int homeName;
   int wait;
+  int ctaFocus; /* -1 none, 0 Play/Resume, 1 Details, 2 Library */
   float alpha, titleA, metaA;
 } HomeHeroData;
 

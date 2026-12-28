@@ -108,11 +108,15 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     float pH = 54.0f;
     float pY = info.y + info.h - padY - pH;
     const char *pLb = T(resume ? "Resume" : "Play");
-    float pW = home_cta_button(ix, pY, pH, pLb, "play", 1, 0, rtl);
+    float pW = home_cta_button(ix, pY, pH, pLb, "play", 1, h->ctaFocus == 0, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? ix - pW : ix, pY, pW, pH, 0);
     float dX = rtl ? ix - pW - 12.0f : ix + pW + 12.0f;
-    float dW = home_cta_button(dX, pY, pH, T("Details"), NULL, 0, 0, rtl);
+    float dW = home_cta_button(dX, pY, pH, T("Details"), NULL, 0, h->ctaFocus == 1, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? dX - dW : dX, pY, dW, pH, 1);
+    float lX = rtl ? dX - dW - 12.0f : dX + dW + 12.0f;
+    int inLib = h->it && lib_has(h->it->id);
+    float lW = home_cta_button(lX, pY, pH, T(inLib ? "In Library" : "Library"), inLib ? "check" : "plus", 0, h->ctaFocus == 2, rtl);
+    if (ops->hit_cta) ops->hit_cta(rtl ? lX - lW : lX, pY, lW, pH, 3);
   }
 
   gfx_opacity_pop();
