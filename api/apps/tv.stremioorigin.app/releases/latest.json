@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "1.2.76",
+  "version": "2.0.0",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native app for Stremio addons, written in C. Fork build v1.2.76 adds pre-detail badges across Home, Explore, and poster cards, fixes TMDB and custom addon Hungarian/UI localization, redesigns the Stream picker with color-coded tech badges & Play best CTA, introduces the unified Tracking hub (Trakt, SIMKL, MDBList, AniList, WeTrakr, PublicMetaDB + Private Viewing), and fixes HTTP/2, ETag cache, profile upgrade, and player stability bugs.",
+  "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. Stremio Origin 2.0 (v2.0.0) introduces Obsidian Optics 2.0, indexed GLES2 + Dual-Kawase frosted glass, 0-FBO ambient light, Clay Bento 2.0, Unified StreamPicker 2.0 (combinable multi-select filters, +N mirrors dedup, MP4/MKV peek, in-player hot-swap), Player 2.0 Comfort & Tools dock, subtitle-grounded X-Ray 2.0 AI, bidirectional SIMKL/Trakt/MDBList/AniList sync with 1-10 star ratings & offline queue, Cloud Sync 2.0 tombstones, Entity Hubs, Settings 2.0 TV Presets, and Phone Companion 2.0 PWA.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v1.2.76/tv.stremioorigin.app_1.2.76_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.0/tv.stremioorigin.app_2.0.0_arm.ipk",
   "ipkHash": {
-    "sha256": "ca386857e0af6b26bde3dd74d0877ced5e6cee5a68d026c2c59b8c4770c0b735"
+    "sha256": "17f51fec76324647197055a55b05c05e47a3436b94eb381587a25dbe6e455943"
   }
 }
