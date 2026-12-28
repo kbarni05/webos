@@ -906,6 +906,27 @@ static void b64enc(const unsigned char *in, int n, char *out) {
 /* shared scratch buffers (saves ~1.3 MB BSS vs per-function static arrays; inner/outer separated to prevent aliasing) */
 static char wIdsInner[WATCH_MAX][80], wIdsOuter[WATCH_MAX][80];
 static int  wFlagsOuter[WATCH_MAX];
+/* O(N) hash map for video.id -> index (replaces O(N^2) nested strcmp on long anime series) */
+#define WMAP_CAP 8192
+static unsigned wmap_h(const char *s) { unsigned h = 2166136261u; while (*s) h = (h ^ (unsigned char)*s++) * 16777619u; return h; }
+static int wmapSlot[WMAP_CAP];
+static void wmap_build(char ids[][80], int nid) {
+  for (int i = 0; i < WMAP_CAP; i++) wmapSlot[i] = -1;
+  for (int i = 0; i < nid; i++) {
+    unsigned h = wmap_h(ids[i]) & (WMAP_CAP - 1);
+    while (wmapSlot[h] >= 0 && strcmp(ids[wmapSlot[h]], ids[i])) h = (h + 1) & (WMAP_CAP - 1);
+    if (wmapSlot[h] < 0) wmapSlot[h] = i;
+  }
+}
+static int wmap_find(char ids[][80], const char *id) {
+  if (!id || !*id) return -1;
+  unsigned h = wmap_h(id) & (WMAP_CAP - 1);
+  while (wmapSlot[h] >= 0) {
+    if (!strcmp(ids[wmapSlot[h]], id)) return wmapSlot[h];
+    h = (h + 1) & (WMAP_CAP - 1);
+  }
+  return -1;
+}
 static void ep_watched_raw(const cJSON *lit, const cJSON *videos, int *flags) {
   int n = cJSON_GetArraySize(videos); if (n > WATCH_MAX) n = WATCH_MAX; for (int i = 0; i < n; i++) flags[i] = 0; /* (flags hold WATCH_MAX at most: a longer series' later episodes read as unwatched) */
   const cJSON *s = js_obj(lit, "state"); const char *str = js_str(s, "watched", "");
@@ -914,10 +935,12 @@ static void ep_watched_raw(const cJSON *lit, const cJSON *videos, int *flags) {
     char buf[4096]; copy_str(buf, sizeof buf, str); char *last = strrchr(buf, ':'); if (last) { *last = 0; char *b64 = last + 1; char *c2 = strrchr(buf, ':');
       if (c2) { *c2 = 0; int alen = atoi(c2 + 1); const char *anchor = buf;
         unsigned char comp[4096]; int cn = b64dec(b64, comp, sizeof comp); unsigned char bytes[4096]; uLongf bn = sizeof bytes;
-        if (cn > 0 && uncompress(bytes, &bn, comp, cn) == Z_OK) { int ai = -1; for (int i = 0; i < nid; i++) if (!strcmp(wIdsInner[i], anchor)) { ai = i; break; }
+        if (cn > 0 && uncompress(bytes, &bn, comp, cn) == Z_OK) {
+          wmap_build(wIdsInner, nid);
+          int ai = wmap_find(wIdsInner, anchor);
           if (ai >= 0) { int off = alen - ai - 1; static int w[WATCH_MAX]; for (int i = 0; i < nid; i++) { int p = i + off; w[i] = p >= 0 && p < nid && (p >> 3) < (int)bn && ((bytes[p >> 3] >> (p & 7)) & 1); }
-            /* map back from ordered ids to the videos' order */
-            int k = 0; const cJSON *v; cJSON_ArrayForEach(v, videos) { if (k >= n) break; const char *id = js_str(v, "id", ""); for (int i = 0; i < nid; i++) if (w[i] && !strcmp(wIdsInner[i], id)) { flags[k] = 1; break; } k++; } } } } }
+            /* O(N) map back from ordered ids to videos order */
+            int k = 0; const cJSON *v; cJSON_ArrayForEach(v, videos) { if (k >= n) break; int idx = wmap_find(wIdsInner, js_str(v, "id", "")); if (idx >= 0 && w[idx]) flags[k] = 1; k++; } } } } }
   }
   const cJSON *we = js_arr(s, "watchedEpisodes"); if (we) { int k = 0; const cJSON *v; cJSON_ArrayForEach(v, videos) { if (k >= n) break; const cJSON *e; cJSON_ArrayForEach(e, we) if (cJSON_IsString(e) && !strcmp(e->valuestring, js_str(v, "id", ""))) flags[k] = 1; k++; } }
 }
@@ -935,7 +958,18 @@ void lib_ep_watched_map(const cJSON *lit, const cJSON *videos, int *flags) {
     if (!flags[k] && cJSON_IsNumber(se) && cJSON_IsNumber(ep) && tw_ep(sid, (int)se->valuedouble, (int)ep->valuedouble)) flags[k] = 1; k++; } }
 static void ep_encode(cJSON *s, const cJSON *videos, const int *flags) {
   int nid = ordered_ids(videos, wIdsInner, WATCH_MAX); unsigned char bytes[WATCH_MAX / 8] = { 0 }; int last = -1;
-  for (int i = 0; i < nid; i++) { int k = 0; const cJSON *v; int on = 0; cJSON_ArrayForEach(v, videos) { if (k >= WATCH_MAX) break; if (!strcmp(js_str(v, "id", ""), wIdsInner[i])) on = flags[k]; k++; } if (on) { bytes[i >> 3] |= 1 << (i & 7); last = i; } }
+  if (nid > 0) {
+    wmap_build(wIdsInner, nid);
+    int k = 0; const cJSON *v;
+    cJSON_ArrayForEach(v, videos) {
+      if (k >= WATCH_MAX) break;
+      if (flags[k]) {
+        int i = wmap_find(wIdsInner, js_str(v, "id", ""));
+        if (i >= 0) { bytes[i >> 3] |= 1 << (i & 7); if (i > last) last = i; }
+      }
+      k++;
+    }
+  }
   if (last < 0) last = 0; int nb = (nid + 7) / 8; unsigned char comp[WATCH_MAX / 8 + 128]; uLongf cn = sizeof comp; compress(comp, &cn, bytes, nb);
   char b64[(WATCH_MAX / 8 + 128) * 4 / 3 + 8]; b64enc(comp, (int)cn, b64); char out[sizeof b64 + 128]; snprintf(out, sizeof out, "%s:%d:%s", nid ? wIdsInner[last] : "undefined", last + 1, b64);
   cJSON_DeleteItemFromObjectCaseSensitive(s, "watched"); cJSON_AddStringToObject(s, "watched", out); cJSON_DeleteItemFromObjectCaseSensitive(s, "watchedEpisodes");

@@ -2,6 +2,8 @@
 #include "core/ai.h"
 #include "core/app.h"
 #include "core/i18n.h"
+#include "core/json.h"
+#include "cJSON.h"
 #include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
@@ -264,9 +266,9 @@ static void tracker_page(Buf *b, const char *svc) {
   b_s(b, " <a href=\""); hx(b, help); b_s(b, "\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">"); hx(b, help); b_s(b, "</a></p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\" type=\"button\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\" role=\"status\" aria-live=\"polite\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checking\xe2\x80\xa6")); b_s(b, ";var x=new XMLHttpRequest();"
-    "x.open(\"GET\",location.pathname+\"/set?svc=\"+encodeURIComponent("); js(b, svc); b_s(b, ")+\"&token=\"+encodeURIComponent(k.value.trim()));"
+    "x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/json\");"
     "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That provider needs a key.")); b_s(b, ";};"
-    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
+    "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send(JSON.stringify({svc:"); js(b, svc); b_s(b, ",token:k.value.trim()}));};</script></body></html>");
 }
 static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / GitHub Gist / Cloudflare) */
   head(b, "Cloud Settings Sync");
@@ -296,6 +298,26 @@ static void sync_page(Buf *b) { /* Cloud settings sync setup (Google Drive / Git
     "document.getElementById(\"gen\").onclick=function(){var a=\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\",o=\"\";for(var i=0;i<12;i++){if(i===4||i===8)o+=\"-\";o+=a[Math.floor(Math.random()*a.length)];}c.value=o;if(navigator.clipboard)navigator.clipboard.writeText(o).catch(function(){});s.textContent=\"Generated code (use the same code on your phone): \"+o;};"
     "document.getElementById(\"sv\").onclick=function(){sendCfg(u.value.trim(),c.value.trim());};</script></body></html>");
 }
+/* Read HTTP POST body up to maxLen bytes (returns malloc'd NUL-terminated buffer or NULL) */
+static char *read_post_body(int fd, const char *req, size_t got, const char *hdrStart, size_t maxLen, size_t *outLen) {
+  if (outLen) *outLen = 0;
+  const char *hb = strstr(hdrStart, "\r\n\r\n"); int hl = 4;
+  if (!hb) { hb = strstr(hdrStart, "\n\n"); hl = 2; }
+  long cl = 0;
+  for (const char *p = hdrStart; p && (!hb || p < hb);) {
+    if (!strncasecmp(p, "content-length:", 15)) { cl = atol(p + 15); break; }
+    p = strchr(p, '\n'); if (p) p++;
+  }
+  if (!hb || cl <= 0 || (size_t)cl > maxLen) return NULL;
+  size_t have = got - (size_t)((hb + hl) - req);
+  char *body = malloc((size_t)cl + 1); if (!body) return NULL;
+  if (have > (size_t)cl) have = (size_t)cl;
+  if (have) memcpy(body, hb + hl, have);
+  while (have < (size_t)cl) { ssize_t r = recv(fd, body + have, (size_t)cl - have, 0); if (r <= 0) break; have += (size_t)r; }
+  body[have] = 0;
+  if (outLen) *outLen = have;
+  return body;
+}
 static void handle(int fd) {
   char req[MAX_REQ + 1]; size_t got = 0;
   while (got < MAX_REQ) { ssize_t r = recv(fd, req + got, MAX_REQ - got, 0); if (r <= 0) break; got += (size_t)r; req[got] = 0; if (strstr(req, "\r\n\r\n") || strstr(req, "\n\n")) break; }
@@ -312,7 +334,12 @@ static void handle(int fd) {
   if (!rest) { if (!strncmp(target, "/t/", 3) || !strcmp(target, "/")) { Buf b = { 0 }; pthread_mutex_lock(&mu); stale_page(&b); pthread_mutex_unlock(&mu); reply(fd, 404, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p); } else reply(fd, 404, NULL, NULL, 0); return; }
   if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/tracker/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set") && strcmp(rest, "/backup/export") && strcmp(rest, "/backup/import") && strcmp(rest, "/sync/set") && strcmp(rest, "/ai/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
   if (!strcmp(rest, "/sync/set")) {
-    char u[320], c[160]; qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c);
+    char u[320] = "", c[160] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(u, sizeof u, "%s", js_str(j, "url", "")); snprintf(c, sizeof c, "%s", js_str(j, "code", "")); cJSON_Delete(j); }
+    } else { qparam(q, "url", u, sizeof u); qparam(q, "code", c, sizeof c); }
     int ok = strlen(c) >= 6 && (!strncasecmp(u, "http://", 7) || !strncasecmp(u, "https://", 8) || !strcasecmp(u, "github") || !strcasecmp(u, "gist"));
     if (ok) { pthread_mutex_lock(&mu); snprintf(syncNewUrl, sizeof syncNewUrl, "%s", u); snprintf(syncNewCode, sizeof syncNewCode, "%s", c); syncPending = 1; pthread_mutex_unlock(&mu); }
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
@@ -323,22 +350,30 @@ static void handle(int fd) {
     free(cp); return;
   }
   if (!strcmp(rest, "/backup/import") && isPost) {
-    char *hb = strstr(sp2 + 1, "\r\n\r\n"); int hl = 4; if (!hb) { hb = strstr(sp2 + 1, "\n\n"); hl = 2; }
-    long cl = 0; { const char *p = sp2 + 1; while (p && (!hb || p < hb)) { if (!strncasecmp(p, "content-length:", 15)) { cl = atol(p + 15); break; } p = strchr(p, '\n'); if (p) p++; } }
-    if (!hb || cl <= 0 || cl > 262144) { reply(fd, 400, NULL, NULL, 0); return; }
-    size_t have = got - (size_t)((hb + hl) - req);
-    char *body = malloc((size_t)cl + 1); if (!body) { reply(fd, 500, NULL, NULL, 0); return; }
-    if (have > (size_t)cl) have = (size_t)cl;
-    if (have) memcpy(body, hb + hl, have);
-    while (have < (size_t)cl) { ssize_t r = recv(fd, body + have, (size_t)cl - have, 0); if (r <= 0) break; have += (size_t)r; }
-    body[have] = 0;
+    size_t have = 0;
+    char *body = read_post_body(fd, req, got, sp2 + 1, 262144, &have);
+    if (!body) { reply(fd, 400, NULL, NULL, 0); return; }
     int ok = have > 1 && body[0] == '{';
     if (ok) { pthread_mutex_lock(&mu); free(bkRestore); bkRestore = body; pthread_mutex_unlock(&mu); } else free(body);
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
-  if (!strcmp(rest, "/ts/set")) { char key[1024]; qparam(q, "key", key, sizeof key); pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu); reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
+  if (!strcmp(rest, "/ts/set")) {
+    char key[1024] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(key, sizeof key, "%s", js_str(j, "key", "")); cJSON_Delete(j); }
+    } else qparam(q, "key", key, sizeof key);
+    pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu);
+    reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return;
+  }
   if (!strcmp(rest, "/ai/set")) { /* queue AI config under mutex for main-thread ai_poll() */
-    char pv[32], key[320], mdl[128], u[320]; qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u);
+    char pv[32] = "", key[320] = "", mdl[128] = "", u[320] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(pv, sizeof pv, "%s", js_str(j, "provider", "")); snprintf(key, sizeof key, "%s", js_str(j, "key", "")); snprintf(mdl, sizeof mdl, "%s", js_str(j, "model", "")); snprintf(u, sizeof u, "%s", js_str(j, "url", "")); cJSON_Delete(j); }
+    } else { qparam(q, "provider", pv, sizeof pv); qparam(q, "key", key, sizeof key); qparam(q, "model", mdl, sizeof mdl); qparam(q, "url", u, sizeof u); }
     if (!strcasecmp(pv, "gemini")) snprintf(pv, sizeof pv, "gemini"); else if (!strcasecmp(pv, "ollama") || !strcasecmp(pv, "local")) snprintf(pv, sizeof pv, "ollama"); else snprintf(pv, sizeof pv, "openai");
     pthread_mutex_lock(&mu);
     int keepKey = !key[0] && aiCurHasKey && !strcmp(pv, aiCurProv) && !strcmp(u, aiCurUrl);
@@ -354,13 +389,23 @@ static void handle(int fd) {
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tracker/set")) {
-    char svc[32], tk[640]; qparam(q, "svc", svc, sizeof svc); qparam(q, "token", tk, sizeof tk);
+    char svc[32] = "", tk[640] = "";
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(svc, sizeof svc, "%s", js_str(j, "svc", "")); snprintf(tk, sizeof tk, "%s", js_str(j, "token", "")); cJSON_Delete(j); }
+    } else { qparam(q, "svc", svc, sizeof svc); qparam(q, "token", tk, sizeof tk); }
     pthread_mutex_lock(&mu); int (*fn)(const char *, const char *) = trackerFn; pthread_mutex_unlock(&mu);
     reply(fd, fn && fn(svc, tk) ? 204 : 400, NULL, NULL, 0); return;
   }
   if (!strcmp(rest, "/tmdb/set") || !strcmp(rest, "/trakt/set")) {
-    char key[1024], sec[256] = "", combined[1300]; qparam(q, "key", key, sizeof key);
-    if (!strcmp(rest, "/trakt/set")) { qparam(q, "secret", sec, sizeof sec); snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec); }
+    char key[1024] = "", sec[256] = "", combined[1300];
+    if (isPost) {
+      char *body = read_post_body(fd, req, got, sp2 + 1, 4096, NULL);
+      cJSON *j = body ? cJSON_Parse(body) : NULL; free(body);
+      if (j) { snprintf(key, sizeof key, "%s", js_str(j, "key", "")); snprintf(sec, sizeof sec, "%s", js_str(j, "secret", "")); cJSON_Delete(j); }
+    } else { qparam(q, "key", key, sizeof key); if (!strcmp(rest, "/trakt/set")) qparam(q, "secret", sec, sizeof sec); }
+    if (!strcmp(rest, "/trakt/set")) snprintf(combined, sizeof combined, sec[0] ? "%s\n%s" : "%s", key, sec);
     else snprintf(combined, sizeof combined, "%s", key);
     pthread_mutex_lock(&mu); int (*fn)(const char *) = rest[1] == 't' && rest[2] == 'm' ? keyFn : traktFn; pthread_mutex_unlock(&mu);
     reply(fd, fn && fn(combined) ? 204 : 400, NULL, NULL, 0); return; }

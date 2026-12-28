@@ -452,7 +452,8 @@ unsigned net_post_hdr_t(const char *url, const char *body, const char *contentTy
 }
 unsigned net_send(const char *method, const char *url, const char *headers, const void *body, size_t len, int timeoutMs, NetCb cb, void *ud) {
   Req *r = calloc(1, sizeof *r); r->url = strdup(url); r->hdr = headers ? strdup(headers) : NULL; r->method = strcmp(method, "POST") ? strdup(method) : NULL; r->cb = cb; r->ud = ud; r->timeoutMs = timeoutMs;
-  r->post = malloc(len + 1); memcpy(r->post, body, len); r->post[len] = 0; r->postLen = len;
+  r->post = malloc(len + 1); if (!r->post) { free(r->url); free(r->hdr); free(r->method); free(r); return 0; }
+  if (len > 0 && body) memcpy(r->post, body, len); r->post[len] = 0; r->postLen = len;
   pthread_mutex_lock(&mu);
   r->id = nextId++; push_req(r); npending++;
   pthread_mutex_unlock(&mu);
@@ -467,7 +468,7 @@ void net_cancel(unsigned id) {
   for (Req *r = finished; r; r = r->next) if (r->id == id) r->cancelled = 1;
   pthread_mutex_unlock(&mu);
 }
-int net_pending(void) { return npending; }
+int net_pending(void) { pthread_mutex_lock(&mu); int p = npending; pthread_mutex_unlock(&mu); return p; }
 int net_running_ms(unsigned id) {
   int ms = -1; struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); double now = ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
   pthread_mutex_lock(&mu);
@@ -689,7 +690,7 @@ int net_range_multi(NetRange *h, const char *url, const long long *st, const lon
   for (int i = 0, o = 0; i < n; i++) { o += snprintf(rg + o, 48, "%s%lld-%lld", i ? "," : "", st[i], st[i] + ln[i] - 1); want += ln[i]; }
   for (int pass = 0; pass < 2; pass++) {
     MultiCtx m; memset(&m, 0, sizeof m); m.max = want + n * 1024L + 65536; CURL *c = h->c; /* (no reset: the handle keeps its shared TLS and DNS caches) */
-    f_easy_setopt(c, CURLOPT_URL, direct ? h->eff : url); f_easy_setopt(c, CURLOPT_RANGE, rg); struct curl_slist *pin = host_pin(c, url);
+    f_easy_setopt(c, CURLOPT_URL, direct ? h->eff : url); f_easy_setopt(c, CURLOPT_RANGE, rg); struct curl_slist *pin = host_pin(c, direct ? h->eff : url);
     f_easy_setopt(c, CURLOPT_HEADERFUNCTION, multi_hdr); f_easy_setopt(c, CURLOPT_HEADERDATA, &m); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, multi_data); f_easy_setopt(c, CURLOPT_WRITEDATA, &m);
     f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 10L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L); f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 8000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);
     f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) StremioOrigin"); f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L); f_easy_setopt(c, CURLOPT_TCP_NODELAY, 1L); f_easy_setopt(c, CURLOPT_BUFFERSIZE, 262144L); /* (#147: avoid 16 KiB default recv buffer choking range throughput) */ if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath);
@@ -718,8 +719,9 @@ int net_range_get(NetRange *h, const char *url, long long start, long len, unsig
   int rc = range_once(h, direct ? h->eff : url, start, len, out, got, total, httpStatus, timeoutMs);
   if (direct && (rc == NR_HTTP || rc == NR_NET)) { fprintf(stderr, "[range] where the link led stopped answering (%d, HTTP %d): through the link again\n", rc, httpStatus ? *httpStatus : 0); char *was = h->eff; h->eff = NULL; direct = 0; led_drop(url); rc = range_once(h, url, start, len, out, got, total, httpStatus, timeoutMs);
     if (rc == NR_OK || rc == NR_NORANGE) { char *e = NULL; f_easy_getinfo(h->c, CURLINFO_EFFECTIVE_URL, &e); if (e && was && !strcmp(e, was)) { h->noDirect = 1; fprintf(stderr, "[range] where the link leads answers only through it: read through the link from now on\n"); } } free(was); } /* (the same place again: not an expired token, it needs the link (a cookie, a referrer); never tried directly again for this stream) */
-  clock_gettime(CLOCK_MONOTONIC, &t1); double ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6; static double lastSaid;
-  if ((ms > 1500 || rc != NR_OK) && t1.tv_sec - lastSaid >= 1) { lastSaid = t1.tv_sec; long nc = 0; double tc = 0, ts = 0, tf = 0; f_easy_getinfo(h->c, CURLINFO_NUM_CONNECTS, &nc); f_easy_getinfo(h->c, CURLINFO_CONNECT_TIME, &tc); f_easy_getinfo(h->c, CURLINFO_APPCONNECT_TIME, &ts); f_easy_getinfo(h->c, CURLINFO_STARTTRANSFER_TIME, &tf);
+  clock_gettime(CLOCK_MONOTONIC, &t1); double ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6; static long long lastSaidSec;
+  long long prevSec = __atomic_load_n(&lastSaidSec, __ATOMIC_RELAXED);
+  if ((ms > 1500 || rc != NR_OK) && t1.tv_sec - prevSec >= 1 && __atomic_compare_exchange_n(&lastSaidSec, &prevSec, (long long)t1.tv_sec, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) { long nc = 0; double tc = 0, ts = 0, tf = 0; f_easy_getinfo(h->c, CURLINFO_NUM_CONNECTS, &nc); f_easy_getinfo(h->c, CURLINFO_CONNECT_TIME, &tc); f_easy_getinfo(h->c, CURLINFO_APPCONNECT_TIME, &ts); f_easy_getinfo(h->c, CURLINFO_STARTTRANSFER_TIME, &tf);
     fprintf(stderr, "[range] %.0f ms for %ld B at %lld, %s: %d (HTTP %d) · new connections %ld, connect %.0f ms, tls %.0f ms, first byte %.0f ms\n", ms, len, start, direct ? "direct" : "through the link", rc, httpStatus ? *httpStatus : 0, nc, tc * 1e3, ts * 1e3, tf * 1e3); }
   if (!direct && !h->noDirect && (rc == NR_OK || rc == NR_NORANGE)) { char *e = NULL; f_easy_getinfo(h->c, CURLINFO_EFFECTIVE_URL, &e);
     if (e && *e && strcmp(e, url)) { char *o = strdup(url), *f = strdup(e); if (o && f) { free(h->orig); free(h->eff); h->orig = o; h->eff = f; led_put(o, f); fprintf(stderr, "[range] the link redirects: read straight from where it led (%.0f ms through it)\n", ms); } else { free(o); free(f); } } }

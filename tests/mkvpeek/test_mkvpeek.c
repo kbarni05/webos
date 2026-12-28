@@ -61,10 +61,18 @@ static void buf_el_f64(Buf *b, unsigned id, double d) {
 
 static Buf make_tracks_payload(int dvProf, int dvEl) {
   Buf trs = { 0 };
-  /* Video track: HEVC + DV config */
+  /* Video track: HEVC + 3840x2160 + Colour(HDR10 transfer=16) + optional DV config */
   Buf vt = { 0 };
   buf_el_uint(&vt, 0x83, 1); /* TrackType video */
   buf_el_str(&vt, 0x86, "V_MPEGH/ISO/HEVC");
+  {
+    Buf vid = { 0 }, col = { 0 };
+    buf_el_uint(&vid, 0xB0, 3840);
+    buf_el_uint(&vid, 0xBA, 2160);
+    buf_el_uint(&col, 0x55BA, 16); /* PQ / HDR10 */
+    buf_el(&vid, 0x55B0, col.d, col.n); free(col.d);
+    buf_el(&vt, 0xE0, vid.d, vid.n); free(vid.d);
+  }
   if (dvProf > 0) {
     Buf bam = { 0 };
     buf_el_uint(&bam, 0x41E7, dvEl ? 0x64767643u : 0x64766343u); /* dvvC / dvcC */
@@ -155,8 +163,64 @@ static Buf make_mkv(int dvProf, int dvEl, int relocateTracks) {
   return out;
 }
 
+static void mp4_put_u32(Buf *b, uint32_t v) {
+  unsigned char t[4] = { (unsigned char)(v >> 24), (unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v };
+  buf_put(b, t, 4);
+}
+static void mp4_put_u16(Buf *b, uint16_t v) {
+  unsigned char t[2] = { (unsigned char)(v >> 8), (unsigned char)v };
+  buf_put(b, t, 2);
+}
+static void mp4_wrap(Buf *dst, const char tag[4], const Buf *inner) {
+  mp4_put_u32(dst, (uint32_t)(8 + inner->n));
+  buf_put(dst, tag, 4);
+  if (inner->n) buf_put(dst, inner->d, inner->n);
+}
+static Buf make_mp4_sample(void) {
+  Buf ftyp = { 0 }; buf_put(&ftyp, "isom\0\0\2\0isomiso2mp41", 16);
+  /* mvhd v0: timescale=1000, duration=5400000 (5400s) */
+  Buf mvhd = { 0 };
+  unsigned char mh[20] = { 0 };
+  mh[12] = 0; mh[13] = 0; mh[14] = 0x03; mh[15] = 0xE8; /* 1000 */
+  mh[16] = 0x00; mh[17] = 0x52; mh[18] = 0x65; mh[19] = 0xC0; /* 5400000 */
+  buf_put(&mvhd, mh, sizeof mh);
+  /* Video trak: hvc1 3840x2160 + colr nclx HDR10 (transfer=16) */
+  Buf v_mdhd = { 0 }; unsigned char vmh[24] = { 0 }; vmh[20] = 0x15; vmh[21] = 0xC7; /* "eng" */ buf_put(&v_mdhd, vmh, sizeof vmh);
+  Buf v_hdlr = { 0 }; unsigned char vhd[16] = { 0 }; memcpy(vhd + 8, "vide", 4); buf_put(&v_hdlr, vhd, sizeof vhd);
+  Buf colr = { 0 }; buf_put(&colr, "nclx", 4); mp4_put_u16(&colr, 9); mp4_put_u16(&colr, 16); mp4_put_u16(&colr, 9); buf_u8(&colr, 0);
+  Buf hvc1 = { 0 }; unsigned char vh[78] = { 0 }; vh[24] = 0x0F; vh[25] = 0x00; /* 3840 */ vh[26] = 0x08; vh[27] = 0x70; /* 2160 */ buf_put(&hvc1, vh, sizeof vh);
+  mp4_wrap(&hvc1, "colr", &colr); free(colr.d);
+  Buf v_stsd = { 0 }; mp4_put_u32(&v_stsd, 0); mp4_put_u32(&v_stsd, 1); mp4_wrap(&v_stsd, "hvc1", &hvc1); free(hvc1.d);
+  Buf v_stbl = { 0 }; mp4_wrap(&v_stbl, "stsd", &v_stsd); free(v_stsd.d);
+  Buf v_minf = { 0 }; mp4_wrap(&v_minf, "stbl", &v_stbl); free(v_stbl.d);
+  Buf v_mdia = { 0 }; mp4_wrap(&v_mdia, "mdhd", &v_mdhd); mp4_wrap(&v_mdia, "hdlr", &v_hdlr); mp4_wrap(&v_mdia, "minf", &v_minf);
+  free(v_mdhd.d); free(v_hdlr.d); free(v_minf.d);
+  Buf v_trak = { 0 }; mp4_wrap(&v_trak, "mdia", &v_mdia); free(v_mdia.d);
+
+  /* Audio trak: ec-3 hun 5.1 via dec3 */
+  Buf a_mdhd = { 0 }; unsigned char amh[24] = { 0 };
+  uint16_t hunPack = (uint16_t)((('h' - 0x60) << 10) | (('u' - 0x60) << 5) | ('n' - 0x60));
+  amh[20] = (unsigned char)(hunPack >> 8); amh[21] = (unsigned char)(hunPack & 0xFF);
+  buf_put(&a_mdhd, amh, sizeof amh);
+  Buf a_hdlr = { 0 }; unsigned char ahd[16] = { 0 }; memcpy(ahd + 8, "soun", 4); buf_put(&a_hdlr, ahd, sizeof ahd);
+  Buf dec3 = { 0 }; unsigned char d3[6] = { 0, 0, 0, (7 << 1) | 1, 0, 0 }; buf_put(&dec3, d3, sizeof d3); /* acmod=7 (3/2) + lfeon=1 -> 5.1 */
+  Buf ec3 = { 0 }; unsigned char ah[28] = { 0 }; ah[17] = 2; buf_put(&ec3, ah, sizeof ah); mp4_wrap(&ec3, "dec3", &dec3); free(dec3.d);
+  Buf a_stsd = { 0 }; mp4_put_u32(&a_stsd, 0); mp4_put_u32(&a_stsd, 1); mp4_wrap(&a_stsd, "ec-3", &ec3); free(ec3.d);
+  Buf a_stbl = { 0 }; mp4_wrap(&a_stbl, "stsd", &a_stsd); free(a_stsd.d);
+  Buf a_minf = { 0 }; mp4_wrap(&a_minf, "stbl", &a_stbl); free(a_stbl.d);
+  Buf a_mdia = { 0 }; mp4_wrap(&a_mdia, "mdhd", &a_mdhd); mp4_wrap(&a_mdia, "hdlr", &a_hdlr); mp4_wrap(&a_mdia, "minf", &a_minf);
+  free(a_mdhd.d); free(a_hdlr.d); free(a_minf.d);
+  Buf a_trak = { 0 }; mp4_wrap(&a_trak, "mdia", &a_mdia); free(a_mdia.d);
+
+  Buf moov = { 0 }; mp4_wrap(&moov, "mvhd", &mvhd); mp4_wrap(&moov, "trak", &v_trak); mp4_wrap(&moov, "trak", &a_trak);
+  free(mvhd.d); free(v_trak.d); free(a_trak.d);
+  Buf out = { 0 }; mp4_wrap(&out, "ftyp", &ftyp); mp4_wrap(&out, "moov", &moov);
+  free(ftyp.d); free(moov.d);
+  return out;
+}
+
 /* ---- Mock NetRange server ---- */
-static Buf g_mkv_dv8, g_mkv_dv7, g_mkv_reloc, g_mkv_badhdr, g_mkv_trunctracks;
+static Buf g_mkv_dv8, g_mkv_dv7, g_mkv_reloc, g_mkv_badhdr, g_mkv_trunctracks, g_mp4_hdr;
 static int g_reloc_reads;
 static pthread_mutex_t g_mock_mu = PTHREAD_MUTEX_INITIALIZER;
 
@@ -178,6 +242,7 @@ int net_range_get(NetRange *r, const char *url, long long start, long len,
     pthread_mutex_lock(&g_mock_mu); g_reloc_reads++; pthread_mutex_unlock(&g_mock_mu);
   } else if (strstr(url, "/badhdr.mkv")) src = &g_mkv_badhdr;
   else if (strstr(url, "/trunctracks.mkv")) src = &g_mkv_trunctracks;
+  else if (strstr(url, "/valid.mp4")) src = &g_mp4_hdr;
   else if (strstr(url, "/lru_")) src = &g_mkv_dv8;
   else if (strstr(url, "/notmkv.mp4")) {
     const char *junk = "ftypisom00000000isomiso2avc1mp41";
@@ -210,6 +275,7 @@ int main(void) {
   g_mkv_dv8 = make_mkv(8, 0, 0);
   g_mkv_dv7 = make_mkv(7, 1, 0);
   g_mkv_reloc = make_mkv(8, 0, 1);
+  g_mp4_hdr = make_mp4_sample();
 
   /* Malformed EBML header whose size overflows 64-bit / buffer bounds */
   {
@@ -233,6 +299,9 @@ int main(void) {
   mkv_peek_start(u1);
   CHECK(wait_peek(u1, &pk) && pk.state == 1, "dv8.mkv parsed ok");
   CHECK(!strcmp(pk.vcodec, "HEVC"), "vcodec == HEVC");
+  CHECK(!strcmp(pk.container, "MKV"), "container == MKV");
+  CHECK(pk.width == 3840 && pk.height == 2160, "MKV PixelWidth/Height 3840x2160");
+  CHECK(!strcmp(pk.hdr, "DV"), "DV overrides HDR10 label");
   CHECK(pk.dvProfile == 8 && pk.dvEl == 0, "DV profile 8 without EL");
   CHECK(pk.dur > 7199.0 && pk.dur < 7201.0, "duration == 7200s");
   CHECK(pk.size == 52000000000LL, "file size == 52 GB");
@@ -242,8 +311,21 @@ int main(void) {
   CHECK(!strcmp(pk.audio[2], "JPN PCM 2.0"), "audio[2] == JPN PCM 2.0");
   CHECK(pk.nsubs == 3, "3 deduplicated subtitle tags");
   CHECK(!strcmp(pk.subs[0], "HUN*"), "subs[0] == HUN* (forced)");
+  CHECK(!strcmp(pk.subCodecs[0], "SRT"), "subCodecs[0] == SRT");
   CHECK(!strcmp(pk.subs[1], "HU"), "subs[1] == HU (from BCP-47 hu-HU)");
+  CHECK(!strcmp(pk.subCodecs[1], "ASS"), "subCodecs[1] == ASS");
   CHECK(!strcmp(pk.subs[2], "UND"), "subs[2] == UND");
+
+  /* 1b. MP4 ISO-BMFF moov/trak header peek (HEVC 3840x2160 HDR10 + HUN DD+ 5.1) */
+  const char *uMp4 = "https://cdn.example/valid.mp4";
+  mkv_peek_start(uMp4);
+  CHECK(wait_peek(uMp4, &pk) && pk.state == 1, "valid.mp4 parsed ok");
+  CHECK(!strcmp(pk.container, "MP4"), "MP4 container detected");
+  CHECK(!strcmp(pk.vcodec, "HEVC"), "MP4 HEVC video detected");
+  CHECK(pk.width == 3840 && pk.height == 2160, "MP4 3840x2160 resolution detected");
+  CHECK(!strcmp(pk.hdr, "HDR10"), "MP4 colr nclx HDR10 detected");
+  CHECK(pk.dur > 5399.0 && pk.dur < 5401.0, "MP4 duration == 5400s");
+  CHECK(pk.naudio == 1 && !strcmp(pk.audio[0], "HUN DD+ 5.1"), "MP4 HUN DD+ 5.1 via dec3 detected");
 
   /* 2. DV Profile 7 with Enhancement Layer */
   const char *u2 = "https://cdn.example/dv7.mkv";
@@ -301,7 +383,7 @@ int main(void) {
   CHECK(mkv_peek_get(urls[1], &pk) == 0, "untouched oldest lru_01 evicted");
 
   free(g_mkv_dv8.d); free(g_mkv_dv7.d); free(g_mkv_reloc.d);
-  free(g_mkv_badhdr.d); free(g_mkv_trunctracks.d);
+  free(g_mkv_badhdr.d); free(g_mkv_trunctracks.d); free(g_mp4_hdr.d);
   printf("mkvpeek tests: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

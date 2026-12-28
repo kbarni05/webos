@@ -28,7 +28,7 @@ typedef struct { char id[16]; long long at; int n; unsigned *se; long long *eat;
 typedef struct { TwM *m; int nm; TwS *s; int ns; char am[40], ae[40]; } TwData;          /* am / ae: Trakt's last activity for films / episodes */
 static char wlActs[96]; /* the watchlist's last change as last read ("" not yet: the first read only notes it) */
 static TwData *D;             /* what shows (main thread only; never changed once made, replaced whole) */
-static unsigned ver = 1, gen = 1;  /* gen: the connection's; an answer for an earlier one is dropped */
+static unsigned ver = 1, gen = 1, forgetGen = 1;  /* gen: connection/profile epoch; forgetGen: bumped only on tw_forget so profile switch never deletes another profile's cache */
 static struct { int loaded, busy, needM, needE, needP, wasOpen, writes; char pa[80]; double nextAt; char am[40], ae[40]; TwM *m; int nm; TwS *s; int ns; int haveM, haveE; } W;
 
 static void data_free(TwData *d) { if (!d) return; free(d->m); for (int i = 0; i < d->ns; i++) { free(d->s[i].se); free(d->s[i].eat); } free(d->s); free(d); }
@@ -85,7 +85,7 @@ static char *to_disk(const TwData *d) {
   char *t = cJSON_PrintUnformatted(o); cJSON_Delete(o); return t; }
 static void disk_path(char *p, size_t cap) { char nm[200]; profiles_person_file("trakt-watched.json", nm, sizeof nm); snprintf(p, cap, "%s/%s", store_data_dir(), nm); } /* (the person in use: main keeps today's name) */
 
-typedef struct { int kind, gen; char *body; char path[1200]; TwData *d; TwM *m; int nm; TwS *s; int ns; } Job; /* kind: 0 the disk copy, 1 films, 2 shows, 3 a write */
+typedef struct { int kind, gen, forgetGen; char *body; char path[1200]; TwData *d; TwM *m; int nm; TwS *s; int ns; } Job; /* kind: 0 the disk copy, 1 films, 2 shows, 3 a write */
 static void job_done(int st, const unsigned char *b, size_t n, void *ud);
 static void *job_run(void *a) { Job *k = a; plat_thread_background(5);
   if (k->kind == 3) { char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", k->path); FILE *f = fopen(tmp, "wb"); size_t len = strlen(k->body);
@@ -105,7 +105,7 @@ static void finish(int ok) { /* the new picture: what was asked again, what was 
       if (W.haveE) { d->s = W.s; d->ns = W.ns; W.s = NULL; } else if (D) { d->s = D->s; d->ns = D->ns; D->s = NULL; D->ns = 0; }
       if (!d->m) d->m = calloc(1, sizeof *d->m); if (!d->s) d->s = calloc(1, sizeof *d->s);
       data_free(D); D = d; ver++; lib_invalidate(); fprintf(stderr, "[trakt] watched: %d films, %d shows%s%s\n", d->nm, d->ns, W.haveM ? " (films asked again)" : "", W.haveE ? " (episodes asked again)" : "");
-      Job *k = calloc(1, sizeof *k); if (k) { k->kind = 3; k->gen = (int)gen; disk_path(k->path, sizeof k->path); k->body = to_disk(D); if (k->body) { W.writes++; job_start(k); } else free(k); } } }
+      Job *k = calloc(1, sizeof *k); if (k) { k->kind = 3; k->gen = (int)gen; k->forgetGen = (int)forgetGen; disk_path(k->path, sizeof k->path); k->body = to_disk(D); if (k->body) { W.writes++; job_start(k); } else free(k); } } }
   free(W.m); W.m = NULL; if (W.s) { for (int i = 0; i < W.ns; i++) { free(W.s[i].se); free(W.s[i].eat); } free(W.s); W.s = NULL; }
   W.haveM = W.haveE = 0; W.busy = 0; }
 static void on_list(int st, const unsigned char *b, size_t n, void *ud);
@@ -137,7 +137,7 @@ static void on_list(int st, const unsigned char *b, size_t n, void *ud) {
   if (st != 200 || !b || (long)n > MAX_BODY) { fprintf(stderr, "[trakt] watched %s not read (%d, %ld bytes)\n", shows ? "shows" : "films", st, (long)n); finish(W.haveM || W.haveE); return; }
   Job *k = calloc(1, sizeof *k); if (!k || !(k->body = malloc(n + 1))) { free(k); finish(0); return; } memcpy(k->body, b, n); k->body[n] = 0; k->kind = shows ? 2 : 1; k->gen = (int)g; job_start(k); }
 static void job_done(int st, const unsigned char *b, size_t n, void *ud) { (void)st; (void)b; (void)n; Job *k = ud;
-  if (k->kind == 3) { W.writes--; if ((unsigned)k->gen != gen) remove(k->path); free(k); return; } /* (another account's must never be read back) */
+  if (k->kind == 3) { W.writes--; if ((unsigned)k->forgetGen != forgetGen) remove(k->path); free(k); return; } /* only delete if tw_forget ran, never on profile switch */
   if ((unsigned)k->gen != gen) { if (k->d) data_free(k->d); free(k->m); if (k->s) { for (int i = 0; i < k->ns; i++) { free(k->s[i].se); free(k->s[i].eat); } free(k->s); } free(k); return; }
   if (k->kind == 0) { if (k->d && !D) { D = k->d; ver++; fprintf(stderr, "[trakt] watched, kept: %d films, %d shows\n", D->nm, D->ns); } else data_free(k->d); free(k); return; }
   if (k->kind == 1) { if (k->m) { W.m = k->m; W.nm = k->nm; W.haveM = 1; } }
@@ -191,14 +191,35 @@ static void on_added(int st, const unsigned char *b, size_t n, void *ud) { (void
 static int may_add(void) { return tw_on() && scrobble_on(); } /* (tracking switched off: nothing told to Trakt) */
 void tw_mark_movie(const char *id, int on) {
   if (!tw_on() || !is_tt(id)) return;
-  if (!on) { if (find_m(id)) hide_set(id, 1); return; } /* never removed from Trakt: hidden here */
+  if (!on) {
+    if (find_m(id)) hide_set(id, 1);
+    if (may_add()) {
+      cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
+      cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m);
+      scrobble_post("/sync/history/remove", o, on_added, NULL);
+    }
+    return;
+  }
   if (hidden_at(id)) hide_set(id, 0);
   if (!may_add() || find_m(id)) return; /* (Trakt has it: a second play would count it twice) */
   cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
   cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history", o, on_added, NULL); }
 void tw_mark_eps(const char *showId, const int *se, int n, int on) {
   if (!tw_on() || !is_tt(showId) || n <= 0) return; const TwS *s = find_s(showId); char key[48];
-  if (!on) { for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); } return; }
+  if (!on) {
+    for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); }
+    if (may_add()) {
+      cJSON *o = cJSON_CreateObject(), *shows = cJSON_AddArrayToObject(o, "shows"), *sh = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(sh, "ids"), *seasons = cJSON_AddArrayToObject(sh, "seasons"); int rem = 0;
+      cJSON_AddStringToObject(ids, "imdb", showId);
+      for (int i = 0; i < n; i++) { int sn = se[2 * i], en = se[2 * i + 1]; if (sn < 0 || en < 0) continue;
+        cJSON *sea = NULL, *x; cJSON_ArrayForEach(x, seasons) if ((int)js_num(x, "number", -1) == sn) { sea = x; break; }
+        if (!sea) { sea = cJSON_CreateObject(); cJSON_AddNumberToObject(sea, "number", sn); cJSON_AddArrayToObject(sea, "episodes"); cJSON_AddItemToArray(seasons, sea); }
+        cJSON *e = cJSON_CreateObject(); cJSON_AddNumberToObject(e, "number", en); cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(sea, "episodes"), e); rem++; }
+      cJSON_AddItemToArray(shows, sh);
+      if (rem) scrobble_post("/sync/history/remove", o, on_added, NULL); else cJSON_Delete(o);
+    }
+    return;
+  }
   for (int i = 0; i < n; i++) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); if (hidden_at(key)) hide_set(key, 0); }
   if (!may_add()) return;
   cJSON *o = cJSON_CreateObject(), *shows = cJSON_AddArrayToObject(o, "shows"), *sh = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(sh, "ids"), *seasons = cJSON_AddArrayToObject(sh, "seasons"); int added = 0;
@@ -222,6 +243,6 @@ void tw_play_drop(const char *id) {
 /* the person in use changed (profiles): what is in memory is let go and theirs read from their own file (nothing deleted) */
 void tw_reload(void) { wlActs[0] = 0; gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = 0; ver++; free(PB); PB = NULL; npb = 0; pbActs[0] = 0; }
 void tw_forget(void) { wlActs[0] = 0;
-  gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = 0; ver++; /* (writes still out: counted down as they come back) */
+  gen++; forgetGen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = 0; ver++; /* (writes still out: counted down as they come back) */
   free(PB); PB = NULL; npb = 0; pbActs[0] = 0;
   char p[1200]; disk_path(p, sizeof p); remove(p); store_remove("twHide"); store_remove("twPbDrop"); }

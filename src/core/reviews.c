@@ -105,6 +105,7 @@ static void on_find(int st, const unsigned char *body, size_t len, void *ud) {
   Ask *a = ud; Reviews *r = find(a->key); (void)len;
   if (r && st != -1) { cJSON *j = st == 200 ? net_json(body) : NULL; r->pending--;
     const cJSON *mv = cJSON_GetArrayItem(js_arr(j, "movie_results"), 0), *tv = cJSON_GetArrayItem(js_arr(j, "tv_results"), 0); int tid = (int)js_num(tv ? tv : mv, "id", 0);
+    if (tid) { Who w; who_of(r, &w); tmdb_id_put(w.id, tv ? "tv" : "movie", tid); }
     net_json_free(j); if (tid) ask_tmdb(r, tid); touched(r); }
   free(a);
 }
@@ -128,6 +129,7 @@ static void meta_in(Reviews *r, const cJSON *m) {
   else if (!w.s) ir = (float)js_numstr(m, "imdbRating", 0);
   if (ir > 0) { char s[12]; snprintf(s, sizeof s, "%.1f", ir); tile(r, RK_IMDB, "IMDb", s); score(r, RK_IMDB, ir, 0, "IMDb"); }
   int tid = (int)js_num(m, "moviedb_id", 0);
+  if (tid <= 0 && sb_is_imdb(w.id)) tid = tmdb_id_get(w.id, w.type, NULL, 0);
   if (tid) ask_tmdb(r, tid);
   else if (tmdb_has_key() && sb_is_imdb(w.id)) { char p[64]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", w.id); Ask *a = ask_new(r, SRC_FIND); sent(r, tmdb_request(p, on_find, a), a); }
 }

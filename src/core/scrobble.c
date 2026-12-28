@@ -240,6 +240,7 @@ int scrobble_delete(const char *path, NetCb cb, void *ud) {
   if (scrobble_state() != TRAKT_LINKED || !A.access[0]) return 0; char url[400], h[512]; snprintf(url, sizeof url, API "%s", path); headers(h, sizeof h, 1);
   return net_send("DELETE", url, h, "", 0, 20000, cb, ud) != 0; }
 void scrobble_unlink(void) {
+  AG++; q_clear_all(); cur_clear_all();
   if (A.access[0]) { const char *sec = A.secret[0] ? A.secret : trakt_client_secret(); cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "token", A.access); cJSON_AddStringToObject(o, "client_id", A.client); if (sec && *sec) cJSON_AddStringToObject(o, "client_secret", sec); post(AUTH "/oauth/revoke", o, 0, NULL, NULL); } /* (best effort: the tokens go here whatever it answers) */
   auth_clear(); fprintf(stderr, "[trakt] disconnected\n");
 }

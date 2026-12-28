@@ -211,19 +211,25 @@ static void *season_worker(void *arg) {
 /* one title from TMDB: v in the helper's form, or NULL with the reason in *err (*none: TMDB does not know it) */
 static cJSON *fetch(const Job *j, int *err, int *none) {
   char p[320]; int st = 0; *err = E_OK; *none = 0;
-  int tid = 0; const char *kind = !strcmp(j->type, "series") ? "tv" : "movie";
+  int tid = 0; char kindBuf[8] = ""; const char *kind = !strcmp(j->type, "series") ? "tv" : "movie";
   if (!strncmp(j->id, "tmdb:", 5)) {
     tid = atoi(j->id + 5);
     if (tid <= 0) { *none = 1; return NULL; }
   } else {
-    snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", j->id);
-    cJSON *f = tmdb_get(p, j->key, &st);
-    if (st == 401) { cJSON_Delete(f); *err = E_BADKEY; return NULL; }
-    if (!f) { *err = E_NET; return NULL; }
-    const cJSON *mv = cJSON_GetArrayItem(js_arr(f, "movie_results"), 0), *tv = cJSON_GetArrayItem(js_arr(f, "tv_results"), 0);
-    kind = !strcmp(j->type, "series") ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
-    if (!*kind) { cJSON_Delete(f); *none = 1; return NULL; }
-    tid = (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0); cJSON_Delete(f);
+    tid = tmdb_id_get(j->id, j->type, kindBuf, sizeof kindBuf);
+    if (tid > 0 && kindBuf[0]) {
+      kind = kindBuf;
+    } else {
+      snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", j->id);
+      cJSON *f = tmdb_get(p, j->key, &st);
+      if (st == 401) { cJSON_Delete(f); *err = E_BADKEY; return NULL; }
+      if (!f) { *err = E_NET; return NULL; }
+      const cJSON *mv = cJSON_GetArrayItem(js_arr(f, "movie_results"), 0), *tv = cJSON_GetArrayItem(js_arr(f, "tv_results"), 0);
+      kind = !strcmp(j->type, "series") ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
+      if (!*kind) { cJSON_Delete(f); *none = 1; return NULL; }
+      tid = (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0); cJSON_Delete(f);
+      if (tid > 0) tmdb_id_put(j->id, kind, tid);
+    }
   }
   int isTv = !strcmp(kind, "tv");
   char il[3]; snprintf(il, sizeof il, "%s", j->lang);
@@ -522,7 +528,9 @@ static void ol_put(const char *id, const char *lang) { char cur[8]; if (ol_get(i
 static void on_orig(int st, const unsigned char *b, size_t n, void *ud) { (void)n; int k = (int)(intptr_t)ud; cJSON *j = st == 200 ? net_json(b) : NULL;
   if (k >= 0 && k < 8 && OL[k].busy) { OL[k].busy = 0;
     if (j) { const cJSON *a = cJSON_GetObjectItemCaseSensitive(j, "movie_results"), *r = cJSON_GetArraySize(a) ? cJSON_GetArrayItem(a, 0) : NULL;
+      const char *fk = r ? "movie" : "tv";
       if (!r) { a = cJSON_GetObjectItemCaseSensitive(j, "tv_results"); r = cJSON_GetArraySize(a) ? cJSON_GetArrayItem(a, 0) : NULL; }
+      if (r) { int fid = (int)js_num(r, "id", 0); if (fid > 0) tmdb_id_put(OL[k].id, fk, fid); }
       const char *lg = r ? js_str(r, "original_language", "") : ""; ol_put(OL[k].id, lg); fprintf(stderr, "[tmdb] %s: original language %s\n", OL[k].id, *lg ? lg : "unknown"); }
     else fprintf(stderr, "[tmdb] %s: original language not had (%d)\n", OL[k].id, st); } /* (not kept: asked again next time) */
   net_json_free(j); }
@@ -578,6 +586,7 @@ static void on_st_find(int st, const unsigned char *b, size_t n, void *ud) {
     const char *kind = !strcmp(ST[k].type, "series") ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
     int tid = *kind ? (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0) : 0;
     if (tid > 0) {
+      tmdb_id_put(ST[k].id, kind, tid);
       char p[96]; snprintf(p, sizeof p, "/%s/%d/keywords", kind, tid);
       if (!tmdb_request(p, on_st_kw, (void *)(intptr_t)k)) { ST[k].busy = 0; ST[k].failAt = app_now(); }
     } else {
@@ -600,6 +609,13 @@ int tmdb_stingers(const char *type, const char *imdbId) {
   snprintf(ST[k].id, sizeof ST[k].id, "%s", id);
   snprintf(ST[k].type, sizeof ST[k].type, "%s", type && !strcmp(type, "series") ? "series" : "movie");
   ST[k].busy = 1; ST[k].failAt = 0;
+  char kindBuf[8] = "";
+  int cachedTid = tmdb_id_get(id, ST[k].type, kindBuf, sizeof kindBuf);
+  if (cachedTid > 0 && kindBuf[0]) {
+    char p[96]; snprintf(p, sizeof p, "/%s/%d/keywords", kindBuf, cachedTid);
+    if (!tmdb_request(p, on_st_kw, (void *)(intptr_t)k)) { ST[k].busy = 0; ST[k].failAt = now; return 0; }
+    return -1;
+  }
   char p[96]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", id);
   if (!tmdb_request(p, on_st_find, (void *)(intptr_t)k)) { ST[k].busy = 0; ST[k].failAt = now; return 0; }
   return -1;
@@ -827,6 +843,8 @@ static void on_pv_find(int st, const unsigned char *b, size_t n, void *ud) {
   const char *kind = wantTv ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
   int tid = *kind ? (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0) : 0;
   if (tid > 0) {
+    const char *colon = strchr(PVJ[slot].key, ':');
+    if (colon && !strncmp(colon + 1, "tt", 2)) tmdb_id_put(colon + 1, kind, tid);
     snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", kind);
     PVJ[slot].tid = tid;
     char p[128]; snprintf(p, sizeof p, "/%s/%d?append_to_response=watch/providers", kind, tid);
@@ -869,12 +887,73 @@ int tmdb_providers(const char *type, const char *imdbId, int tmdbIdHint, TmdbPro
   PVJ[slot].tid = tmdbIdHint > 0 ? tmdbIdHint : 0;
   PVJ[slot].busy = 1;
   char p[128];
-  if (tmdbIdHint > 0) {
-    snprintf(p, sizeof p, "/%s/%d?append_to_response=watch/providers", isTv ? "tv" : "movie", tmdbIdHint);
+  int useTid = tmdbIdHint;
+  char kindBuf[8] = "";
+  if (useTid <= 0 && id[0]) {
+    useTid = tmdb_id_get(id, isTv ? "series" : "movie", kindBuf, sizeof kindBuf);
+    if (useTid > 0 && kindBuf[0]) snprintf(PVJ[slot].type, sizeof PVJ[slot].type, "%s", kindBuf);
+  }
+  if (useTid > 0) {
+    PVJ[slot].tid = useTid;
+    snprintf(p, sizeof p, "/%s/%d?append_to_response=watch/providers", PVJ[slot].type, useTid);
     if (!tmdb_request(p, on_pv_detail, (void *)(intptr_t)slot)) { PVJ[slot].busy = 0; return 0; }
   } else {
     snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", id);
     if (!tmdb_request(p, on_pv_find, (void *)(intptr_t)slot)) { PVJ[slot].busy = 0; return 0; }
   }
   return -1;
+}
+
+/* ---- Shared IMDb <-> TMDB ID cache (thread-safe LRU, eliminates duplicate /find/ bursts) ---- */
+#define IDMAP_CAP 512
+typedef struct { char imdb[20]; char kind[8]; int tid; unsigned touch; } IdMapEnt;
+static IdMapEnt IDMAP[IDMAP_CAP];
+static unsigned idMapTick;
+static pthread_mutex_t idMapMu = PTHREAD_MUTEX_INITIALIZER;
+
+void tmdb_id_put(const char *imdbId, const char *kind, int tmdbId) {
+  if (!imdbId || strncmp(imdbId, "tt", 2) || !kind || !*kind || tmdbId <= 0) return;
+  char id[20]; snprintf(id, sizeof id, "%.*s", (int)strcspn(imdbId, ":"), imdbId);
+  const char *nk = (!strcmp(kind, "series") || !strcmp(kind, "tv")) ? "tv" : "movie";
+  pthread_mutex_lock(&idMapMu);
+  int slot = -1;
+  for (int i = 0; i < IDMAP_CAP; i++) {
+    if (!strcmp(IDMAP[i].imdb, id) && !strcmp(IDMAP[i].kind, nk)) { slot = i; break; }
+  }
+  if (slot < 0) {
+    for (int i = 0; i < IDMAP_CAP; i++) if (!IDMAP[i].imdb[0]) { slot = i; break; }
+  }
+  if (slot < 0) {
+    slot = 0;
+    for (int i = 1; i < IDMAP_CAP; i++) if (IDMAP[i].touch < IDMAP[slot].touch) slot = i;
+  }
+  snprintf(IDMAP[slot].imdb, sizeof IDMAP[slot].imdb, "%s", id);
+  snprintf(IDMAP[slot].kind, sizeof IDMAP[slot].kind, "%s", nk);
+  IDMAP[slot].tid = tmdbId;
+  IDMAP[slot].touch = ++idMapTick;
+  pthread_mutex_unlock(&idMapMu);
+}
+
+int tmdb_id_get(const char *imdbId, const char *type, char *outKind, size_t kindCap) {
+  if (!imdbId || strncmp(imdbId, "tt", 2)) return 0;
+  char id[20]; snprintf(id, sizeof id, "%.*s", (int)strcspn(imdbId, ":"), imdbId);
+  const char *want = (type && (!strcmp(type, "series") || !strcmp(type, "tv"))) ? "tv"
+                   : (type && !strcmp(type, "movie")) ? "movie" : NULL;
+  int found = 0;
+  char fk[8] = "";
+  pthread_mutex_lock(&idMapMu);
+  int best = -1;
+  for (int i = 0; i < IDMAP_CAP; i++) {
+    if (!IDMAP[i].imdb[0] || strcmp(IDMAP[i].imdb, id)) continue;
+    if (want && !strcmp(IDMAP[i].kind, want)) { best = i; break; }
+    if (best < 0) best = i;
+  }
+  if (best >= 0) {
+    IDMAP[best].touch = ++idMapTick;
+    found = IDMAP[best].tid;
+    snprintf(fk, sizeof fk, "%s", IDMAP[best].kind);
+  }
+  pthread_mutex_unlock(&idMapMu);
+  if (found > 0 && outKind && kindCap) snprintf(outKind, kindCap, "%s", fk);
+  return found;
 }

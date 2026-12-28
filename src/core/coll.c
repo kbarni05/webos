@@ -116,10 +116,11 @@ static void ce_tm_done(CEnt *e) {
 static void ce_tt_came(int tid) {
   const char *tt = tt_of(tid); if (!tt) return; int any = 0;
   for (int k = 0; k < NCOLL; k++) { CEnt *e = &ce[k]; if (e->state != 2 && e->state != 3) continue;
-    for (int i = 0; i < e->c.n; i++) { CollPart *p = &e->c.part[i]; if (p->tmdb != tid || p->id[0]) continue; any = 1;
+    int slotAny = 0;
+    for (int i = 0; i < e->c.n; i++) { CollPart *p = &e->c.part[i]; if (p->tmdb != tid || p->id[0]) continue; slotAny = 1; any = 1;
       if (is_tt(tt)) { snprintf(p->id, sizeof p->id, "%s", tt); if (!p->poster[0]) snprintf(p->poster, sizeof p->poster, "https://images.metahub.space/poster/small/%s/img", tt); }
       else { memmove(p, p + 1, sizeof(CollPart) * (size_t)(e->c.n - i - 1)); e->c.n--; i--; } }
-    if (any) { if (e->c.n < 2) e->state = 3; ce_save(e); } }
+    if (slotAny) { if (e->c.n < 2) e->state = 3; ce_save(e); } }
   if (any) ver++;
 }
 
@@ -176,7 +177,7 @@ static void on_tm(int st, const unsigned char *body, size_t len, void *ud) {
   (void)len; TReq r = *(TReq *)ud; free(ud); tFly--; cJSON *j = st == 200 ? cJSON_Parse((const char *)body) : NULL;
   if (r.kind == T_FIND) { int k = map_find(r.ref); if (k >= 0 && map[k].st == M_TMDB) { MapE *m = &map[k]; const cJSON *mr = cJSON_GetArrayItem(js_arr(j, "movie_results"), 0);
       if (!j) m->st = st == 404 ? M_WD : M_RETRY; /* (no answer: again later; a 404: TMDB does not know it) */
-      else if (mr) { m->tmdb = (int)js_num(mr, "id", 0); tt_put(m->tmdb, m->id); char p[96]; snprintf(p, sizeof p, "/movie/%d?language=%s", m->tmdb, i18n_lang()); tm_push(T_MOVIE, p, m->id); }
+      else if (mr) { m->tmdb = (int)js_num(mr, "id", 0); tmdb_id_put(m->id, "movie", m->tmdb); tt_put(m->tmdb, m->id); char p[96]; snprintf(p, sizeof p, "/movie/%d?language=%s", m->tmdb, i18n_lang()); tm_push(T_MOVIE, p, m->id); }
       else m->st = M_WD; } } /* (TMDB has it as no film: a franchise, perhaps) */
   else if (r.kind == T_MOVIE) { int k = map_find(r.ref); if (k >= 0 && map[k].st == M_TMDB) { MapE *m = &map[k]; const cJSON *bc = js_obj(j, "belongs_to_collection");
       if (!j) m->st = M_RETRY;
@@ -211,7 +212,8 @@ int coll_of(const char *type, const char *imdb, char *key, size_t cap, const cha
   if (k >= 0 && map[k].st == M_NONE) return -1;
   if (k < 0 || map[k].st == M_RETRY) { MapE *m = map_add(imdb); if (!m) return 0; snprintf(m->type, sizeof m->type, "%s", type);
     if (film && have_tmdb()) { m->st = M_TMDB; char p[96];
-      if (m->tmdb > 0) { snprintf(p, sizeof p, "/movie/%d?language=%s", m->tmdb, i18n_lang()); tm_push(T_MOVIE, p, imdb); } /* (its TMDB id known from its details: no look-up) */
+      if (m->tmdb <= 0) m->tmdb = tmdb_id_get(imdb, "movie", NULL, 0);
+      if (m->tmdb > 0) { snprintf(p, sizeof p, "/movie/%d?language=%s", m->tmdb, i18n_lang()); tm_push(T_MOVIE, p, imdb); } /* (its TMDB id known from its details/cache: no look-up) */
       else { snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", imdb); tm_push(T_FIND, p, imdb); } } else m->st = M_WD; }
   return 0;
 }

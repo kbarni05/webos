@@ -23,6 +23,8 @@ const char *subs_sub_name(const char *code);   /* an OpenSubtitles entry's name 
 /* the built-in OpenSubtitles list for a video (asked by id alone); cb through subs_pump, subs malloc'd (the callback's
    owner frees them), ok: an answer was read */
 void subs_list(const char *type, const char *vid, void (*cb)(SubEntry *subs, int n, int ok, void *ud), void *ud);
+void subs_list_q(const char *type, const char *vid, const char *filename, const char *hash, double size, void (*cb)(SubEntry *subs, int n, int ok, void *ud), void *ud);
+void subs_find_cancel(void);
 /* The subtitles for a video from every installed subtitles addon that serves its type and id (declared at all: movies
    and series always; the id prefixes apply), never the built-in list above; asked with the file's OpenSubtitles hash (hashable: the url can be read
    in ranges; it is worked out first, off the drawing thread), its size and file name when known. own: the subtitles

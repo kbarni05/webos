@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <fcntl.h>
+#include <unistd.h>
 #include <dirent.h>
 #include <SDL2/SDL.h>
 
@@ -29,8 +30,11 @@ static char *read_all(const char *p, size_t *len) {
 static int write_all(const char *p, const void *data, size_t len) {
   static unsigned seq; char tmp[1240]; snprintf(tmp, sizeof tmp, "%s.%u.tmp", p, __sync_add_and_fetch(&seq, 1)); /* the writer thread and the exit flush never share one */
   FILE *f = fopen(tmp, "wb"); if (!f) return 0;
-  size_t w = fwrite(data, 1, len, f); fclose(f);
-  if (w != len) { remove(tmp); return 0; }
+  size_t w = fwrite(data, 1, len, f);
+  int ok = (w == len) && (fflush(f) == 0);
+  if (ok) fsync(fileno(f)); /* prevent zero-byte state.json on sudden TV power loss */
+  fclose(f);
+  if (!ok) { remove(tmp); return 0; }
   return rename(tmp, p) == 0;
 }
 void store_init(const char *dataDir) {
@@ -113,7 +117,8 @@ static void *cw_run(void *a) { plat_thread_background(15); (void)a;
     if (cache) { static long written; written += (long)n; if (!ok) { fprintf(stderr, "[cache] a write failed (the disk full?): pruning now\n"); cache_prune_soon(1); written = 0; } else if (written > cache_cap_bytes() / 8 && cache_cap_bytes() > 0) { cache_prune_soon(0); written = 0; } } } /* (kept under its cap while running, not only at start) */
   return NULL; }
 static void write_later(const char *path, unsigned char *own, size_t len) { /* own: malloc'd, taken */
-  CW *w = malloc(sizeof *w); snprintf(w->path, sizeof w->path, "%s", path); w->data = own; w->len = len; w->next = NULL;
+  if (!own) return;
+  CW *w = malloc(sizeof *w); if (!w) { free(own); return; } snprintf(w->path, sizeof w->path, "%s", path); w->data = own; w->len = len; w->next = NULL;
   pthread_mutex_lock(&cwMu);
   if (!cwThread) { pthread_t t; if (pthread_create(&t, NULL, cw_run, NULL) == 0) { pthread_detach(t); cwThread = 1; } }
   if (!cwThread) { pthread_mutex_unlock(&cwMu); write_all(w->path, w->data, w->len); free(w->data); free(w); return; }
@@ -128,7 +133,7 @@ void store_remove_file(const char *path) { remove(path);
   pthread_mutex_lock(&cwMu); if (!cwThread) { pthread_mutex_unlock(&cwMu); free(w); return; }
   if (cwTail) cwTail->next = w; else cwHead = w; cwTail = w; pthread_cond_signal(&cwCv); pthread_mutex_unlock(&cwMu); }
 static void cache_path(const char *key, char *out, size_t cap);
-void cache_write(const char *key, const unsigned char *data, size_t len) { char p[1200]; cache_path(key, p, sizeof p); unsigned char *c = malloc(len ? len : 1); memcpy(c, data, len); write_later(p, c, len); }
+void cache_write(const char *key, const unsigned char *data, size_t len) { char p[1200]; cache_path(key, p, sizeof p); unsigned char *c = malloc(len ? len : 1); if (!c) return; if (len && data) memcpy(c, data, len); write_later(p, c, len); }
 static void tree_flush(Tree *t) { if (!t->j || !t->dirty) return; t->dirty = 0; char *x = cJSON_PrintUnformatted(t->j); if (!x) return; if (!write_all(t->path, x, strlen(x))) fprintf(stderr, "[store] could not write a state file\n"); free(x); }
 void store_flush(void) { store_writes_wait(); tree_flush(&R); tree_flush(&P); }
 /* while running, the state is printed here and written by the writer thread (the file is a few hundred KB with a
@@ -171,31 +176,41 @@ static int is_protected(const char *name) { int r = 0; pthread_mutex_lock(&protM
 typedef struct { char name[40]; time_t at; long size; } CEnt;
 static int cent_cmp(const void *a, const void *b) { time_t x = ((const CEnt *)a)->at, y = ((const CEnt *)b)->at; return x < y ? -1 : x > y; }
 static long capBytes, askBytes, keptBytes = -1;
-long cache_cap_bytes(void) { return capBytes; }
+static int pruning;
+long cache_cap_bytes(void) { return __atomic_load_n(&capBytes, __ATOMIC_RELAXED); }
 long cache_kept_bytes(void) { return __atomic_load_n(&keptBytes, __ATOMIC_RELAXED); }
 static void *prune_run(void *a) { (void)a; plat_thread_background(15);
-  char d[1100]; snprintf(d, sizeof d, "%s/cache", dir); DIR *dd = opendir(d); if (!dd) return NULL;
-  int n = 0, cap = 4096; CEnt *e = malloc(cap * sizeof *e); long total = 0; struct dirent *de;
+  char d[1100]; snprintf(d, sizeof d, "%s/cache", dir); DIR *dd = opendir(d); if (!dd) { __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE); return NULL; }
+  int n = 0, cap = 4096; CEnt *e = malloc(cap * sizeof *e); if (!e) { closedir(dd); __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE); return NULL; } long total = 0; struct dirent *de;
   while ((de = readdir(dd))) { if (de->d_name[0] == '.' || strlen(de->d_name) >= sizeof e[0].name) continue; char p[1200]; snprintf(p, sizeof p, "%s/%s", d, de->d_name); struct stat st; if (stat(p, &st) || !S_ISREG(st.st_mode)) continue;
-    if (n == cap) { cap *= 2; e = realloc(e, cap * sizeof *e); } snprintf(e[n].name, sizeof e[n].name, "%s", de->d_name); e[n].at = st.st_atime > st.st_mtime ? st.st_atime : st.st_mtime; e[n].size = st.st_size; total += st.st_size; n++; }
+    if (n == cap) { cap *= 2; CEnt *ne = realloc(e, cap * sizeof *e); if (!ne) break; e = ne; } snprintf(e[n].name, sizeof e[n].name, "%s", de->d_name); e[n].at = st.st_atime > st.st_mtime ? st.st_atime : st.st_mtime; e[n].size = st.st_size; total += st.st_size; n++; }
   closedir(dd);
+  long curCap = __atomic_load_n(&capBytes, __ATOMIC_RELAXED);
   { /* the cap, as the reference app keeps it: 15% of what the cache could take (the space free and its own), 32 MB at
        least (a nearly full TV still keeps Home's pictures), never more than asked; the disk never left under 16 MB */
     struct statvfs v; long long fr = -1; if (!statvfs(d, &v)) fr = (long long)v.f_bavail * (long long)v.f_frsize;
-    if (fr >= 0) { long long c = (fr + total) * 15 / 100; if (c < 32LL << 20) c = 32LL << 20; if (askBytes > 0 && c > askBytes) c = askBytes; if (fr < 16LL << 20) { long long sh = total - ((16LL << 20) - fr); c = sh < (8LL << 20) ? (8LL << 20) : sh < c ? sh : c; } capBytes = (long)c; } }
-  if (total > capBytes) { qsort(e, n, sizeof *e, cent_cmp); long goal = capBytes * 3 / 4; int del = 0, kept = 0;
+    if (fr >= 0) { long long c = (fr + total) * 15 / 100; if (c < 32LL << 20) c = 32LL << 20; if (askBytes > 0 && c > askBytes) c = askBytes; if (fr < 16LL << 20) { long long sh = total - ((16LL << 20) - fr); c = sh < (8LL << 20) ? (8LL << 20) : sh < c ? sh : c; } curCap = (long)c; __atomic_store_n(&capBytes, curCap, __ATOMIC_RELAXED); } }
+  if (total > curCap) { qsort(e, n, sizeof *e, cent_cmp); long goal = curCap * 3 / 4; int del = 0, kept = 0;
     for (int i = 0; i < n && total > goal; i++) { if (is_protected(e[i].name)) { kept++; continue; } /* (on screen: kept) */ char p[1200]; snprintf(p, sizeof p, "%s/%s", d, e[i].name); if (!remove(p)) { total -= e[i].size; del++; } }
     if (kept) fprintf(stderr, "[cache] %d pictures on screen kept\n", kept);
     fprintf(stderr, "[cache] %d files removed, %ld KB kept\n", del, total / 1024); }
   __atomic_store_n(&keptBytes, total, __ATOMIC_RELAXED);
-  free(e); return NULL;
+  free(e); __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE); return NULL;
 }
 /* the cap: what was asked, and never more than a quarter of the space left (a nearly full TV keeps a small cache, never fills the disk) */
-void cache_prune_start(int capMb) { askBytes = capBytes = (long)capMb * 1024 * 1024; /* (the real cap: worked out at each prune, prune_run) */
-  { struct statvfs v; char d[1100]; snprintf(d, sizeof d, "%s", dir); if (!statvfs(d, &v)) { long long fr = (long long)v.f_bavail * (long long)v.f_frsize, q = fr * 15 / 100; if (q < 32LL << 20) q = 32LL << 20; if (q < capBytes) capBytes = (long)q; fprintf(stderr, "[cache] %lld MB free: the cache kept under %ld MB\n", fr >> 20, capBytes >> 20); } }
-  pthread_t t; if (!pthread_create(&t, NULL, prune_run, NULL)) pthread_detach(t); }
+void cache_prune_start(int capMb) { askBytes = (long)capMb * 1024 * 1024; long cb = askBytes;
+  { struct statvfs v; char d[1100]; snprintf(d, sizeof d, "%s", dir); if (!statvfs(d, &v)) { long long fr = (long long)v.f_bavail * (long long)v.f_frsize, q = fr * 15 / 100; if (q < 32LL << 20) q = 32LL << 20; if (q < cb) cb = (long)q; fprintf(stderr, "[cache] %lld MB free: the cache kept under %ld MB\n", fr >> 20, cb >> 20); } }
+  __atomic_store_n(&capBytes, cb, __ATOMIC_RELAXED);
+  if (!__atomic_exchange_n(&pruning, 1, __ATOMIC_ACQ_REL)) {
+    pthread_t t; if (!pthread_create(&t, NULL, prune_run, NULL)) pthread_detach(t); else __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE);
+  }
+}
 static int is_cache_path(const char *p) { return strstr(p, "/cache/") != NULL; }
-static void cache_prune_soon(int failed) { (void)failed; static Uint32 lastAt; Uint32 now = SDL_GetTicks(); if (!failed && lastAt && now - lastAt < 20000) return; lastAt = now; pthread_t t; if (capBytes > 0 && !pthread_create(&t, NULL, prune_run, NULL)) pthread_detach(t); }
+static void cache_prune_soon(int failed) { (void)failed; static Uint32 lastAt; Uint32 now = SDL_GetTicks(); if (!failed && lastAt && now - lastAt < 20000) return; lastAt = now;
+  if (cache_cap_bytes() > 0 && !__atomic_exchange_n(&pruning, 1, __ATOMIC_ACQ_REL)) {
+    pthread_t t; if (!pthread_create(&t, NULL, prune_run, NULL)) pthread_detach(t); else __atomic_store_n(&pruning, 0, __ATOMIC_RELEASE);
+  }
+}
 int cache_file(const char *key, long maxAge, char *p, size_t cap) {
   cache_path(key, p, cap); struct stat st; if (stat(p, &st)) return 0;
   return !(maxAge > 0 && time(NULL) - st.st_mtime > maxAge);

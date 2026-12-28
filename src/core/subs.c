@@ -6,6 +6,7 @@
 #include "core/json.h"
 #include "core/addons.h"
 #include "core/stremio.h"
+#include "core/store.h"
 #include <zlib.h>
 #include <strings.h>
 #include <stdio.h>
@@ -104,7 +105,12 @@ int subs_parse(const char *txt, Cue **out) {
     if (arrow) { char *ls = arrow; while (ls > blk && ls[-1] != '\n') ls--; double s, e; const char *p1, *p2; const char *a = ls; while (*a == ' ') a++;
       if (tc(a, &s, &p1)) { const char *b = arrow + 3; while (*b == ' ') b++; if (tc(b, &e, &p2)) {
         char *tl = strchr(arrow, '\n'); char text[2048] = ""; size_t o = 0;
-        if (tl) { tl++; int tag = 0, brace = 0; for (const char *c = tl; *c && o < sizeof text - 1; c++) { if (!tag && *c == '<' && strchr(c + 1, '>')) { tag = 1; continue; } if (tag && *c == '>') { tag = 0; continue; } if (!brace && *c == '{' && strchr(c + 1, '}')) { brace = 1; continue; } if (brace && *c == '}') { brace = 0; continue; } if (!tag && !brace) text[o++] = *c; } text[o] = 0; }
+        if (tl) { tl++; int tag = 0, brace = 0; for (const char *c = tl; *c && o < sizeof text - 1; c++) {
+          if (!tag && *c == '<' && (c[1] == '/' || (c[1] >= 'a' && c[1] <= 'z') || (c[1] >= 'A' && c[1] <= 'Z')) && strchr(c + 1, '>')) { tag = 1; continue; }
+          if (tag && *c == '>') { tag = 0; continue; }
+          if (!brace && *c == '{' && c[1] == '\\' && strchr(c + 1, '}')) { brace = 1; continue; }
+          if (brace && *c == '}') { brace = 0; continue; }
+          if (!tag && !brace) text[o++] = *c; } text[o] = 0; }
         char *t0 = text; while (*t0 == ' ' || *t0 == '\n') t0++; char *t1 = t0 + strlen(t0); while (t1 > t0 && (t1[-1] == ' ' || t1[-1] == '\n')) *--t1 = 0;
         if (*t0 && e > s) cue_add(&cues, &n, &cap, s, e, t0); } } }
     blk = next;
@@ -252,10 +258,17 @@ static void on_list(int st, const unsigned char *b, size_t n, void *ud) {
   if (no) qsort(out, no, sizeof *out, cmp_os);
   r->cb(out, no, j != NULL, r->ud); net_json_free(j); free(r);
 }
-void subs_list(const char *type, const char *vid, void (*cb)(SubEntry *, int, int, void *), void *ud) {
-  char t[96], enc[400], url[600]; addon_urlenc(type, t, sizeof t); addon_urlenc(vid, enc, sizeof enc);
-  snprintf(url, sizeof url, "https://opensubtitles-v3.strem.io/subtitles/%s/%s.json", t, enc);
+void subs_list_q(const char *type, const char *vid, const char *filename, const char *hash, double size, void (*cb)(SubEntry *, int, int, void *), void *ud) {
+  char t[96], enc[400], ex[1024] = "", url[1800]; addon_urlenc(type, t, sizeof t); addon_urlenc(vid, enc, sizeof enc);
+  if (filename && *filename) addon_extra_add(ex, sizeof ex, "filename", filename);
+  if (size > 0) { char nb[32]; snprintf(nb, sizeof nb, "%.0f", size); addon_extra_add(ex, sizeof ex, "videoSize", nb); }
+  if (hash && *hash) addon_extra_add(ex, sizeof ex, "videoHash", hash);
+  if (ex[0]) snprintf(url, sizeof url, "https://opensubtitles-v3.strem.io/subtitles/%s/%s/%s.json", t, enc, ex);
+  else snprintf(url, sizeof url, "https://opensubtitles-v3.strem.io/subtitles/%s/%s.json", t, enc);
   ListReq *r = malloc(sizeof *r); r->cb = cb; r->ud = ud; SubJob *j = calloc(1, sizeof *j); j->url = strdup(url); j->list = 1; j->os = 1; j->ud = r; job_start(j);
+}
+void subs_list(const char *type, const char *vid, void (*cb)(SubEntry *, int, int, void *), void *ud) {
+  subs_list_q(type, vid, NULL, NULL, 0, cb, ud);
 }
 
 /* ---- the addons' lists: every installed subtitles addon for this video, asked with the file's hash, size and name
@@ -284,24 +297,83 @@ static void entry_name(SubEntry *e) {
   else { snprintf(e->name, sizeof e->name, "%s", e->lang); size_t l = strlen(e->name); /* "a valid ISO 639-2 code, else the text itself": a short code in capitals, words as they are */
     if (l <= 3) { for (char *p = e->name; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32; } else if (e->name[0] >= 'a' && e->name[0] <= 'z') e->name[0] -= 32; }
 }
-static int cmp_entry(const void *a, const void *b) { const SubEntry *x = a, *y = b; if (x->from != y->from) return x->from - y->from; if (x->order != y->order) return x->order - y->order; return x->n - y->n; }
+static unsigned findGen = 1;
+static char rankFile[256];
+static double rankFps;
+static int rankHiPref; /* 0 any, 1 prefer non-HI, 2 prefer HI */
+static int sub_is_hi(const SubEntry *e) {
+  const char *s = e->rel[0] ? e->rel : e->label;
+  if (!s || !*s) return 0;
+  char lo[256]; size_t i = 0; for (; s[i] && i + 1 < sizeof lo; i++) lo[i] = (char)(s[i] >= 'A' && s[i] <= 'Z' ? s[i] + 32 : s[i]); lo[i] = 0;
+  return strstr(lo, "sdh") || strstr(lo, "hearing") || strstr(lo, ".hi.") || strstr(lo, "_hi.") || strstr(lo, "[hi]") || strstr(lo, "(hi)") || strstr(lo, " cc") || strstr(lo, ".cc.");
+}
+static int sub_rel_score(const char *rel, const char *fn) {
+  if (!rel || !*rel || !fn || !*fn) return 0;
+  char a[256], b[256]; size_t i = 0;
+  for (; rel[i] && i + 1 < sizeof a; i++) a[i] = (char)(rel[i] >= 'A' && rel[i] <= 'Z' ? rel[i] + 32 : rel[i]); a[i] = 0;
+  for (i = 0; fn[i] && i + 1 < sizeof b; i++) b[i] = (char)(fn[i] >= 'A' && fn[i] <= 'Z' ? fn[i] + 32 : fn[i]); b[i] = 0;
+  int sc = 0;
+  /* Release group match after last '-' before extension */
+  const char *ga = strrchr(a, '-'), *gb = strrchr(b, '-');
+  if (ga && gb && ga[1] && gb[1]) {
+    char ta[24], tb[24]; size_t la = strcspn(ga + 1, ". []()"), lb = strcspn(gb + 1, ". []()");
+    if (la >= 2 && la < sizeof ta && lb >= 2 && lb < sizeof tb) {
+      memcpy(ta, ga + 1, la); ta[la] = 0; memcpy(tb, gb + 1, lb); tb[lb] = 0;
+      if (!strcmp(ta, tb)) sc += 60;
+    }
+  }
+  static const char *const TOKS[] = { "remux", "bluray", "web-dl", "webdl", "webrip", "2160p", "1080p", "720p", "hdr", "dv", "atmos", "amzn", "nf", "dsnp", "atvp" };
+  for (size_t k = 0; k < sizeof TOKS / sizeof TOKS[0]; k++) if (strstr(a, TOKS[k]) && strstr(b, TOKS[k])) sc += 10;
+  return sc;
+}
+static int sub_entry_score(const SubEntry *e) {
+  int sc = 0;
+  if (e->hm) sc += 120;
+  sc += sub_rel_score(e->rel, rankFile);
+  if (rankFps > 10.0 && e->fps > 10.0) {
+    double df = e->fps - rankFps; if (df < 0) df = -df;
+    if (df < 0.08) sc += 30; else if (df > 0.5) sc -= 25;
+  }
+  if (rankHiPref == 1) sc += sub_is_hi(e) ? -20 : 12;
+  else if (rankHiPref == 2) sc += sub_is_hi(e) ? 20 : 0;
+  return sc;
+}
+static int cmp_entry(const void *a, const void *b) {
+  const SubEntry *x = a, *y = b;
+  if (x->from != y->from) return x->from - y->from;
+  int sx = sub_entry_score(x), sy = sub_entry_score(y);
+  if (sx != sy) return sy - sx;
+  if (x->order != y->order) return x->order - y->order;
+  return x->n - y->n;
+}
 static void find_deliver(FindQ *f) {
-  SubEntry *out = malloc((f->n ? f->n : 1) * sizeof *out); memcpy(out, f->all, f->n * sizeof *out);
-  f->cb(out, f->n, f->pending <= 0, f->nok, f->ud);
+  int stale = f->tok != __atomic_load_n(&findGen, __ATOMIC_ACQUIRE);
+  if (!stale) {
+    SubEntry *out = malloc((f->n ? f->n : 1) * sizeof *out); memcpy(out, f->all, f->n * sizeof *out);
+    f->cb(out, f->n, f->pending <= 0, f->nok, f->ud);
+  }
   if (f->pending <= 0) { free(f->all); free(f); }
 }
 static void find_add(FindQ *f, const SubEntry *e, int n) {
   for (int i = 0; i < n; i++) { int dup = 0; for (int k = 0; k < f->n && !dup; k++) dup = !strcmp(f->all[k].url, e[i].url); if (dup) continue;
     if (f->n == f->cap) { f->cap = f->cap ? f->cap * 2 : 64; f->all = realloc(f->all, f->cap * sizeof *f->all); }
     f->all[f->n] = e[i]; entry_name(&f->all[f->n]); f->n++; }
-  qsort(f->all, f->n, sizeof *f->all, cmp_entry);
+  snprintf(rankFile, sizeof rankFile, "%s", f->q.filename);
+  rankFps = f->q.fps;
+  const char *hp = store_get("subsHiPref", "any");
+  rankHiPref = !strcmp(hp, "nohi") ? 1 : !strcmp(hp, "hi") ? 2 : 0;
+  if (f->n > 1) qsort(f->all, f->n, sizeof *f->all, cmp_entry);
 }
 static void find_answer(SubJob *j) {
   FindQ *f = j->fq; f->pending--; if (j->status == 1000) f->nok++;
-  if (j->status != 1000) fprintf(stderr, "[subs] %s: %s\n", f->src[j->src].name, j->status > 0 ? "HTTP error" : "no answer");
-  else fprintf(stderr, "[subs] %s: %d subtitles\n", f->src[j->src].name, j->ngot);
-  find_add(f, j->got, j->ngot); find_deliver(f);
+  if (f->tok == __atomic_load_n(&findGen, __ATOMIC_ACQUIRE)) {
+    if (j->status != 1000) fprintf(stderr, "[subs] %s: %s\n", f->src[j->src].name, j->status > 0 ? "HTTP error" : "no answer");
+    else fprintf(stderr, "[subs] %s: %d subtitles\n", f->src[j->src].name, j->ngot);
+    find_add(f, j->got, j->ngot);
+  }
+  find_deliver(f);
 }
+void subs_find_cancel(void) { __atomic_add_fetch(&findGen, 1, __ATOMIC_RELEASE); }
 /* the hash (when the file can be read in ranges), then one request per source */
 static void *find_main(void *a) { plat_thread_background(5);
   FindQ *f = a; SubQuery *q = &f->q;
@@ -318,7 +390,7 @@ static void *find_main(void *a) { plat_thread_background(5);
 }
 int subs_addons_for(const char *type, const char *vid) { return addon_count_subs(type, vid); }
 void subs_find(const SubQuery *q, const SubEntry *own, int nown, void (*cb)(SubEntry *, int, int, int, void *), void *ud) {
-  FindQ *f = calloc(1, sizeof *f); f->q = *q; f->cb = cb; f->ud = ud;
+  FindQ *f = calloc(1, sizeof *f); f->tok = __atomic_add_fetch(&findGen, 1, __ATOMIC_RELEASE); f->q = *q; f->cb = cb; f->ud = ud;
   cJSON *a = sb_addons(); const cJSON *ad; int order = 0;
   if (a) cJSON_ArrayForEach(ad, a) { order++; if (f->nsrc >= 16 || !addon_serves_subs(ad, q->type, q->vid)) continue; FindSrc *s = &f->src[f->nsrc++];
     snprintf(s->name, sizeof s->name, "%s", addon_name(ad)); addon_base(ad, s->base, sizeof s->base); addon_query(ad, s->q, sizeof s->q); s->from = SUB_ADDON; s->order = order; }

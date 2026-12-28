@@ -303,8 +303,10 @@ static void *sweep(void *a) { (void)a; plat_thread_background(15);
    films only). The choice probes the places, so it is made on a thread; p2p_pump applies it. ---- */
 static int engRun, relocRun;
 static void *reloc_thread(void *a) { (void)a; plat_thread_background(10); choose_profile(&relocTo); __atomic_store_n(&relocReady, 1, __ATOMIC_RELEASE); return NULL; }
+static pthread_mutex_t dirMu = PTHREAD_MUTEX_INITIALIZER;
 static void *rm_later(void *a) { plat_thread_background(15); char *d = a; SDL_Delay(5000); /* writes queued for the old place end first */
-  if (strcmp(d, cacheDir)) { rm_tree(d); rmdir(d); } free(d); return NULL; }
+  int same; pthread_mutex_lock(&dirMu); same = !strcmp(d, cacheDir); pthread_mutex_unlock(&dirMu);
+  if (!same) { rm_tree(d); rmdir(d); } free(d); return NULL; }
 static void watch_usb(double t) {
   if (!E || ENG() != ENG_ON) return;
   if (relocating) {
@@ -314,7 +316,7 @@ static void watch_usb(double t) {
     Prof n = relocTo; n.target = want_for(&n, A.bps, A.size); n.window = clamp_in(&n, n.target, n.budget); n.lowStorage = low_of(&n, n.window);
     if (E->relocate(n.root, (uint64_t)n.seg * MB)) { fprintf(stderr, "[p2p] window could not move to %s\n", n.root); return; }
     char *old = strdup(PF.root); int was = PF.loc; long ww = PF.window;
-    PF = n; snprintf(cacheDir, sizeof cacheDir, "%s", PF.root); E->window((uint64_t)PF.window * MB); A.lastWatch = 0; relocAt = now_s();
+    PF = n; pthread_mutex_lock(&dirMu); snprintf(cacheDir, sizeof cacheDir, "%s", PF.root); pthread_mutex_unlock(&dirMu); E->window((uint64_t)PF.window * MB); A.lastWatch = 0; relocAt = now_s();
     fprintf(stderr, "[p2p] window moved from %s to %s (%s), %ld -> %ld MB%s\n", loc_name(was), loc_name(PF.loc), PF.root, ww, PF.window, A.ih[0] ? ", while playing" : ""); pfMoves++; p2p_storage_ctx();
     pthread_t th; if (old && !pthread_create(&th, NULL, rm_later, old)) pthread_detach(th); else free(old);
     return; }

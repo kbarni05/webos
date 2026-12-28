@@ -91,7 +91,7 @@ static int is_yt_host(const char *url) {
 
 /* ---- jobs: one trailer_find each; they live while any request or timer still points at them ---- */
 typedef struct Job {
-  unsigned tok; int lq, cancelled, sent, refs; char imdb[24], key[260], title[160], origTitle[160], year[8], lang[12];
+  unsigned tok; int lq, cancelled, sent, refs; char imdb[24], type[12], key[260], title[160], origTitle[160], year[8], lang[12];
   char yt[8][20]; int nyt;
   TrailerCb cb; void *ud;
   double deadline;
@@ -679,11 +679,8 @@ static void on_loc_search(int st, const unsigned char *body, size_t len, void *u
   }
   job_unref(j);
 }
-static void loc_start(Job *j) {
-  char ck[96]; snprintf(ck, sizeof ck, "%s|%s", j->imdb[0] ? j->imdb : j->title, j->lang);
-  const cJSON *c = memo_get(locCache, ck, 2 * 3600);
-  j->locFired = 0; j->refs++; j->locCapAt = now_s() + 4.5;
-  if (c) { loc_fin(j, cJSON_IsNull(c) ? NULL : cJSON_Duplicate(c, 1)); return; }
+static void loc_start_yt(Job *j) {
+  if (j->cancelled || j->locFired) return;
   const LocSpec *sp = loc_spec(j->lang);
   const char *kw = sp ? sp->kw : "trailer";
   const char *gl = sp ? sp->gl : "US";
@@ -705,6 +702,81 @@ static void loc_start(Job *j) {
     free(body); job_unref(j); loc_fin(j, NULL); return;
   }
   free(body);
+}
+static void on_tmdb_videos(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; Job *j = ud; j->locNet = 0;
+  if (j->cancelled || j->locFired) { if (j->cancelled) loc_fin(j, NULL); job_unref(j); return; }
+  cJSON *r = st == 200 ? net_json(body) : NULL;
+  char bestVid[20] = ""; int bestSc = -1;
+  const cJSON *v;
+  cJSON_ArrayForEach(v, js_arr(r, "results")) {
+    if (strcasecmp(js_str(v, "site", ""), "YouTube")) continue;
+    const char *vk = js_str(v, "key", "");
+    if (!valid_yt(vk)) continue;
+    const char *iso = js_str(v, "iso_639_1", "");
+    if (strcasecmp(iso, j->lang)) continue;
+    const char *tp = js_str(v, "type", "");
+    int sc = !strcasecmp(tp, "Trailer") ? 200 : !strcasecmp(tp, "Teaser") ? 100 : 10;
+    if (js_bool(v, "official", 0)) sc += 50;
+    if ((int)js_num(v, "size", 0) >= 1080) sc += 15;
+    if (sc > bestSc) { bestSc = sc; cpy(bestVid, sizeof bestVid, vk); }
+  }
+  net_json_free(r);
+  if (bestVid[0]) {
+    fprintf(stderr, "[trailer] tmdb loc(%s) %s -> yt:%s\n", j->lang, j->imdb, bestVid);
+    j->refs++;
+    yt_innertube(bestVid, on_loc_yt, j);
+  } else {
+    loc_start_yt(j);
+  }
+  job_unref(j);
+}
+static void on_tmdb_find_loc(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; Job *j = ud; j->locNet = 0;
+  if (j->cancelled || j->locFired) { if (j->cancelled) loc_fin(j, NULL); job_unref(j); return; }
+  cJSON *r = st == 200 ? net_json(body) : NULL;
+  const cJSON *mv = cJSON_GetArrayItem(js_arr(r, "movie_results"), 0);
+  const cJSON *tv = cJSON_GetArrayItem(js_arr(r, "tv_results"), 0);
+  int wantTv = !strcmp(j->type, "series");
+  const char *kind = wantTv ? (tv ? "tv" : mv ? "movie" : "") : (mv ? "movie" : tv ? "tv" : "");
+  int tid = *kind ? (int)js_num(!strcmp(kind, "tv") ? tv : mv, "id", 0) : 0;
+  net_json_free(r);
+  if (tid > 0) {
+    tmdb_id_put(j->imdb, kind, tid);
+    char p[128]; snprintf(p, sizeof p, "/%s/%d/videos?include_video_language=%s", kind, tid, j->lang);
+    j->refs++;
+    j->locNet = tmdb_request(p, on_tmdb_videos, j);
+    if (!j->locNet) { job_unref(j); loc_start_yt(j); }
+  } else {
+    loc_start_yt(j);
+  }
+  job_unref(j);
+}
+static void loc_start(Job *j) {
+  char ck[96]; snprintf(ck, sizeof ck, "%s|%s", j->imdb[0] ? j->imdb : j->title, j->lang);
+  const cJSON *c = memo_get(locCache, ck, 2 * 3600);
+  j->locFired = 0; j->refs++; j->locCapAt = now_s() + 5.5;
+  if (c) { loc_fin(j, cJSON_IsNull(c) ? NULL : cJSON_Duplicate(c, 1)); return; }
+  /* Step 1: Official TMDB localized /videos (skips noisy YouTube scraping when studio uploaded a localized cut) */
+  if (tmdb_has_key() && j->imdb[0]) {
+    char kind[8] = "";
+    int tid = tmdb_id_get(j->imdb, j->type, kind, sizeof kind);
+    if (tid > 0 && kind[0]) {
+      char p[128]; snprintf(p, sizeof p, "/%s/%d/videos?include_video_language=%s", kind, tid, j->lang);
+      j->refs++;
+      j->locNet = tmdb_request(p, on_tmdb_videos, j);
+      if (j->locNet) return;
+      job_unref(j);
+    } else {
+      char p[96]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", j->imdb);
+      j->refs++;
+      j->locNet = tmdb_request(p, on_tmdb_find_loc, j);
+      if (j->locNet) return;
+      job_unref(j);
+    }
+  }
+  /* Step 2: Fallback to YouTube Innertube localized search */
+  loc_start_yt(j);
 }
 static int yt_pick_stream(const cJSON *res, char *outUrl, size_t cap) {
   outUrl[0] = 0; if (!res) return 0;
@@ -844,10 +916,11 @@ static void cinemeta_yt(Job *j) {
 }
 
 /* ---- the API ----------------------------------------------------------------------------------------- */
-static unsigned trailer_find_ex(const char *imdbId, const char *ytIds, const char *title, const char *origTitle, const char *year, int lowQuality, TrailerCb cb, void *ud) {
+static unsigned trailer_find_ex(const char *imdbId, const char *type, const char *ytIds, const char *title, const char *origTitle, const char *year, int lowQuality, TrailerCb cb, void *ud) {
   Job *j = calloc(1, sizeof *j); j->tok = nextTok++; j->lq = !!lowQuality; j->cb = cb; j->ud = ud; j->refs = 1; j->next = jobs; jobs = j;
   ui_lang2(j->lang);
   cpy(j->imdb, sizeof j->imdb, imdbId);
+  cpy(j->type, sizeof j->type, type);
   cpy(j->title, sizeof j->title, title);
   cpy(j->origTitle, sizeof j->origTitle, origTitle);
   cpy(j->year, sizeof j->year, year);
@@ -864,7 +937,7 @@ static unsigned trailer_find_ex(const char *imdbId, const char *ytIds, const cha
   return tok;
 }
 unsigned trailer_find(const char *imdbId, const char *ytIds, int lowQuality, TrailerCb cb, void *ud) {
-  return trailer_find_ex(imdbId, ytIds, "", "", "", lowQuality, cb, ud);
+  return trailer_find_ex(imdbId, "", ytIds, "", "", "", lowQuality, cb, ud);
 }
 unsigned trailer_find_meta(const cJSON *meta, const char *id, int lowQuality, TrailerCb cb, void *ud) {
   /* an addon's trailer given as a plain video address (a stream with a url, not a YouTube id): played as it is */
@@ -885,7 +958,7 @@ unsigned trailer_find_meta(const cJSON *meta, const char *id, int lowQuality, Tr
   const char *title = (L && L->name && L->name[0]) ? L->name : orig;
   char yr[8] = ""; const char *ys = js_str(meta, "year", ""); if (!*ys) ys = js_str(meta, "releaseInfo", "");
   if (ys && strlen(ys) >= 4 && ys[0] >= '1' && ys[0] <= '2') snprintf(yr, sizeof yr, "%.4s", ys);
-  return trailer_find_ex(imdb, yt, title, orig, yr, lowQuality, cb, ud);
+  return trailer_find_ex(imdb, type, yt, title, orig, yr, lowQuality, cb, ud);
 }
 void trailer_cancel(unsigned tok) {
   for (Job *j = jobs; j; j = j->next) if (j->tok == tok) {

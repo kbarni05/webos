@@ -93,6 +93,16 @@ SUITES = [
         ["tests/tmdb_providers/stub", "src", "third_party/cjson"],
         ["-lpthread", "-lm"],
     ),
+    (
+        "best",
+        [
+            "tests/best/test_best.c",
+            "src/core/best.c",
+            "third_party/cjson/cJSON.c",
+        ],
+        ["src", "third_party/cjson"],
+        ["-lm"],
+    ),
 ]
 
 
@@ -120,6 +130,7 @@ def main():
             cc
             + base_flags
             + (["-DSB_HOME_PREVIEW_ONLY=1"] if name == "clay_ds" else [])
+            + (["-DSB_BEST_PURE=1"] if name == "best" else [])
             + [f"-I{os.path.join(root, d)}" for d in incs]
             + [os.path.join(root, s) for s in srcs]
             + (libs if os.name != "nt" else [l for l in libs if l not in ("-lm",)])

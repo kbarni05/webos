@@ -63,6 +63,7 @@ const char *best_vcodec_of(const char *label);  /* "HEVC", "AV1", "H.264", "VP9"
 const char *best_source_of(const char *label);  /* "REMUX", "BluRay", "WEB-DL", "WEBRip", "HDTV", or "" */
 int  best_seeds_of(const Stream *s);            /* parsed seeder count (>= 0) or -1 */
 const char *best_service_of(const Stream *s);   /* "RD+", "AD+", "PM+", "TB+", "ED+", "OC+", "Instant", "Uncached", or "" */
+void best_dedup_key(const Stream *s, char *out, size_t cap); /* normalized infoHash or release fingerprint for cross-addon dedup */
 
 /* what a list shows of a stream: facts ("4K  ·  DV HDR10  ·  DTS-HD MA 7.1  ·  EN RU"), meta ("38.2 GB  ·  Direct",
    "12.1 GB  ·  484 seeds"), the release's name (the file's, else the title's line most like one; may be empty), and

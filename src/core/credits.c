@@ -121,10 +121,13 @@ static void on_credits(int st, const unsigned char *b, size_t n, void *ud) {
 }
 static void on_find(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; Req *q = ud; Title *t = req_title(q); if (!t) { free(q); return; } cJSON *j = st == 200 ? net_json(b) : NULL; int series = !strcmp(t->type, "series");
-  const cJSON *r = cJSON_GetArrayItem(js_arr(j, series ? "tv_results" : "movie_results"), 0); if (!r) r = cJSON_GetArrayItem(js_arr(j, series ? "movie_results" : "tv_results"), 0);
+  const cJSON *r = cJSON_GetArrayItem(js_arr(j, series ? "tv_results" : "movie_results"), 0);
+  const char *fk = series ? "tv" : "movie";
+  if (!r) { r = cJSON_GetArrayItem(js_arr(j, series ? "movie_results" : "tv_results"), 0); fk = series ? "movie" : "tv"; }
   int tid = (int)js_num(r, "id", 0); net_json_free(j);
   if (!tid) { free(q); cine_start(t); return; }
-  char p[96]; snprintf(p, sizeof p, series ? "/tv/%d/aggregate_credits" : "/movie/%d/credits", tid);
+  tmdb_id_put(t->id, fk, tid);
+  char p[96]; snprintf(p, sizeof p, !strcmp(fk, "tv") ? "/tv/%d/aggregate_credits" : "/movie/%d/credits", tid);
   if (!tmdb_request(p, on_credits, q)) { free(q); cine_start(t); }
 }
 static void on_cine(int st, const unsigned char *b, size_t n, void *ud);
@@ -262,6 +265,13 @@ int credits_get(const char *type, const char *imdbId, const Credit **out) {
   if (!tmdb_has_key()) { cine_start(t); return -1; }
   char k[64]; snprintf(k, sizeof k, "cred1:%s", imdbId); size_t len = 0; unsigned char *d = cache_read(k, DISK_AGE, &len);
   if (d) { cJSON *j = cJSON_ParseWithLength((const char *)d, len); free(d); if (j) { take(t, j); cJSON_Delete(j); if (t->n > 0) { t->state = 1; *out = t->c; return t->n; } } }
+  char kindBuf[8] = "";
+  int cachedTid = tmdb_id_get(imdbId, t->type, kindBuf, sizeof kindBuf);
+  if (cachedTid > 0 && kindBuf[0]) {
+    char p[96]; snprintf(p, sizeof p, !strcmp(kindBuf, "tv") ? "/tv/%d/aggregate_credits" : "/movie/%d/credits", cachedTid);
+    Req *q = req_new(t); if (!q || !tmdb_request(p, on_credits, q)) { free(q); cine_start(t); }
+    return -1;
+  }
   char p[96]; snprintf(p, sizeof p, "/find/%s?external_source=imdb_id", imdbId);
   Req *q = req_new(t); if (!q || !tmdb_request(p, on_find, q)) { free(q); cine_start(t); }
   return -1;
