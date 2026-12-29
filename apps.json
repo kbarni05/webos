@@ -12,23 +12,22 @@
       "iconUri": "https://kbarni05.github.io/webos/icon.png",
       "pool": "main",
       "manifestUrl": "https://kbarni05.github.io/webos/api/apps/tv.stremioorigin.app/manifest.json",
-      "shortDescription": "Native C11 + GLES2 app for Stremio addons on LG webOS — quiet cinema UI, unified stream picker with filters and mirror deduplication, Quick settings player dock, X-Ray info & AI, multi-tracker sync (Trakt, SIMKL, MDBList, AniList), encrypted cloud sync, and local phone setup.",
+      "shortDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.4 delivers a full 10-foot couch-distance readability pass across Home, Detail, Streams, Settings, Search, and Player — larger IBM Plex Sans typography, wider 1060px Stream Picker & 1728px Settings grid, taller chips/CTAs, grounded Hero HUD containers, Surprise Pick, addon-language localized search & covers, and 11 wired stream/TV power controls.",
       "fullDescriptionUrl": "api/apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "2.0.3",
+        "version": "2.0.4",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "Native C11 + GLES2 app for Stremio addons on LG webOS — quiet cinema UI, unified stream picker with filters and mirror deduplication, Quick settings player dock, X-Ray info & AI, multi-tracker sync (Trakt, SIMKL, MDBList, AniList), encrypted cloud sync, and local phone setup.",
+        "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.4 delivers a full 10-foot couch-distance readability pass across Home, Detail, Streams, Settings, Search, and Player — larger IBM Plex Sans typography, wider 1060px Stream Picker & 1728px Settings grid, taller chips/CTAs, grounded Hero HUD containers, Surprise Pick, addon-language localized search & covers, and 11 wired stream/TV power controls.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.3/tv.stremioorigin.app_2.0.3_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.4/tv.stremioorigin.app_2.0.4_arm.ipk",
         "ipkHash": {
-          "sha256": "088ffb9899402055797ee087016d87b126002bbed9ee00d028c51d7da0c86d7f"
+          "sha256": "c31acd28be603a56fbded1d1d9a90df6fef9d31eb28e243fbc483ccd6baf0623"
         }
-      },
-      "version": "2.0.3"
+      }
     }
   ]
 }
