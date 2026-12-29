@@ -16,19 +16,19 @@
       "fullDescriptionUrl": "apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "2.0.1",
+        "version": "2.0.2",
         "type": "native",
         "title": "Stremio Origin",
         "appDescription": "Native C11 + GLES2 app for Stremio addons on LG webOS — quiet cinema UI, unified stream picker with filters and mirror deduplication, Quick settings player dock, X-Ray info & AI, multi-tracker sync (Trakt, SIMKL, MDBList, AniList), encrypted cloud sync, and local phone setup.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.1/tv.stremioorigin.app_2.0.1_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.2/tv.stremioorigin.app_2.0.2_arm.ipk",
         "ipkHash": {
-          "sha256": "c15d3b73b5918a8fff614dd61943254ee6f87d9c5da2b568082f86c59c3b8b76"
+          "sha256": "1b5b415598da790df9fc5f57bfbe73c9f19c0a588b0e76bc3431056c7edca1d8"
         }
       },
-      "version": "2.0.1"
+      "version": "2.0.2"
     }
   ]
 }
