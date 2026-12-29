@@ -44,7 +44,8 @@ static const char *const SKEYS_ACC_UP[9] = { "\xc3\x81", "\xc3\x89", "\xc3\x8d",
 static struct {
   int zone; /* 0 kb (kr -1: the bar's keyboard button), 1 sug, 2 res */ int typing; /* the system keyboard types into the field */ int kr, kc, si, ri; char q[48]; unsigned tok; int built; int accMode; /* 1 = Hungarian/EU accented vowel layer */
   ItemList items; char sug[12][128]; int nsug, histMode, typeFilter; int loading, final;
-  ItemList top, cat[NCAT], people; int topDone, ncat, catDone[NCAT], topFail, catFail[NCAT], allFailed, pplDone; double liveAt, catAt; int livePending, catPending;
+  ItemList top, cat[NCAT], people, tmdbRes; int topDone, ncat, catDone[NCAT], catCustom[NCAT], topFail, catFail[NCAT], allFailed, pplDone, tmdbDone; double liveAt, catAt; int livePending, catPending;
+  unsigned char fromAddon[SMAX]; /* 1 = came from or enriched by an installed non-Cinemeta addon (keep addon language title & cover) */
   Tween kfx, kfy, kfw, caretX; double caretAt; int caretSeen; /* (the text cursor's glide and breath) */
   Tween sugX; Ring ring; Tween gridY; Timer1 in; Nudge nudge; int kfShown;
   int drawn;                                  /* a search ran once: the hint line speaks from then on */
@@ -106,12 +107,38 @@ static void card_xy(int i, float *x, float *y) { float tx, ty; slot_xy(i, &tx, &
   float p = (float)((app_now() - S.cs[i].moveAt) / 0.3); if (p >= 1) { S.cs[i].moveAt = 0; *x = tx; *y = ty; return; } p = 1 - powf(1 - p, 3); *x = S.cs[i].x0 + (tx - S.cs[i].x0) * p; *y = S.cs[i].y0 + (ty - S.cs[i].y0) * p; }
 static int is_coll(const Item *it) { return !strcmp(it->type, "collection"); }
 static int is_person_it(const Item *it) { return !strcmp(it->type, "person"); }
+static int is_lnk(const Item *it) { return !strcmp(it->type, "link"); }
 static void results_draw_state(void) {
   if (S.ri >= S.items.n) S.ri = S.items.n ? S.items.n - 1 : 0; if (S.si >= S.nsug) S.si = S.nsug ? S.nsug - 1 : 0;
   if (S.zone == 2 && !S.items.n) S.zone = 0; if (S.zone == 1 && !S.nsug) S.zone = 0;
 }
-/* the same title from two sources (an IMDb id and another addon's id): the same kind, name and year */
-static int same_title(const Item *a, const Item *b) { return !strcmp(a->id, b->id) || (!strcmp(a->type, b->type) && !strcasecmp(a->name, b->name) && !strncmp(a->metaLine, b->metaLine, 4)); }
+/* the same title from two sources (an IMDb id and another addon's id): the same kind, name (or localized name) and year */
+static int same_title(const Item *a, const Item *b) {
+  if (!strcmp(a->id, b->id)) return 1;
+  if (strcmp(a->type, b->type)) return 0;
+  if (strncmp(a->metaLine, b->metaLine, 4)) return 0;
+  if (!strcasecmp(a->name, b->name)) return 1;
+  const char *la = card_loc_name(a), *lb = card_loc_name(b);
+  if (la && la[0] && !strcasecmp(la, b->name)) return 1;
+  if (lb && lb[0] && !strcasecmp(a->name, lb)) return 1;
+  if (la && lb && la[0] && lb[0] && !strcasecmp(la, lb)) return 1;
+  return 0;
+}
+static int is_custom_addon_url(const char *u) {
+  return u && u[0] && !strstr(u, "v3-cinemeta.strem.io") && !strstr(u, "cinemeta");
+}
+static void enrich_from_addon(Item *dst, const Item *src) {
+  if (!dst || !src) return;
+  if (src->name[0]) snprintf(dst->name, sizeof dst->name, "%s", src->name);
+  if (src->poster[0]) snprintf(dst->poster, sizeof dst->poster, "%s", src->poster);
+  if (src->background[0]) snprintf(dst->background, sizeof dst->background, "%s", src->background);
+  if (src->logo[0]) snprintf(dst->logo, sizeof dst->logo, "%s", src->logo);
+  if (src->metaLine[0]) snprintf(dst->metaLine, sizeof dst->metaLine, "%s", src->metaLine);
+  if (src->description[0]) snprintf(dst->description, sizeof dst->description, "%s", src->description);
+  if (src->cert[0]) snprintf(dst->cert, sizeof dst->cert, "%s", src->cert);
+  if (src->status[0]) snprintf(dst->status, sizeof dst->status, "%s", src->status);
+  if (src->origLang[0]) snprintf(dst->origLang, sizeof dst->origLang, "%s", src->origLang);
+}
 /* a notice an addon sends as a result (its search failing, a missing key): not a title. Its id says so, or a name
    saying so on an id that is no title's */
 static int has_word(const char *s, const char *const *w, int n) { /* w lower-case */
@@ -192,37 +219,84 @@ static int match_type_filter(const Item *it) {
   if (S.typeFilter == 2) return !strcmp(it->type, "series");
   return !strcmp(it->type, "person");
 }
-static int build(Item *out) { int n = 0;
-  #define ADD(it) do { int dup = notice_item(it) || !match_type_filter(it); for (int d = 0; d < n; d++) if (same_title(&out[d], (it))) dup = 1; if (!dup && (it)->id[0] && n < SMAX) out[n++] = *(it); } while (0)
-  for (int i = 0; i < S.coll.n && n < 2; i++) ADD(&S.coll.items[i]);
-  for (int i = 0; i < S.top.n && n < SMAX; i++) ADD(&S.top.items[i]);
-  for (int i = 0; i < S.people.n && n < SMAX; i++) ADD(&S.people.items[i]);
-  for (int j = 0; j < 40 && n < SMAX; j++) for (int c = 0; c < S.ncat && n < SMAX; c++) if (j < S.cat[c].n) ADD(&S.cat[c].items[j]);
-  #undef ADD
+static int build(Item *out, unsigned char *outAd) { int n = 0;
+  int preferAddon = strcmp(store_get("metaSource", "auto"), "tmdb") != 0;
+  #define ADD_EX(it, isAd) do { \
+    int dupIdx = -1; \
+    int skip = notice_item(it) || !match_type_filter(it); \
+    if (!skip) { for (int d = 0; d < n; d++) if (same_title(&out[d], (it))) { dupIdx = d; break; } } \
+    if (!skip && dupIdx >= 0) { \
+      if ((isAd) && preferAddon && !outAd[dupIdx]) { enrich_from_addon(&out[dupIdx], (it)); outAd[dupIdx] = 1; } \
+    } else if (!skip && (it)->id[0] && n < SMAX) { \
+      out[n] = *(it); outAd[n] = (unsigned char)(isAd); n++; \
+    } \
+  } while (0)
+  for (int i = 0; i < S.coll.n && n < 2; i++) ADD_EX(&S.coll.items[i], 0);
+  /* 1. Installed custom addons first (e.g. Hungarian AIOMetadata / localized catalog addons) so their language & posters lead */
+  for (int j = 0; j < 40 && n < SMAX; j++)
+    for (int c = 0; c < S.ncat && n < SMAX; c++)
+      if (S.catCustom[c] && j < S.cat[c].n) ADD_EX(&S.cat[c].items[j], 1);
+  /* 2. Localized TMDB multi-search (catches native-language queries like Hungarian titles IMDb English misses) */
+  for (int i = 0; i < S.tmdbRes.n && n < SMAX; i++) ADD_EX(&S.tmdbRes.items[i], 0);
+  /* 3. Fast IMDb suggestions (upgraded with addon metadata whenever a custom addon returns the same title) */
+  for (int i = 0; i < S.top.n && n < SMAX; i++) ADD_EX(&S.top.items[i], 0);
+  /* 4. People & Cinemeta fallback catalogs */
+  for (int i = 0; i < S.people.n && n < SMAX; i++) ADD_EX(&S.people.items[i], 0);
+  for (int j = 0; j < 40 && n < SMAX; j++)
+    for (int c = 0; c < S.ncat && n < SMAX; c++)
+      if (!S.catCustom[c] && j < S.cat[c].n) ADD_EX(&S.cat[c].items[j], 0);
+  #undef ADD_EX
   return n; }
 /* the results shown become out: staying titles slide from where they are, leaving ones fade out there, new ones fade in in order */
-static void show(Item *out, int n) { double now = app_now(); __typeof__(S.cs) ncs; double nb[SMAX];
+static void show(Item *out, const unsigned char *outAd, int n) { double now = app_now(); __typeof__(S.cs) ncs; double nb[SMAX];
   for (int i = 0; i < n; i++) { int j = -1; for (int q = 0; q < S.items.n; q++) if (!strcmp(out[i].id, S.items.items[q].id)) { j = q; break; }
     if (j >= 0) { float x, y, tx, ty; card_xy(j, &x, &y); slot_xy(i, &tx, &ty); ncs[i] = S.cs[j]; ncs[i].x0 = x; ncs[i].y0 = y; ncs[i].moveAt = (fabsf(x - tx) > 1 || fabsf(y - ty) > 1) ? now : 0; nb[i] = S.born[j]; }
     else { memset(&ncs[i], 0, sizeof ncs[i]); nb[i] = now + 0.035 * i; } } /* (new ones: one after another, from the first) */
   for (int q = 0; q < S.items.n; q++) { int stay = 0; for (int i = 0; i < n; i++) if (!strcmp(out[i].id, S.items.items[q].id)) stay = 1;
     if (!stay && S.ngh < SMAX && now >= S.born[q]) { float x, y; card_xy(q, &x, &y); S.gh[S.ngh].it = S.items.items[q]; snprintf(S.gh[S.ngh].pu, sizeof S.gh[S.ngh].pu, "%s", S.pu[q]); S.gh[S.ngh].x = x; S.gh[S.ngh].y = y; S.gh[S.ngh].goneAt = now; S.ngh++; } }
   memcpy(S.cs, ncs, sizeof(ncs[0]) * (size_t)n); memcpy(S.born, nb, sizeof(double) * (size_t)n);
+  if (outAd && n > 0) memcpy(S.fromAddon, outAd, (size_t)n); else memset(S.fromAddon, 0, sizeof S.fromAddon);
   itemlist_clear(&S.items); S.items.items = out; S.items.n = n;
   for (int i = 0; i < n; i++) sb_poster_of(&out[i], S.pu[i], sizeof S.pu[i]);
   S.swapAt = now; snprintf(S.shownQ, sizeof S.shownQ, "%s", S.q); }
 static void merge(void) {
-  Item *out = calloc(SMAX, sizeof(Item)); int n = build(out);
-  int all = S.topDone && !S.catPending && S.collDone; for (int c = 0; c < S.ncat; c++) all = all && S.catDone[c];
+  Item *out = calloc(SMAX, sizeof(Item)); unsigned char outAd[SMAX]; memset(outAd, 0, sizeof outAd);
+  int n = build(out, outAd);
+  int all = S.topDone && !S.catPending && S.collDone && S.tmdbDone; for (int c = 0; c < S.ncat; c++) all = all && S.catDone[c];
+  int haveCustom = 0; for (int c = 0; c < S.ncat; c++) if (S.catCustom[c] && S.catDone[c] && S.cat[c].n > 0) haveCustom = 1;
   if (S.staged) { char pu[512]; for (int i = 0; i < n && i < 12; i++) { sb_poster_of(&out[i], pu, sizeof pu); if (pu[0]) img_prefetch(pu, 236, 354); } /* (the posters on their way in reading order, before they show) */
-    if (!(S.topDone && (all || (S.firstAt > 0 && app_now() - S.firstAt >= 0.9)))) { free(out); S.loading = 1; S.final = 0; return; }
-    S.staged = 0; show(out, n); }
-  else { Item *keep = calloc(SMAX, sizeof(Item)); int m = 0; for (int i = 0; i < S.items.n && m < SMAX; i++) keep[m++] = S.items.items[i]; /* (shown already: late answers only add at the end) */
-    for (int i = 0; i < n && m < SMAX; i++) { int dup = 0; for (int d = 0; d < m; d++) if (same_title(&keep[d], &out[i])) dup = 1; if (!dup) keep[m++] = out[i]; }
-    free(out); if (m != S.items.n) show(keep, m); else free(keep); n = m; }
+    int ready = all || (S.firstAt > 0 && app_now() - S.firstAt >= 0.9) || (haveCustom && S.topDone);
+    if (!ready) { free(out); S.loading = 1; S.final = 0; return; }
+    S.staged = 0; show(out, outAd, n); }
+  else {
+    Item *keep = calloc(SMAX, sizeof(Item)); unsigned char keepAd[SMAX]; memset(keepAd, 0, sizeof keepAd);
+    int m = 0, changed = 0, preferAddon = strcmp(store_get("metaSource", "auto"), "tmdb") != 0;
+    for (int i = 0; i < S.items.n && m < SMAX; i++) { keep[m] = S.items.items[i]; keepAd[m] = S.fromAddon[i]; m++; }
+    for (int i = 0; i < n; i++) {
+      int dupAt = -1; for (int d = 0; d < m; d++) if (same_title(&keep[d], &out[i])) { dupAt = d; break; }
+      if (dupAt >= 0) {
+        /* Late-arriving custom addon enriches existing IMDb/Cinemeta card in-place with addon language title & poster */
+        if (outAd[i] && preferAddon && !keepAd[dupAt]) {
+          enrich_from_addon(&keep[dupAt], &out[i]); keepAd[dupAt] = 1; changed = 1;
+        }
+      } else if (m < SMAX) {
+        keep[m] = out[i]; keepAd[m] = outAd[i]; m++; changed = 1;
+      }
+    }
+    free(out); if (changed || m != S.items.n) show(keep, keepAd, m); else free(keep); n = m; }
   S.final = all; S.loading = !S.final;
   int failed = all && S.topFail; for (int c = 0; c < S.ncat; c++) failed = failed && S.catFail[c]; S.allFailed = failed && !n; /* every source failed: said in the hint line, never as a card */
   if (S.phone && n && SCR == SCR_SEARCH) { S.phone = 0; S.zone = 2; S.ri = 0; topNav.active = 0; } /* typed on the phone: the results take the focus */
+  if (S.q[0] && !S.link[0] && S.items.n > 0) {
+    char locNames[6][128]; int ln = 0; int prefAd = strcmp(store_get("metaSource", "auto"), "tmdb") != 0;
+    for (int i = 0; i < S.items.n && ln < 6; i++) {
+      const Item *it = &S.items.items[i];
+      if (is_coll(it) || is_person_it(it) || is_lnk(it)) continue;
+      const char *nm = (S.fromAddon[i] && prefAd) ? it->name : card_loc_name(it);
+      if (nm && nm[0]) snprintf(locNames[ln++], sizeof locNames[0], "%s", nm);
+    }
+    if (ln > 0) build_filter_pills(locNames, ln);
+  }
   results_draw_state();
 }
 /* TMDB's collections whose name holds every word typed (two at most): a card each, opening the collection's page */
@@ -249,9 +323,36 @@ static void on_coll(int status, const unsigned char *body, size_t len, void *ud)
   if (it) cJSON_ArrayForEach(r, js_arr(j, "results")) { if (n >= 2) break; const char *nm = js_str(r, "name", ""), *pp = js_str(r, "poster_path", ""); int id = (int)js_num(r, "id", 0);
     if (!id || !*nm || !*pp || !words_in(S.q, nm)) continue; Item *x = &it[n++]; snprintf(x->type, sizeof x->type, "collection"); snprintf(x->id, sizeof x->id, "coll:t%d", id); snprintf(x->name, sizeof x->name, "%s", nm); snprintf(x->poster, sizeof x->poster, "https://image.tmdb.org/t/p/w342%s", pp); }
   cJSON_Delete(j); S.coll.items = it; S.coll.n = n; if (n) fprintf(stderr, "[search] %d collection(s) for the query\n", n); /* (never the words typed: the log may be shared) */ merge(); }
+static void on_tmdb_search(int status, const unsigned char *body, size_t len, void *ud) {
+  if ((unsigned)(uintptr_t)ud != S.tok) return;
+  S.tmdbDone = 1; itemlist_clear(&S.tmdbRes);
+  cJSON *j = status == 200 && body ? cJSON_ParseWithLength((const char *)body, len) : NULL;
+  const cJSON *r; int n = 0; Item *it = calloc(12, sizeof(Item));
+  if (it) cJSON_ArrayForEach(r, js_arr(j, "results")) {
+    if (n >= 12) break;
+    const char *mt = js_str(r, "media_type", "");
+    int isTv = !strcmp(mt, "tv"), isMv = !strcmp(mt, "movie");
+    if (!isTv && !isMv) continue;
+    int id = (int)js_num(r, "id", 0);
+    const char *nm = js_str(r, isTv ? "name" : "title", "");
+    const char *pp = js_str(r, "poster_path", "");
+    const char *dt = js_str(r, isTv ? "first_air_date" : "release_date", "");
+    if (!id || !*nm) continue;
+    Item *x = &it[n++];
+    snprintf(x->type, sizeof x->type, "%s", isTv ? "series" : "movie");
+    snprintf(x->id, sizeof x->id, "tmdb:%d", id);
+    snprintf(x->name, sizeof x->name, "%s", nm);
+    if (*pp) snprintf(x->poster, sizeof x->poster, "https://image.tmdb.org/t/p/w342%s", pp);
+    if (strlen(dt) >= 4) snprintf(x->metaLine, sizeof x->metaLine, "%.4s", dt);
+  }
+  cJSON_Delete(j); S.tmdbRes.items = it; S.tmdbRes.n = n;
+  if (!S.firstAt && n > 0) S.firstAt = app_now();
+  merge();
+}
 static void refilter(void) {
-  Item *out = calloc(SMAX, sizeof(Item)); int n = build(out);
-  show(out, n); results_draw_state();
+  Item *out = calloc(SMAX, sizeof(Item)); unsigned char outAd[SMAX]; memset(outAd, 0, sizeof outAd);
+  int n = build(out, outAd);
+  show(out, outAd, n); results_draw_state();
 }
 static void on_sug(ItemList *l, char names[6][128], int nn, void *ud) {
   if ((unsigned)(uintptr_t)ud != S.tok) { if (l) itemlist_free(l); return; }
@@ -269,12 +370,17 @@ static void live(void) {
   if (!S.link[0] && is_link(p)) snprintf(S.link, sizeof S.link, "%s", p); /* (one typed in: a short one fits the field) */
   if (S.link[0]) { S.tok++; for (int c = 0; c < S.ncat; c++) itemlist_clear(&S.cat[c]); S.ncat = 0; itemlist_clear(&S.top); itemlist_clear(&S.coll); S.drawn = 1; /* a link: one card, it plays; nothing searched */
     Item *o = calloc(1, sizeof(Item)); snprintf(o->type, sizeof o->type, "link"); snprintf(o->id, sizeof o->id, "link"); snprintf(o->name, sizeof o->name, "%s", T("Play link"));
-    show(o, 1); S.nsug = 0; S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; }
-  S.tok++; S.topDone = 0; S.topFail = 0; S.allFailed = 0; for (int c = 0; c < S.ncat; c++) { S.catDone[c] = 0; S.catFail[c] = 0; itemlist_clear(&S.cat[c]); } S.ncat = 0; S.drawn = 1;
-  itemlist_clear(&S.top); itemlist_clear(&S.coll); itemlist_clear(&S.people); S.collDone = 1; S.pplDone = 1; S.firstAt = 0;
-  if (!*p) { S.typeFilter = 0; show(calloc(1, sizeof(Item)), 0); hist_fill(); S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; } /* (cleared: show recent searches or quick chips) */
+    show(o, NULL, 1); S.nsug = 0; S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; }
+  S.tok++; S.topDone = 0; S.topFail = 0; S.allFailed = 0; for (int c = 0; c < S.ncat; c++) { S.catDone[c] = 0; S.catFail[c] = 0; S.catCustom[c] = 0; itemlist_clear(&S.cat[c]); } S.ncat = 0; S.drawn = 1;
+  itemlist_clear(&S.top); itemlist_clear(&S.coll); itemlist_clear(&S.people); itemlist_clear(&S.tmdbRes); S.collDone = 1; S.pplDone = 1; S.tmdbDone = 1; S.firstAt = 0;
+  if (!*p) { S.typeFilter = 0; show(calloc(1, sizeof(Item)), NULL, 0); hist_fill(); S.loading = 0; S.final = 1; S.staged = 0; results_draw_state(); return; } /* (cleared: show recent searches or quick chips) */
   S.loading = 1; S.final = 0; S.staged = 1; S.typeFilter = 0; build_filter_pills(NULL, 0);
   sb_suggest(p, on_sug, (void *)(uintptr_t)S.tok);
+  if (strlen(p) >= 2 && strcmp(store_get("metaSource", "auto"), "addon") != 0 && strcmp(i18n_lang(), "en") != 0) {
+    char enc[200], path[400]; urlenc(p, enc, sizeof enc);
+    snprintf(path, sizeof path, "/search/multi?query=%s&language=%s&page=1", enc, i18n_lang());
+    if (tmdb_request(path, on_tmdb_search, (void *)(uintptr_t)S.tok)) S.tmdbDone = 0;
+  }
   if (strlen(p) >= 3) {
     char enc[200], path[400]; urlenc(p, enc, sizeof enc);
     snprintf(path, sizeof path, "/search/collection?query=%s&language=%s&page=1", enc, i18n_lang());
@@ -282,14 +388,15 @@ static void live(void) {
     snprintf(path, sizeof path, "/search/person?query=%s&language=%s&page=1", enc, i18n_lang());
     if (tmdb_request(path, on_person_search, (void *)(uintptr_t)S.tok)) S.pplDone = 0;
   }
-  S.catAt = app_now() + 0.5; S.catPending = 1;
+  S.catAt = app_now() + 0.12; S.catPending = 1;
 }
 static void cat_go(void) {
   char q[48]; snprintf(q, sizeof q, "%s", S.q); char *e = q + strlen(q); while (e > q && e[-1] == ' ') *--e = 0; const char *p = q; while (*p == ' ') p++;
   static CatalogDef defs[NCAT]; int n = sb_search_defs(p, defs, NCAT); /* (static: each holds its addon's whole address) */
   if (!n) { char enc[200]; urlenc(p, enc, sizeof enc); const char *ty[2] = { "movie", "series" }; /* no installed catalog searches: Cinemeta's */
     for (int i = 0; i < 2; i++) { memset(&defs[n], 0, sizeof defs[n]); snprintf(defs[n].type, sizeof defs[n].type, "%s", ty[i]); snprintf(defs[n].url, sizeof defs[n].url, CINEMETA "/catalog/%s/top/search=%s.json", ty[i], enc); n++; } }
-  for (int c = 0; c < S.ncat; c++) itemlist_clear(&S.cat[c]); S.ncat = n; for (int c = 0; c < n; c++) S.catDone[c] = S.catFail[c] = 0;
+  for (int c = 0; c < S.ncat; c++) itemlist_clear(&S.cat[c]); S.ncat = n;
+  for (int c = 0; c < n; c++) { S.catDone[c] = S.catFail[c] = 0; S.catCustom[c] = is_custom_addon_url(defs[c].url); }
   fprintf(stderr, "[search] a query of %d character(s) in %d catalog(s)\n", (int)strlen(p), n); /* (never the words typed: the log may be shared) */
   for (int c = 0; c < n; c++) sb_catalog_url(defs[c].url, defs[c].type, 20, on_cat, (void *)(uintptr_t)(((uintptr_t)(S.tok & 0x7ffffff) << 5) | (uintptr_t)c));
 }
@@ -307,7 +414,6 @@ static void phone_tick(void) {
 static void enter(const void *p) { (void)p; if (!S.q[0]) hist_fill(); S.zone = (S.zone == 2 && S.items.n) ? 2 : 0; timer_start(&S.in, 0.42f); results_draw_state(); S.typedAt = app_now() - 0.8; phone_ask(); }
 static void kbd_stop(void);
 static void leave(void) { kbd_stop(); } /* Search keeps its query and results for when you come back (the system keyboard put away) */
-static int is_lnk(const Item *it) { return !strcmp(it->type, "link"); }
 static const Item *focused(void) { return S.zone == 2 && S.ri < S.items.n && !is_coll(&S.items.items[S.ri]) && !is_person_it(&S.items.items[S.ri]) && !is_lnk(&S.items.items[S.ri]) ? &S.items.items[S.ri] : NULL; } /* (collection/person: no title menu) */
 static void ptr_off(void);
 static void kbd_start(void) { S.typing = 1; S.zone = 0; S.kr = -1; S.caretAt = app_now(); SDL_StartTextInput(); fprintf(stderr, "[search] the system keyboard asked for\n"); }
@@ -490,16 +596,20 @@ static void draw(void) {
   int fi = act && S.zone == 2 && S.ri < S.items.n ? S.ri : -1; float hp = app_hold_progress(); double now = app_now();
   /* the posters show in reading order: each once it is in and the one before it shows (1.2 s after the results came,
      whatever is in shows), 50 ms apart, so they never land scattered */
-  GLuint tex[SMAX]; const char *srcs[SMAX];
-  for (int i = 0; i < S.items.n && i < SMAX; i++) { const Item *it = &S.items.items[i]; const TmdbLoc *L = is_coll(it) || is_lnk(it) ? NULL : tmdb_loc(it->type, it->id, 1); /* translated poster and name, in place when they land */
-    srcs[i] = is_lnk(it) ? "" : L && L->poster && L->poster[0] ? L->poster : S.pu[i]; tex[i] = srcs[i][0] ? img_get_shaped(srcs[i], 236, 354, 16, 0) : 0;
+  static char srcs[SMAX][512]; GLuint tex[SMAX]; int preferAddon = strcmp(store_get("metaSource", "auto"), "tmdb") != 0;
+  for (int i = 0; i < S.items.n && i < SMAX; i++) { const Item *it = &S.items.items[i];
+    int keepAddon = S.fromAddon[i] && preferAddon;
+    const char *locP = (is_coll(it) || is_person_it(it) || is_lnk(it) || keepAddon) ? NULL : card_loc_poster(it);
+    snprintf(srcs[i], sizeof srcs[i], "%s", is_lnk(it) ? "" : (locP && locP[0]) ? locP : S.pu[i]);
+    tex[i] = srcs[i][0] ? img_get_shaped(srcs[i], 236, 354, 16, 0) : 0;
     int in = tex[i] || !srcs[i][0] || img_shaped_failed(srcs[i], 236, 354, 16, 0);
     if (!S.cs[i].revealAt && in) { double prev = i ? S.cs[i - 1].revealAt : 0; if (!i || prev > 0 || now - S.swapAt > 1.2) S.cs[i].revealAt = fmax(fmax(now, S.born[i]), prev + 0.05); } }
   for (int g = 0; g < S.ngh; g++) { float ga = 1 - (float)((now - S.gh[g].goneAt) / 0.18); if (ga <= 0) continue; /* (leaving: a short fade where it was) */
     gfx_opacity_push(ga); GLuint t = S.gh[g].pu[0] ? img_get_shaped(S.gh[g].pu, 236, 354, 16, 0) : 0; if (t) ph_picture(t, S.gh[g].x, S.gh[g].y, 236, 354, 16, WHITE_A(255)); else ph_wait(S.gh[g].x, S.gh[g].y, 236, 354, 16);
     text_draw(S.gh[g].it.name, rtl ? S.gh[g].x + 236 - 2 : S.gh[g].x + 2, S.gh[g].y + 354 + 12, 25, 600, WHITE_A(217), 0, 232, al); gfx_opacity_pop(); }
   for (int pass = 0; pass < 2; pass++) for (int i = 0; i < S.items.n && i < SMAX; i++) { if ((i == fi) != pass) continue; /* the focused poster last, over its neighbours as it grows */
-    float x, y; card_xy(i, &x, &y); const Item *it = &S.items.items[i]; const TmdbLoc *L = is_coll(it) || is_lnk(it) ? NULL : tmdb_loc(it->type, it->id, 1);
+    float x, y; card_xy(i, &x, &y); const Item *it = &S.items.items[i]; int keepAddon = S.fromAddon[i] && preferAddon;
+    const char *dispNm = (is_coll(it) || is_person_it(it) || is_lnk(it) || keepAddon) ? it->name : card_loc_name(it);
     float ba = (float)((now - S.born[i]) / 0.24); if (ba <= 0) continue; ba = ba >= 1 ? 1 : 1 - powf(1 - ba, 2); if (ba < 1) gfx_opacity_push(ba); /* (its own fade, once, after the one before) */
     if (pass) x += app_card_shake_dx(); /* (a collection held: it shakes softly) */
     unsigned long long lk = lift_key(&S, i); lift_begin(lk, pass, pass && !is_coll(it) ? hp : 0, x, y, 236, 354, 16);
@@ -516,7 +626,7 @@ static void draw(void) {
       gfx_rrect(px, py, w, h, h / 2, BLACK_A(165)); gfx_ring(px, py, w, h, h / 2, 1.2f, WHITE_A(44)); gfx_circle(px + 12 + 4, py + h / 2, 4, ACC2 | 0xff000000u); text_draw(tg, px + 12 + 8 + 8, py + (h - text_line_height(fs)) / 2, fs, 700, WHITE_A(240), 0.2f, 0, ALIGN_LEFT); }
     if (pass && hp > 0 && !is_coll(it)) hold_trace_draw(x, y, 236, 354, 16, ease_apply(EASE_IN_OUT, hp));
     lift_end(lk, x, y, 236, 354, 16);
-    hit_add(x, y, 236, 354 + 12 + 32, res_focus, NULL, i, 0); text_draw(L && L->name && L->name[0] ? L->name : it->name, rtl ? x + 236 - 2 : x + 2, y + 354 + 12, 25, 600, pass ? WHITE_A(255) : WHITE_A(217), 0, 232, al); if (ba < 1) gfx_opacity_pop(); }
+    hit_add(x, y, 236, 354 + 12 + 32, res_focus, NULL, i, 0); text_draw(dispNm && dispNm[0] ? dispNm : it->name, rtl ? x + 236 - 2 : x + 2, y + 354 + 12, 25, 600, pass ? WHITE_A(255) : WHITE_A(217), 0, 232, al); if (ba < 1) gfx_opacity_pop(); }
 
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop();
   gfx_offset_pop(); gfx_opacity_pop();

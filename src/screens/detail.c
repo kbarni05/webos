@@ -1097,7 +1097,7 @@ static void draw(void) {
   dc_check();
   /* Compute live "Ends at HH:MM" (cached per minute, using sb_runtime_min for localized runtimes like "2 ó 37 perc") */
   char endTxt[48] = "";
-  { int rmin = D.meta ? sb_runtime_min(js_str(D.meta, "runtime", "")) : 0;
+  if (!strcmp(store_get("showEndsAt", "all"), "all")) { int rmin = D.meta ? sb_runtime_min(js_str(D.meta, "runtime", "")) : 0;
     CwInfo cw2; if (lib_cw_info(&D.p.it, &cw2) && cw2.leftMin >= 1) rmin = (int)(cw2.leftMin + 0.5f);
     static int cRmin = -1, cH12 = -1; static long cMin = -1; static unsigned cIg; static char endC[48];
     if (rmin > 0 && rmin < 600) {

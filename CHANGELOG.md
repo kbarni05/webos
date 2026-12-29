@@ -1,5 +1,17 @@
 # Changelog (recent releases)
 
+## v2.0.3 — Grounded Hero Containers, Localized Addon Search, Surprise Pick & Stream Power Controls
+- **Grounded Hero Eyebrow & Status Containers (`src/screens/home_classic.c`, `src/screens/home_cinema.c`, `src/ui/widgets.c`):**
+  - Replaced floating low-contrast greeting and bare status text with crisp dark-matte containers: a top eyebrow capsule pairing optional greeting (`Good evening`) or live Continue Watching progress bar with a clock icon and `Ends at HH:MM`, and uniform matte chips for age rating (`16+`), optical status dot (`Released` / emerald `Continuing` / amber `Upcoming` / `Ended`), IMDb rating, and original language.
+  - Refined Hero Cast label/name contrast and added a circular **Surprise Pick** (`pf_shuffle`) CTA button across Classic, Split, and Marquee Home layouts that selects high-rated unwatched titles without repeating recent picks (`src/screens/board.c`).
+- **Addon-Language Search Titles & Covers (`src/screens/search.c`, `src/ui/widgets.c`, `src/core/stremio.c`):**
+  - Installed search addons (e.g. Hungarian AIOMetadata / localized catalogs) now launch immediately and lead search results, upgrading matching IMDb suggestions in-place with the addon’s localized title and localized/custom poster instead of discarding them as duplicates.
+  - Added localized TMDB `/search/multi` fallback for non-English queries (e.g. Hungarian titles) plus localized suggestion chips, and moved `srcs` off the draw stack.
+- **11 Real, Wired Settings (`src/screens/settings.c`, `src/core/best.c`, `src/screens/streams.c`, `src/screens/player.c`, `src/screens/detail.c`, `src/main.c`, `src/core/store.c`, `src/core/setsync.c`):**
+  - **Streams & quality:** `Max stream resolution` (`Auto`/`4K`/`1080p`/`720p`), `Max stream file size` (`Unlimited`/`4–60 GB`), `HDR & Dolby Vision priority` (`Auto`/`Prefer DV`/`Prefer HDR10`/`SDR only`), `Instant / cached streams only`, and `Hide CAM / Telesync releases` — wired into both `best.c` and smart non-trapping filtering in `streams.c`.
+  - **Add-ons & Sources / Display:** `Localized posters & covers`, `Start screen on launch` (`Home`/`Discover`/`Library`/`Search`), `Hero greeting`, `Show finish time ('Ends at')` (`Everywhere`/`Player only`/`Off`), `Stream quality badges in player`, and `Ratings on poster cards` — all per-profile persisted, cloud-synced, and translated into Hungarian (`assets/i18n/hu.v200.json`, 0 missing).
+  - **Proactive fix:** Fixed Home Studio reset (`st_reset_all`) falling back to `opensans` instead of `plex`.
+
 ## v2.0.2 — Unified Vector Icon System & IBM Plex Sans Typography
 - **Single Cohesive Icon Language (`assets/icons*.json`):**
   - Replaced mixed Material filled, Phosphor 256×256, and uneven stroke icons across Top Bar (`nav_set`, `nav_search`), Player OSD (`p_eps`, `info`, `p_src`, `p_subs`, `p_aud`, `p_asp`, `pf_edit`, `restart`), Settings sidebar (`set_play`, `set_subs`, `set_lang`, `set_trakt`, `set_addon`, `set_out`, `ps_picture`, `st_clock`), and Library (`lib_*`) with one uniform `24×24`, `stroke-width="2"` rounded-cap vector set (keeping clean optical fills only for core playback transport triangles & rating stars).

@@ -245,6 +245,25 @@ static void rebuild(void) {
     if (!S.bestSum[0] && br.sum[0]) snprintf(S.bestSum, sizeof S.bestSum, "%s", br.sum);
   }
 
+  /* Smart user-preference filter: apply maxStreamRes / maxStreamGb / cachedOnly / excludeCam whenever >= 1 stream passes (never traps user on an empty screen for rare titles) */
+  int prefMaxRes = best_pref_max_res(), prefCached = best_pref_cached_only(), prefExclCam = best_pref_exclude_cam();
+  double prefMaxMb = best_pref_max_gb() * 1024.0;
+  int applyPrefs = 0;
+  if (prefMaxRes > 0 || prefMaxMb > 0.5 || prefCached || prefExclCam) {
+    for (int g = 0; g < S.ng && !applyPrefs; g++) {
+      if (!S.groups[g].n || S.groups[g].resume || (S.filter >= 0 && g != S.filter)) continue;
+      for (int i = 0; i < S.groups[g].n; i++) {
+        const Stream *s = &S.groups[g].items[i];
+        RowSpec sp; parse_spec(s, 0, &sp);
+        if (prefExclCam && best_is_cam(s)) continue;
+        if (prefCached && !sp.cached) continue;
+        if (prefMaxRes > 0 && sp.resN > prefMaxRes) continue;
+        if (prefMaxMb > 0.5 && sp.mb > prefMaxMb) continue;
+        applyPrefs = 1; break;
+      }
+    }
+  }
+
   /* Build visible list with cross-addon release deduplication in "All" view (preferring cached & preferred-lang copies) */
   static char dedupKeys[MAXITEMS][80];
   int n = 0; double nw[MAXITEMS];
@@ -259,6 +278,12 @@ static void rebuild(void) {
       for (int i = 0; i < S.groups[g].n && n < MAXITEMS - 1 && addedInG < groupCap; i++) {
         const Stream *s = &S.groups[g].items[i];
         RowSpec sp; parse_spec(s, S.groups[g].resume, &sp);
+        if (applyPrefs && !S.groups[g].resume) {
+          if (prefExclCam && best_is_cam(s)) continue;
+          if (prefCached && !sp.cached) continue;
+          if (prefMaxRes > 0 && sp.resN > prefMaxRes) continue;
+          if (prefMaxMb > 0.5 && sp.mb > prefMaxMb) continue;
+        }
         if (!S.groups[g].resume && !stream_matches_qf(&sp)) continue;
         if (S.groups[g].resume ? (pass == 1) : (pass == 0 ? !sp.isPref : sp.isPref)) continue;
         char dkey[80] = "";

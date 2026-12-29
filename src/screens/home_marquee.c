@@ -111,7 +111,8 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     float pW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(pLb, 22, 700, 0);
     float sW = 26.0f * 2.0f + text_width(sLb, 22, 600, 0);
     float lW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(lLb, 22, 600, 0);
-    float sx = cx - (pW + 12.0f + sW + 12.0f + lW) * 0.5f;
+    float shW = pH;
+    float sx = cx - (pW + 12.0f + sW + 12.0f + lW + 12.0f + shW) * 0.5f;
     gfx_opacity_push(h->titleA);
     if (ops->hit_cta) ops->hit_cta(sx, ctaY, pW, pH, 0);
     home_cta_button(sx, ctaY, pH, pLb, "play", 1, h->ctaFocus == 0, 0);
@@ -121,6 +122,9 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     float lx = dx + sW + 12.0f;
     if (ops->hit_cta) ops->hit_cta(lx, ctaY, lW, pH, 3);
     home_cta_button(lx, ctaY, pH, lLb, inLib ? "check" : "plus", 0, h->ctaFocus == 2, 0);
+    float shx = lx + lW + 12.0f;
+    if (ops->hit_cta) ops->hit_cta(shx, ctaY, shW, pH, 4);
+    home_cta_button(shx, ctaY, pH, NULL, "pf_shuffle", 0, h->ctaFocus == 3, 0);
     gfx_opacity_pop();
   }
 

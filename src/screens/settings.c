@@ -149,8 +149,8 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 20
 #define MAXROWS 64
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[6], playBase[42], subBase[12], audBase[6], pgBase[4], dispBase[8];
-static Setting playS[32], subS[28], dispS[16], syncS[32], lookS[12], langS[44], langOpt, traktS[24], addonS[60], acctS[1], supS[16];
+static Setting lookAcc, lookB[6], playBase[48], subBase[12], audBase[6], pgBase[4], dispBase[14];
+static Setting playS[40], subS[28], dispS[24], syncS[32], lookS[12], langS[44], langOpt, traktS[24], addonS[60], acctS[1], supS[16];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -223,8 +223,9 @@ static int addon_opts(void) {
     if (sb_addon_on(a)) snprintf(s->ds, sizeof s->ds, "%s", ds);
     else if (profiles_on() && profiles_count() > 1 && profiles_get(profiles_active()) && profiles_get(profiles_active())->name[0]) { char nm[64]; profiles_short(profiles_get(profiles_active())->name, nm, sizeof nm); snprintf(s->ds, sizeof s->ds, "%s", T1("Off for {name} only", "name", nm)); } /* (off for this person: their other profiles keep it) */
     else snprintf(s->ds, sizeof s->ds, "%s", T("Off on this TV only")); } /* (one profile: it stays this TV's choice) */
-  if (n + 7 <= 60 && playBase[31].k[0]) {
+  if (n + 8 <= 60 && playBase[31].k[0]) {
     addonS[n] = playBase[31]; addonS[n++].sec = "Catalogs & network";
+    addonS[n] = playBase[45]; addonS[n++].sec = NULL; /* preferLocPoster */
     addonS[n] = playBase[26]; addonS[n++].sec = NULL;
     addonS[n] = playBase[20]; addonS[n++].sec = NULL;
     addonS[n] = playBase[19]; addonS[n++].sec = "Torrents & USB";
@@ -427,6 +428,11 @@ static void play_layout(void) {
   playS[n] = playBase[4]; playS[n++].sec = "Streams & quality";
   if (best_on() && !home_rows_only()) { playS[n] = playBase[15]; playS[n++].sec = NULL; }
   playS[n] = playBase[32]; playS[n++].sec = NULL;
+  playS[n] = playBase[40]; playS[n++].sec = NULL; /* maxStreamRes */
+  playS[n] = playBase[41]; playS[n++].sec = NULL; /* maxStreamGb */
+  playS[n] = playBase[42]; playS[n++].sec = NULL; /* hdrPref */
+  playS[n] = playBase[43]; playS[n++].sec = NULL; /* cachedOnly */
+  playS[n] = playBase[44]; playS[n++].sec = NULL; /* excludeCam */
   playS[n] = playBase[35]; playS[n++].sec = NULL; /* autoTryNext */
   playS[n] = playBase[34]; playS[n++].sec = NULL;
   { const TvCaps *tc = best_caps(); if (tc && tc->dv) { playS[n] = playBase[7]; playS[n++].sec = NULL; } }
@@ -461,12 +467,14 @@ static void play_layout(void) {
   subS[n] = pgBase[2]; subS[n++].sec = NULL;
   subS[n] = pgBase[3]; subS[n++].sec = NULL;
   set_count(subS, n);
-  /* Display: Presets + Typography & glass + Player ambient light + Clock & screensaver */
+  /* Display: Presets + Typography & glass + Home & HUD + Player ambient light + Clock & screensaver */
   n = 0;
   set_act(&dispS[n], "__preOled", "Cinema", "Liquid glass, cinema ambient light, 75% HDR subtitles and pixel shift"); dispS[n++].sec = "Presets";
   set_act(&dispS[n++], "__preNight", "Night", "30% night dimmer, warm amber filter, 55% HDR subtitles and 60 min sleep timer");
   set_act(&dispS[n++], "__preEco", "Low power", "Solid panes, fast motion, ambient light and background trailers off");
-  for (int i = 0; i < 8; i++) dispS[n++] = dispBase[i];
+  for (int i = 0; i < 4; i++) dispS[n++] = dispBase[i];
+  for (int i = 8; i < 13; i++) dispS[n++] = dispBase[i];
+  for (int i = 4; i < 8; i++) dispS[n++] = dispBase[i];
   dispS[n] = playBase[27]; dispS[n++].sec = NULL; /* secondClock */
   set_count(dispS, n);
   if (home_edit_available() && !lookList) { /* two rows: the studio on Home (at its far end: Press [yellow] on Home), and every setting as a list (screen readers, an empty Home, a remote without colour keys) */
@@ -544,6 +552,15 @@ static void build(void) {
   { static const Opt HBRO[] = { { "100", "100%" }, { "85", "85%" }, { "75", "75%" }, { "65", "65%" }, { "55", "55%" } };
     set_s(&playBase[38], "subsHdrBright", "HDR subtitle brightness", "Automatically dim subtitles during HDR10 and Dolby Vision playback", HBRO, 5, "75"); }
   set_s(&playBase[39], "confirmExitPlay", "Confirm Back to exit", "Require pressing Back twice in the player to prevent accidental exits", OO, 2, "false");
+  { static const Opt MRO[] = { { "auto", "Auto (TV)" }, { "2160", "4K (2160p)" }, { "1080", "1080p" }, { "720", "720p" } };
+    set_s(&playBase[40], "maxStreamRes", "Max stream resolution", "Cap automatic selection and stream lists at this resolution", MRO, 4, "auto"); }
+  { static const Opt MGO[] = { { "0", "Unlimited" }, { "4", "4 GB" }, { "8", "8 GB" }, { "15", "15 GB" }, { "30", "30 GB" }, { "60", "60 GB" } };
+    set_s(&playBase[41], "maxStreamGb", "Max stream file size", "Prevent buffering by skipping oversized remuxes on slower Wi-Fi or 100 Mbps TV ports", MGO, 6, "0"); }
+  { static const Opt HPO[] = { { "auto", "Auto (TV)" }, { "dv", "Prefer Dolby Vision" }, { "hdr10", "Prefer HDR10" }, { "sdr", "SDR only" } };
+    set_s(&playBase[42], "hdrPref", "HDR & Dolby Vision priority", "Prefer Dolby Vision, prefer HDR10 for MKV compatibility, or force SDR", HPO, 4, "auto"); }
+  set_s(&playBase[43], "cachedOnly", "Instant / cached streams only", "Hide uncached downloads and P2P torrents when instant debrid streams exist", OO, 2, "false");
+  set_s(&playBase[44], "excludeCam", "Hide CAM / Telesync releases", "Filter out low-quality camera recordings from stream lists", OO, 2, "true");
+  set_s(&playBase[45], "preferLocPoster", "Localized posters & covers", "Use posters in your language from installed addons or TMDB when available", OO, 2, "true");
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -605,6 +622,13 @@ static void build(void) {
   { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
     set_s(&dispBase[5], "ambientSpeed", "Ambient reactivity", "How quickly ambient light follows scene colour changes", AS, 3, "balanced"); }
   dispBase[6] = lookB[1]; dispBase[6].sec = "Clock & screensaver"; dispBase[7] = lookB[0];
+  { static const Opt SSO[] = { { "home", "Home" }, { "disc", "Discover" }, { "lib", "Library" }, { "search", "Search" } };
+    set_s(&dispBase[8], "startScreen", "Start screen on launch", "Which tab opens first when you launch the app", SSO, 4, "home"); dispBase[8].sec = "Home & HUD"; }
+  set_s(&dispBase[9], "heroGreeting", "Hero greeting", "Show the time-of-day greeting inside the Home hero bar", OO, 2, "true");
+  { static const Opt EAO[] = { { "all", "Everywhere" }, { "player", "Player only" }, { "off", "Off" } };
+    set_s(&dispBase[10], "showEndsAt", "Show finish time (‘Ends at’)", "Show when a film or episode will finish on Home, Details and Player", EAO, 3, "all"); }
+  set_s(&dispBase[11], "playerTechHud", "Stream quality badges in player", "Show resolution, HDR, audio and subtitle pills in the player overlay", OO, 2, "true");
+  set_s(&dispBase[12], "cardRatings", "Ratings on poster cards", "Show the corner score badge on movie and series posters", OO, 2, "true");
   /* language names are shown in their own language, never translated */
   set_s(&langOpt, "uiLang", "Language", "The app restarts in the new language", NULL, 0, "auto");
   { Setting *s = &langOpt; int n = 0; s->dyn[n].v = "auto"; s->dyn[n].lb = "Auto"; n++; s->dyn[n].v = "en"; s->dyn[n].lb = "English"; n++;
@@ -688,6 +712,7 @@ int settings_apply_pref(const char *k, const char *v) {
     if (SCR == SCR_SET) { int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return 1; }
   store_set(k, v); S.dirty = 1;
   if (!strcmp(k, "metaSource")) { tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate(); }
+  if (!strcmp(k, "preferLocPoster") || !strcmp(k, "heroGreeting") || !strcmp(k, "showEndsAt") || !strcmp(k, "cardRatings")) board_invalidate();
   if (!strcmp(k, "privateViewing") || !strcmp(k, "librarySource") || !strcmp(k, "progressSource") || !strcmp(k, "watchedPct")) { lib_invalidate(); board_invalidate(); }
   if (!strcmp(k, "bingeWatch")) store_set("enableNextVideo", v);
   if (!strcmp(k, "p2pTcpOnly")) p2p_connections_changed();
@@ -721,6 +746,7 @@ static void set_val(Setting *o, const char *v, int dir) {
       int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return; } /* the same place, in the new language */
   store_set(o->k, v); S.dirty = 1;
   if (!strcmp(o->k, "metaSource")) { tmdb_reset(); sb_meta_invalidate(); lib_invalidate(); board_invalidate(); }
+  if (!strcmp(o->k, "preferLocPoster") || !strcmp(o->k, "heroGreeting") || !strcmp(o->k, "showEndsAt") || !strcmp(o->k, "cardRatings")) board_invalidate();
   if (!strcmp(o->k, "privateViewing") || !strcmp(o->k, "librarySource") || !strcmp(o->k, "progressSource") || !strcmp(o->k, "watchedPct")) { lib_invalidate(); board_invalidate(); }
   if (!strcmp(o->k, "defaultAudioTrack")) store_set("enableDefaultAudioTrack", strcmp(v, "orig") ? "true" : "false"); /* (a language: picked by itself; Original: the film's own. Kept for the phone's remote and older builds) */
   if (!strcmp(o->k, "playFromHome")) board_invalidate(); /* (Home's buttons come and go with it) */

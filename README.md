@@ -11,7 +11,7 @@
 <p align="center">A native C11 + GLES2 + Clay app for Stremio addons — fast 60 FPS TV interface, unified stream picker with filters and mirror deduplication, multi-tracker and encrypted cloud sync, X-Ray info &amp; AI, and local phone setup.</p>
 
 <p align="center">
-  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v2.0.2)</strong></a>
+  <a href="https://github.com/kbarni05/webos/releases/latest"><strong>Latest Release (v2.0.3)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://kbarni05.github.io/webos/sync.html"><strong>Cloud Sync Setup Wizard</strong></a>
   &nbsp;·&nbsp;

@@ -4358,7 +4358,7 @@ static void draw_osd(void) {
   /* top right: the clock, the pages' own (a new minute: only its changed digits crossfade), and when it ends */
   if (P.topR.v > 0.001f) { gfx_opacity_push(P.topR.v); gfx_offset_push(0, P.topY.v);
     app_clock_face_next(); app_clock_draw(W - 64, 46, 1); /* (with profiles: the face of the one watching in its pill, as on the pages) */
-    double d = dur(); if (d > 0 && !live_bcast()) { double rate = plRate >= 0.5f ? (double)plRate : 1.0; time_t t = time(NULL) + (time_t)((d - video_time()) / rate); /* (live: nothing ends; adjusted for playback speed) */
+    double d = dur(); if (d > 0 && !live_bcast() && strcmp(store_get("showEndsAt", "all"), "off") != 0) { double rate = plRate >= 0.5f ? (double)plRate : 1.0; time_t t = time(NULL) + (time_t)((d - video_time()) / rate); /* (live: nothing ends; adjusted for playback speed) */
       static char s[64]; static long sMin = -1; static unsigned sLg, sSer; static float sRate = -1.0f; /* made again when minute, speed, clock format or language changes */
       if ((long)(t / 60) != sMin || sLg != i18n_gen() || sSer != store_serial() || fabsf(sRate - plRate) > 0.005f) { sMin = (long)(t / 60); sLg = i18n_gen(); sSer = store_serial(); sRate = plRate; struct tm tm; localtime_r(&t, &tm); char e[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, e, sizeof e); snprintf(s, sizeof s, "%s", T1("Ends at {t}", "t", e)); text_upper(s, sizeof s); }
       txt_sh(s, W - 64, 46 + text_line_height(38) / 2 + 38 + 14, 20, 600, WHITE_A(178), 1.6f, 0, ALIGN_RIGHT, 128); } /* a quiet line just under the clock's glass, in line with the time */
@@ -4384,8 +4384,9 @@ static void draw_osd(void) {
     const char *mt[3] = { P.isTrailer ? "" : P.year, P.isTrailer || !P.genre[0] ? "" : T(P.genre), P.isTrailer || !mt2[0] ? "" : mt2 };
     int hasMt = mt[0][0] || mt[1][0] || mt[2][0], hasSe = P.isTrailer || P.episode > 0; /* (an anime episode: "E5", no season) */ float L30 = text_line_height(30);
     float y = ttlBot, mtTop = 0, infTop = 0, seTop = 0;
+    int showChips = P.nchip && strcmp(store_get("playerTechHud", "true"), "false") != 0;
     if (hasMt) { mtTop = y - L25; y = mtTop - 14; }
-    if (P.nchip) { infTop = y - 46; y = infTop - 18; }
+    if (showChips) { infTop = y - 46; y = infTop - 18; }
     if (hasSe) { seTop = y - 36; y = seTop - 18; }
     float lw, lh; GLuint t = logo_fit(560, 170, &lw, &lh); int nm = name_shown(t), nl = 0; static TMemo nmW; if (nm) { nl = tm_wrap(&nmW, P.name, 1100, 3, 60, 800, -1); lh = nl * 60 * 1.05f; }
     float lgTop = y - lh;
@@ -4396,7 +4397,7 @@ static void draw_osd(void) {
       if (P.isTrailer) { static UMemo tgU; const char *tg = um_upper(&tgU, trailer_name()); text_draw(tg, bx, seTop + (36 - text_line_height(22)) / 2, 22, 700, ACC2, 6, 0, ALIGN_LEFT); }
       else { char se[16]; if (P.season >= 0) snprintf(se, sizeof se, "S%d:E%d", P.season, P.episode); else snprintf(se, sizeof se, "E%d", P.episode); float w = txt_sh(se, bx, ty, 30, 800, WHITE_A(255), 0.5f, 0, ALIGN_LEFT, 153);
         if (P.epTitle[0]) { gfx_circle(bx + w + 16 + 3.5f, seTop + 18, 3.5f, ACC2); txt_sh(P.epTitle, bx + w + 16 + 7 + 16, ty, 30, 700, WHITE_A(255), 0, 1000, ALIGN_LEFT, 153); } } }
-    if (P.nchip) { float cx = bx, L24 = text_line_height(24);
+    if (showChips) { float cx = bx, L24 = text_line_height(24);
       for (int i = 0; i < P.nchip; i++) { float k = kf(P.chip[i].at, .42f, C_OUT, P.chip[i].delay); if (P.chip[i].at && now_() - P.chip[i].at < P.chip[i].delay) k = 0; /* the entrance keeps its first frame through the delay */
         if (P.chip[i].sep) { cx += 4; gfx_rect(cx, infTop + 6 + 8 * (1 - k), 2, 34, WHITE_A((int)(115 * k))); cx += 2 + 16; continue; }
         static TMemo chW[8]; int b = P.chip[i].bold; float tw = tm_width(&chW[i], P.chip[i].t, 24, b ? 800 : 600, b ? 0.5f : 0), cy = infTop + 8 * (1 - k);

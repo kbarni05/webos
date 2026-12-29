@@ -44,8 +44,14 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   float curY = info.y + padY;
   const char *tag = (all || chan) ? T("LIVE") : (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : "";
   if (tag && tag[0]) {
-    text_draw(tag, ix, curY, 15, 700, (all || chan) ? RGB(0xe5, 0x39, 0x35) : WHITE_A(176), 1.6f, maxW, al);
-    curY += text_line_height(15) + 14.0f;
+    float th = 30.0f, tw = text_width(tag, 15, 700, 1.1f) + 24.0f + ((all || chan) ? 14.0f : 0.0f);
+    if (tw > maxW) tw = maxW;
+    float tx0 = rtl ? ix - tw : ix;
+    gfx_rrect(tx0, curY, tw, th, th * 0.5f, RGBA(11, 12, 16, 206));
+    gfx_ring(tx0, curY, tw, th, th * 0.5f, 1.0f, (all || chan) ? RGBA(229, 57, 53, 96) : WHITE_A(40));
+    if (all || chan) gfx_circle(tx0 + 14.0f, curY + th * 0.5f, 4.0f, RGB(0xe5, 0x39, 0x35));
+    text_draw(tag, tx0 + ((all || chan) ? 24.0f : 12.0f), curY + (th - text_line_height(15)) * 0.5f, 15, 700, WHITE_A(246), 1.1f, tw - 24.0f, ALIGN_LEFT);
+    curY += th + 14.0f;
   }
 
   gfx_opacity_push(h->titleA);
@@ -117,6 +123,9 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     int inLib = h->it && lib_has(h->it->id);
     float lW = home_cta_button(lX, pY, pH, T(inLib ? "In Library" : "Library"), inLib ? "check" : "plus", 0, h->ctaFocus == 2, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? lX - lW : lX, pY, lW, pH, 3);
+    float sX = rtl ? lX - lW - 12.0f : lX + lW + 12.0f;
+    float sW = home_cta_button(sX, pY, pH, NULL, "pf_shuffle", 0, h->ctaFocus == 3, rtl);
+    if (ops->hit_cta) ops->hit_cta(rtl ? sX - sW : sX, pY, sW, pH, 4);
   }
 
   gfx_opacity_pop();

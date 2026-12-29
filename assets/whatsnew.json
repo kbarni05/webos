@@ -1,20 +1,20 @@
 {
-  "version": "2.0.2",
+  "version": "2.0.3",
   "items": [
     {
-      "icon": "g_spark",
-      "title": "Unified icons & IBM Plex Sans",
-      "text": "Every bar, player, library, and settings icon now shares one 24×24 2px geometric vector style, paired with IBM Plex Sans as the default UI typeface and tabular lining numerals for steady clocks and file sizes."
+      "icon": "pf_shuffle",
+      "title": "Grounded Hero HUD & Surprise Pick",
+      "text": "The Home greeting, finish time, and release status (Released / Continuing / Upcoming) now sit inside crisp dark-matte containers for effortless 10-foot legibility, paired with a 1-click Surprise Pick button."
+    },
+    {
+      "icon": "nav_search",
+      "title": "Addon-Language Search & Covers",
+      "text": "Search now prioritizes your installed addons’ native language titles and localized posters (plus multilingual TMDB search) instead of letting English IMDb suggestions overwrite them."
     },
     {
       "icon": "set_play",
-      "title": "Readable streams & player controls",
-      "text": "Single-line typographic stream specs with right-aligned file sizes, borderless Quick settings and subtitle trays without nested value pills, and instant in-player stream switching."
-    },
-    {
-      "icon": "set_trakt",
-      "title": "Trackers, sync & phone setup",
-      "text": "Offline retry queue, 1–10 ratings, two-way SIMKL/Trakt/AniList/MDBList sync, interactive Collection/Person/Studio views, display presets, and a clean monochrome phone setup page."
+      "title": "11 Real Stream & TV Power Controls",
+      "text": "Set max stream resolution, max file size cap (4–60 GB), HDR/Dolby Vision priority, instant/cached-only filtering, CAM/TS hiding, localized covers, launch start tab, and HUD toggles."
     },
     "And much more."
   ],

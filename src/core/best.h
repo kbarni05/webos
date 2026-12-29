@@ -90,6 +90,11 @@ int  best_lang_match(const Stream *s, char *badge, size_t cap);
 int    best_stream_res(const Stream *s);     /* 2160, 1440, 1080, 720, 480, or 0 */
 int    best_stream_cached(const Stream *s);  /* 1 if direct HTTP or cached debrid (not P2P / uncached) */
 double best_stream_mb(const Stream *s);      /* parsed file size in MB (0 if unknown) */
+int    best_is_cam(const Stream *s);         /* 1 if CAM / Telesync / Screener release */
+int    best_pref_max_res(void);              /* 0 = Auto (TV), else 2160 / 1080 / 720 */
+double best_pref_max_gb(void);               /* 0 = Unlimited, else max GB */
+int    best_pref_cached_only(void);          /* 1 = Instant/cached streams only */
+int    best_pref_exclude_cam(void);          /* 1 = Hide CAM/TS releases */
 /* #4 Binge Release Affinity: remember per-show release group, addon, quality & audio match */
 void   best_parse_group(const Stream *s, char *out, size_t cap);
 void   best_show_remember(const char *showId, const Stream *s);

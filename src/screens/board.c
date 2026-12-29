@@ -1427,7 +1427,56 @@ static float play_line_at(const Item *it, float x, float y, int px, float a, int
 static void progress_draw(float x, float y, float w, float p, float a) { if (p <= 0) return; if (p > 1) p = 1; int rtl = app_rtl();
   gfx_rrect(rtl ? x - w : x, y, w, 6, 3, WHITE_A((int)(77 * a))); float pw = w * p; if (pw >= 1) gfx_rrect(rtl ? x - pw : x, y, pw, 6, 3, col_alpha(col_mix(ACC, 0xffffffffu, 0.2f), a)); } /* (its watched part in the accent, as the cards' lines) */
 /* Cinema's hero now lives in home_cinema.c */
-static void ops_hit_cta_fn(int btn, int _) { (void)_; Board *b = &boards[0]; const Item *it = focused_of(b); if (!it || (b->kind == 0 && ED.on)) return; if (btn == 0) app_open_item(it); else if (btn == 2 && app_card_menu_hook) app_card_menu_hook(it); else if (btn == 3) { int was = lib_has(it->id); sound_play(SND_TOGGLE); lib_toggle(it); toast(T(was ? "Removed from Library" : "Added to Library"), 1800, NULL); app_refresh_boards(); } else { DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); } }
+/* Cinema Surprise Pick: chooses a high-rated unwatched film or series across loaded Home rows without repeating recent picks */
+static char shufRecent[8][SB_ID]; static int shufNext;
+static void board_surprise_pick(Board *b) {
+  if (!b || b->kind != 0 || b->n <= 0) return;
+  typedef struct { int r, c, w; } Cand;
+  Cand list[256]; int nc = 0;
+  for (int ri = 0; ri < b->n && nc < 256; ri++) {
+    Row *r = &b->rows[ri];
+    if (r->hidden || r->shelved || r->filt || r->round || !r->items.n) continue;
+    for (int ci = 0; ci < r->items.n && nc < 256; ci++) {
+      const Item *it = &r->items.items[ci];
+      if (!it->id[0] || live_type(it->type) || !strcmp(it->id, LIVE_ALL_ID)) continue;
+      if (it->cw || lib_item_watched(it)) continue;
+      int seen = 0; for (int k = 0; k < 8; k++) if (shufRecent[k][0] && !strcmp(shufRecent[k], it->id)) { seen = 1; break; }
+      if (seen) continue;
+      int wt = 1;
+      const char *im = strstr(it->metaLine, "IMDb"); if (!im) im = strstr(it->metaLine, "imdb");
+      if (im) { float sc = (float)atof(im + 4); if (sc >= 7.8f) wt = 4; else if (sc >= 7.0f) wt = 2; }
+      list[nc++] = (Cand){ ri, ci, wt };
+    }
+  }
+  if (!nc) {
+    memset(shufRecent, 0, sizeof shufRecent);
+    for (int ri = 0; ri < b->n && nc < 256; ri++) {
+      Row *r = &b->rows[ri]; if (r->hidden || r->shelved || r->filt || r->round) continue;
+      for (int ci = 0; ci < r->items.n && nc < 256; ci++) {
+        const Item *it = &r->items.items[ci];
+        if (!it->id[0] || live_type(it->type) || !strcmp(it->id, LIVE_ALL_ID)) continue;
+        list[nc++] = (Cand){ ri, ci, 1 };
+      }
+    }
+  }
+  if (!nc) return;
+  int totW = 0; for (int i = 0; i < nc; i++) totW += list[i].w;
+  static unsigned rng = 0x9e3779b9u;
+  rng ^= (unsigned)(app_now() * 1000.0) * 2654435761u;
+  rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+  int pick = (int)(rng % (unsigned)totW), chosen = 0;
+  for (int i = 0; i < nc; i++) { pick -= list[i].w; if (pick < 0) { chosen = i; break; } }
+  int ri = list[chosen].r, ci = list[chosen].c;
+  const Item *it = &b->rows[ri].items.items[ci];
+  snprintf(shufRecent[shufNext++ & 7], SB_ID, "%s", it->id);
+  b->rowIdx = ri; b->rows[ri].col = ci;
+  slide_row(&b->rows[ri]);
+  hero_soon(b, 0);
+  sound_play(SND_TAB);
+  const char *nm = card_loc_name(it);
+  toast(T1("Tonight’s pick: {t}", "t", nm && nm[0] ? nm : it->name), 2600, NULL);
+}
+static void ops_hit_cta_fn(int btn, int _) { (void)_; Board *b = &boards[0]; const Item *it = focused_of(b); if (!it || (b->kind == 0 && ED.on)) return; if (btn == 4) { board_surprise_pick(b); return; } if (btn == 0) app_open_item(it); else if (btn == 2 && app_card_menu_hook) app_card_menu_hook(it); else if (btn == 3) { int was = lib_has(it->id); sound_play(SND_TOGGLE); lib_toggle(it); toast(T(was ? "Removed from Library" : "Added to Library"), 1800, NULL); app_refresh_boards(); } else { DetailParams p; memset(&p, 0, sizeof p); p.it = *it; app_go(SCR_DETAIL, &p, 0); } }
 static void ops_hit_cta(float x, float y, float w, float h, int btn) { hit_add(x, y, w, h, NULL, ops_hit_cta_fn, btn, 0); }
 static void hero_pill_row(Board *b, const Item *it, float x, float y, int px, uint32_t bg, uint32_t fg, const char *secLabel, float a, int al) {
   if (a <= 0.003f) return;
@@ -1691,13 +1740,13 @@ static int sp_key(Board *b, int k) {
 static int board_key(Board *b, int k) {
   if (b->ptrHold) { b->ptrHold = 0; Row *hr = b->rowIdx >= 0 && b->rowIdx < b->n ? &b->rows[b->rowIdx] : NULL; if (hr) slide_row(hr); } /* a key: the rows follow the focus again */
   if (b->kind == 0 && style_shown() == LY_SPATIAL) return sp_key(b, k);
-  /* D-pad Hero CTA bar (Play / Details / Library) across Cinema, Split & Stage */
+  /* D-pad Hero CTA bar (Play / Details / Library / Surprise Pick) across Cinema, Split & Stage */
   if (b->kind == 0 && b->heroCtaZone) {
     if (k == K_LEFT) { if (b->heroCtaIdx > 0) { b->heroCtaIdx--; sound_focus(); } else nudge_start(&b->nudge, k); return 1; }
-    if (k == K_RIGHT) { if (b->heroCtaIdx < 2) { b->heroCtaIdx++; sound_focus(); } else nudge_start(&b->nudge, k); return 1; }
+    if (k == K_RIGHT) { if (b->heroCtaIdx < 3) { b->heroCtaIdx++; sound_focus(); } else nudge_start(&b->nudge, k); return 1; }
     if (k == K_DOWN || k == K_BACK) { b->heroCtaZone = 0; sound_focus(); return 1; }
     if (k == K_UP) { b->heroCtaZone = 0; topnav_focus(); return 1; }
-    if (k == K_OK) { ops_hit_cta_fn(b->heroCtaIdx == 2 ? 3 : b->heroCtaIdx, 0); return 1; }
+    if (k == K_OK) { int actBtn = b->heroCtaIdx == 2 ? 3 : b->heroCtaIdx == 3 ? 4 : b->heroCtaIdx; ops_hit_cta_fn(actBtn, 0); return 1; }
     return 1;
   }
   if (spotOn(b)) { feat_fill(b); if (fy_key(b, k)) return 1;
@@ -1773,7 +1822,7 @@ static void board_tick(float dt) {
 /* the art a card shows: the translated poster when there is one (a card near the cursor holds its English poster
    back for up to 0.7 s while the translation is on its way) */
 static const char *card_art(Row *r, const Item *it, int near, char *buf, size_t cap, int *hold, int *final) {
-  *hold = 0; *final = 1; if (land(r) || !tmdb_wanted(it->id)) return NULL;
+  *hold = 0; *final = 1; if (land(r) || !strcmp(store_get("preferLocPoster", "true"), "false") || !tmdb_wanted(it->id)) return NULL;
   const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
   if (L && L->poster && L->poster[0]) { snprintf(buf, cap, "%s", L->poster); char *p = strstr(buf, "/t/p/w500/"); if (p) memcpy(p, "/t/p/w342/", 10); return buf; }
   if (!L) *final = 0; /* nothing known yet (or nothing at all): asked again each frame, as before */
@@ -3040,7 +3089,7 @@ static void sp_draw(Board *b, float A) {
       meta_line_loc(v->metaLine, mlLoc, sizeof mlLoc);
       if (v->genres[0] && mlLoc[0]) snprintf(mlBuf, sizeof mlBuf, "%s  \xc2\xb7  %s", mlLoc, v->genres);
       else snprintf(mlBuf, sizeof mlBuf, "%s", mlLoc[0] ? mlLoc : v->metaLine);
-      if (!isLive) {
+      if (!isLive && !strcmp(store_get("showEndsAt", "all"), "all")) {
         int rtMin = sb_runtime_min(hi->metaLine[0] ? hi->metaLine : v->metaLine);
         if (rtMin > 0 && rtMin < 600) {
           if (hi->cw && hi->progress > 0.01f && hi->progress < 0.98f)
@@ -4322,7 +4371,7 @@ static void st_leave_quiet(void) { if (!ED.on) return; extern float topnav_editk
   store_preview_clear(); accent_scope(NULL, NULL, NULL); accent_fade_time(0); app_clock_refresh(); tween_set(&ED.pill, 0); tween_set(&ED.rk, 0); tween_set(&ED.ak, 0); topnav_editk = 0; }
 static void st_close(Board *b) { st_finish(b, 0); }
 static void st_reset_all(Board *b) { store_preview_clear(); store_set("homeLayout", "");
-  if (!home_rows_only()) { static const char *const K[] = { "accent", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "trailerPlace", "bgTrailerVol", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiFont", "uiGlass", "uiMotion", "menuGlow" }; store_set("homeScale", "100"); store_set("homeStyle", "0"); for (size_t i = 0; i < sizeof K / sizeof K[0]; i++) store_set(K[i], settings_look_default(K[i])); text_set_ui_font(store_get("uiFont", "opensans")); }
+  if (!home_rows_only()) { static const char *const K[] = { "accent", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "trailerPlace", "bgTrailerVol", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiFont", "uiGlass", "uiMotion", "menuGlow" }; store_set("homeScale", "100"); store_set("homeStyle", "0"); for (size_t i = 0; i < sizeof K / sizeof K[0]; i++) store_set(K[i], settings_look_default(K[i])); text_set_ui_font(store_get("uiFont", "plex")); }
   board_home_relayout(); int n = first_visible_row(b, 0, 1); if (b->rowIdx >= b->n || b->rows[b->rowIdx].shelved) b->rowIdx = n >= 0 ? n : 0; app_edit_kick(-1, 1); fprintf(stderr, "[home] studio: reset\n"); }
 static void st_scale(Board *b, int k) { int v = atoi(store_get("homeScale", "100")), mx = scale_max(); if (v < 40 || v > 130) v = 100; if (v > mx) v = mx; v += (k == K_RIGHT ? 10 : -10); if (v < 40 || v > mx) { nudge_start(&b->nudge, k); return; } char t[8]; snprintf(t, sizeof t, "%d", v); store_set("homeScale", t); board_home_rescale(); app_edit_kick(k == K_RIGHT ? 1 : -1, 1); sound_play(SND_TOGGLE); }
 static void st_volume(Board *b, int k) { const char *v[10]; int n = settings_choices("bgTrailerVol", v, NULL, 10), ci = 0; const char *cur = store_get("bgTrailerVol", settings_look_default("bgTrailerVol")); for (int i = 0; i < n; i++) if (!strcmp(v[i], cur)) ci = i;

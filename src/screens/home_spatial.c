@@ -43,14 +43,16 @@ void home_glass_panel(float x, float y, float w, float h, float r, int glazeAlph
   home_glass_panel_rx(x, y, w, h, r, glazeAlpha, a, 0.5f, 0.0f, 0);
 }
 
-/* Clean cinema 10-foot TV pill CTA (luminous alabaster primary, quiet charcoal secondary — zero neon glow or glare sweep). */
+/* Clean cinema 10-foot TV pill CTA (luminous alabaster primary, quiet charcoal secondary; icon-only renders as a crisp circle). */
 float home_cta_button(float x, float y, float h, const char *label, const char *icon, int primary, int focused, int rtl) {
   int px = h >= 52.0f ? 22 : 20;
   float ic = h >= 52.0f ? 22.0f : 19.0f;
   float padX = h >= 52.0f ? 26.0f : 23.0f;
-  float gap = (icon && icon[0]) ? 10.0f : 0.0f;
-  float lw = (label && label[0]) ? text_width(label, px, primary ? 700 : 600, 0) : 0.0f;
-  float w = padX * 2.0f + ((icon && icon[0]) ? ic + gap : 0.0f) + lw;
+  int hasLbl = (label && label[0]);
+  int hasIc = (icon && icon[0]);
+  float gap = (hasIc && hasLbl) ? 10.0f : 0.0f;
+  float lw = hasLbl ? text_width(label, px, primary ? 700 : 600, 0) : 0.0f;
+  float w = (!hasLbl && hasIc) ? h : (padX * 2.0f + (hasIc ? ic + gap : 0.0f) + lw);
   float bx = rtl ? x - w : x;
   float r = h * 0.5f;
   if (primary) {
@@ -59,18 +61,22 @@ float home_cta_button(float x, float y, float h, const char *label, const char *
     if (focused) gfx_ring_out(bx - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 2.0f, WHITE_A(210));
   } else {
     gfx_shadow(bx, y + 4.0f, w, h, r, 14.0f, BLACK_A(focused ? 96 : 56));
-    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(248) : RGBA(22, 23, 28, 186));
-    if (!focused) gfx_ring(bx, y, w, h, r, 1.0f, WHITE_A(36));
+    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(248) : RGBA(18, 19, 24, 206));
+    if (!focused) gfx_ring(bx, y, w, h, r, 1.0f, WHITE_A(44));
   }
   float cy = y + h * 0.5f;
-  uint32_t fg = (primary || focused) ? RGB(10, 10, 14) : WHITE_A(240);
+  uint32_t fg = (primary || focused) ? RGB(10, 10, 14) : WHITE_A(242);
+  if (!hasLbl && hasIc) {
+    icon_draw(icon, bx + (w - ic) * 0.5f, cy - ic * 0.5f, ic, fg);
+    return w;
+  }
   float tx = rtl ? bx + w - padX : bx + padX;
-  if (icon && icon[0]) {
+  if (hasIc) {
     float ix = rtl ? tx - ic : tx;
     icon_draw(icon, ix, cy - ic * 0.5f, ic, fg);
     tx = rtl ? ix - gap : ix + ic + gap;
   }
-  if (label && label[0]) {
+  if (hasLbl) {
     text_draw(label, tx, cy - text_line_height(px) * 0.5f, px, (primary || focused) ? 700 : 600, fg, 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   }
   return w;

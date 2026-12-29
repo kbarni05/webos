@@ -391,22 +391,79 @@ void best_dedup_key(const Stream *s, char *out, size_t cap) {
     snprintf(out, cap, "url:%s", s->url);
   }
 }
+#ifndef SB_BEST_PURE
+int best_pref_max_res(void) {
+  const char *v = store_get("maxStreamRes", "auto");
+  if (!v || !strcmp(v, "auto")) return 0;
+  int r = atoi(v);
+  return (r == 2160 || r == 1080 || r == 720) ? r : 0;
+}
+double best_pref_max_gb(void) {
+  const char *v = store_get("maxStreamGb", "0");
+  double g = v ? atof(v) : 0.0;
+  return g > 0.5 ? g : 0.0;
+}
+int best_pref_cached_only(void) { return !strcmp(store_get("cachedOnly", "false"), "true"); }
+int best_pref_exclude_cam(void) { return strcmp(store_get("excludeCam", "true"), "false") != 0; }
+static int pref_hdr_mode(void) {
+  const char *v = store_get("hdrPref", "auto");
+  if (!v || !strcmp(v, "auto")) return 0;
+  if (!strcmp(v, "dv")) return 1;
+  if (!strcmp(v, "hdr10")) return 2;
+  if (!strcmp(v, "sdr")) return 3;
+  return 0;
+}
+#else
+int best_pref_max_res(void) { return 0; }
+double best_pref_max_gb(void) { return 0.0; }
+int best_pref_cached_only(void) { return 0; }
+int best_pref_exclude_cam(void) { return 1; }
+static int pref_hdr_mode(void) { return 0; }
+#endif
+int best_is_cam(const Stream *s) {
+  if (!s) return 0;
+  char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
+  static const char *const CAM[] = { "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "tc", "telecine", "scr", "screener", "dvdscr" };
+  for (size_t i = 0; i < sizeof CAM / sizeof CAM[0]; i++) if (has_word(l, CAM[i])) return 1;
+  return 0;
+}
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {
   char t[2048], l[2048]; best_stream_info(s, t, sizeof t); lower(t, l, sizeof l); blank(l, "._-[]()");
   int p2p = s->p2p;
   static const char *CAM[] = { "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "tc", "telecine", "scr", "screener", "dvdscr" };
   for (size_t i = 0; i < sizeof CAM / sizeof CAM[0]; i++) if (has_word(l, CAM[i])) return 0;
+  if (best_pref_cached_only() && p2p) return 0;
   if (!p2p) { char nt[1280], raw[1280]; snprintf(raw, sizeof raw, "%s %s", s->name, s->title); lower(raw, nt, sizeof nt); /* debrid, not in the cloud yet */
     if (is_uncached_text(nt)) return 0; }
   int sd = p2p ? seeds_of(t) : -1; if (p2p && sd >= 0 && sd < 8) return 0; /* a torrent needs a healthy swarm: a thin one stalls */
   const char *rl = best_res_of(t); int r = res_n(rl), rr = r ? r : 720; char hd[32], au[32], a0[32]; best_hdr_of(t, hd, sizeof hd); best_audio_of(t, au, sizeof au);
   snprintf(a0, sizeof a0, "%s", au); { char *sp = strchr(a0, ' '); if (sp) *sp = 0; }
-  if (r > (c->maxRes ? c->maxRes : 1080)) return 0; /* above the panel's resolution: the TV fails to play it */
+  int maxR = c->maxRes ? c->maxRes : 1080;
+  int prefR = best_pref_max_res();
+  if (prefR > 0 && prefR < maxR) maxR = prefR;
+  if (r > maxR) return 0; /* above the panel's resolution or user cap */
+  double mb = size_mb(t);
+  if (!mb && s->size > 0) mb = s->size / 1048576.0;
+  double maxGb = best_pref_max_gb();
+  if (maxGb > 0.5 && mb > maxGb * 1024.0) return 0;
   double sc = by_res(rr, 400, 340, 300, 200, 80);
   if (!r) sc -= 40;
   sc += strstr(l, "remux") ? 30 : (strstr(l, "bluray") || strstr(l, "blu ray") || strstr(l, "bdrip") || strstr(l, "brrip")) ? 24 : (strstr(l, "webdl") || strstr(l, "web dl") || strstr(l, "webrip") || has_word(l, "web")) ? 20 : strstr(l, "hdtv") ? 4 : 0;
-  if (hd[0]) sc += c->hdr ? 12 : -10;
-  int dv = has_word(l, "dv") || has_word(l, "dovi") || has_word(l, "dolby vision"); if (dv) sc += c->dv ? 20 : (strstr(l, "hdr") ? -5 : -30); /* the TV's own Dolby Vision first; without it the HDR base plays */
+  int hMode = pref_hdr_mode();
+  int dv = has_word(l, "dv") || has_word(l, "dovi") || has_word(l, "dolby vision");
+  int hasHdr10 = strstr(l, "hdr") != NULL || strstr(l, "hdr10") != NULL || has_word(l, "hlg");
+  if (hMode == 3) {
+    /* SDR only preference: steer firmly away from HDR/DV */
+    if (hd[0]) sc -= 45;
+    if (dv) sc -= 55;
+  } else if (hMode == 2) {
+    /* Prefer HDR10 over Dolby Vision (handy on LG webOS when DV MKVs fall back) */
+    if (hasHdr10) sc += 22;
+    if (dv) sc += hasHdr10 ? -6 : -35;
+  } else {
+    if (hd[0]) sc += c->hdr ? 12 : -10;
+    if (dv) sc += (hMode == 1 ? 28 : c->dv ? 20 : (strstr(l, "hdr") ? -5 : -30)); /* the TV's own Dolby Vision first; without it the HDR base plays */
+  }
   int dm = best_dts_mode(), dts = dm != 2 && strstr(au, "DTS") != NULL, thd = strstr(au, "TrueHD") != NULL, cdts = dm == 1 ? 1 : c->dts; /* DTS: Off, neither favoured nor avoided; Convert, it will be; Auto, what was found out */
   int mute = ((dts && !cdts) || (thd && !c->truehd)) && !other_audio(l); /* nothing else named: the sound is the one this TV can't decode (DTS set to Convert: it will be) */
   if ((dts && cdts) || (thd && c->truehd)) sc += 16; /* the TV decodes or converts the special track */
@@ -419,7 +476,7 @@ static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestR
     if ((has_word(l, "hi10") || has_word(l, "hi10p") || (ten && avc)) && !hevc) return 0; /* 10-bit H.264 (Hi10P, common in anime): no TV's decoder takes it, the player only fails */
     if (hevc && ten && best_fmt_avoided(FMT_HEVC10)) return 0; } /* (HEVC 10-bit this TV refused twice) */
   sc += lang_score(t, l); /* the user's languages (settings) */
-  double mb = size_mb(t), need = mb ? mb * 8 / (dur * 60) : by_res(rr, 22, 12, 8, 4, 2);
+  double need = mb ? mb * 8 / (dur * 60) : by_res(rr, 22, 12, 8, 4, 2);
   if (mb) sc += fmin(18, need / by_res(rr, 20, 10, 6, 3, 1.5) * 8); /* more bitrate for the same picture: better */
   double line = mbps ? mbps : (p2p ? 40 : 100), cap = p2p ? fmin(line, sd > 0 ? 2 + sd * 0.8 : 4) : line; /* a swarm gives roughly 0.8 Mbps a seed (1.5 promised too much: an anime swarm far away, a few seeds, crawled) */
   sc += p2p ? (sd < 0 ? -80 : fmin(45, 7 * log(sd + 1) / M_LN2) - 35) : 40; /* seeds unknown: its health can't be told */
@@ -484,6 +541,7 @@ void best_facts(const Stream *s, const TvCaps *c, double mbps, double durMin, Be
   else if (p2p && sd >= 0 && sd < 8) snprintf(f->warn, sizeof f->warn, "%s", T("Few seeds: slow to start")); /* (how many is in its meta; a number here would need each language's plural forms) */
   else if (mute) snprintf(f->warn, sizeof f->warn, "%s", dts ? T("DTS sound: this TV can\xe2\x80\x99t play it") : T("This TV can\xe2\x80\x99t play this video\xe2\x80\x99s sound (DTS or TrueHD)"));
   else if (need > 0 && cap > 0 && need > cap) snprintf(f->warn, sizeof f->warn, "%s", T("Too heavy for your internet speed"));
+  else if (best_pref_max_gb() > 0.5 && mb > best_pref_max_gb() * 1024.0) snprintf(f->warn, sizeof f->warn, "%s", T("Above your file size limit"));
 }
 /* The TV's own resolution first (never above it), lower pictures only after it, and only among streams the line
    carries without buffering: a file's average bitrate (its size over the running time) plus headroom must fit the
@@ -574,6 +632,7 @@ const Stream *best_pick(const Stream *const *list, int n, double durMin, const T
   if (mbps < 0) mbps = best_net_mbps();
   if (durMin <= 0) durMin = 100;
   int mx = c->maxRes ? c->maxRes : 1080;
+  { int pr = best_pref_max_res(); if (pr > 0 && pr < mx) mx = pr; }
   BestRate *rs = n > 0 ? malloc(n * sizeof *rs) : NULL; int *tk = n > 0 ? malloc(n * sizeof *tk) : NULL, m = 0;
   for (int i = 0; i < n; i++) { int res = 0; if (!list[i] || !list[i]->url[0] || !rate(list[i], c, mbps, durMin, &rs[m], &res)) continue;
     if (showCtx[0]) rs[m].sc += best_show_affinity(showCtx, list[i]);

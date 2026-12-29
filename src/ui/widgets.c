@@ -98,20 +98,39 @@ static void extract_imdb_score(const char *ml, char *out, size_t cap) {
   out[i] = 0;
 }
 
-static const char *status_label(const char *raw, uint32_t *colOut) {
+static const char *status_label(const char *raw, uint32_t *dotOut, uint32_t *ringOut) {
   if (!raw || !*raw) return "";
-  if (!strcasecmp(raw, "Released")) { if (colOut) *colOut = WHITE_A(196); return T("Released"); }
-  if (!strcasecmp(raw, "Returning Series") || !strcasecmp(raw, "Continuing")) { if (colOut) *colOut = RGB(0x9a, 0xd8, 0xb4); return T("Continuing"); }
-  if (!strcasecmp(raw, "Ended")) { if (colOut) *colOut = WHITE_A(180); return T("Ended"); }
-  if (!strcasecmp(raw, "Canceled") || !strcasecmp(raw, "Cancelled")) { if (colOut) *colOut = RGB(0xe5, 0x98, 0x98); return T("Canceled"); }
-  if (!strcasecmp(raw, "Upcoming") || !strcasecmp(raw, "In Production") || !strcasecmp(raw, "Post Production") || !strcasecmp(raw, "Planned")) {
-    if (colOut) *colOut = RGB(0xe8, 0xc7, 0x7a); return T("Upcoming");
+  if (!strcasecmp(raw, "Released")) {
+    if (dotOut) *dotOut = WHITE_A(182);
+    if (ringOut) *ringOut = WHITE_A(44);
+    return T("Released");
   }
-  if (colOut) *colOut = WHITE_A(196);
+  if (!strcasecmp(raw, "Returning Series") || !strcasecmp(raw, "Continuing")) {
+    if (dotOut) *dotOut = RGB(0x52, 0xd1, 0x8a);
+    if (ringOut) *ringOut = RGBA(82, 209, 138, 84);
+    return T("Continuing");
+  }
+  if (!strcasecmp(raw, "Ended")) {
+    if (dotOut) *dotOut = WHITE_A(118);
+    if (ringOut) *ringOut = WHITE_A(34);
+    return T("Ended");
+  }
+  if (!strcasecmp(raw, "Canceled") || !strcasecmp(raw, "Cancelled")) {
+    if (dotOut) *dotOut = RGB(0xe0, 0x70, 0x70);
+    if (ringOut) *ringOut = RGBA(224, 112, 112, 80);
+    return T("Canceled");
+  }
+  if (!strcasecmp(raw, "Upcoming") || !strcasecmp(raw, "In Production") || !strcasecmp(raw, "Post Production") || !strcasecmp(raw, "Planned")) {
+    if (dotOut) *dotOut = RGB(0xe6, 0xb8, 0x5c);
+    if (ringOut) *ringOut = RGBA(230, 184, 92, 84);
+    return T("Upcoming");
+  }
+  if (dotOut) *dotOut = WHITE_A(170);
+  if (ringOut) *ringOut = WHITE_A(42);
   return T(raw);
 }
 
-/* Pre-detail hero metadata line: quiet Apple TV / Criterion editorial strip (1px cert tag · Released · ★ 8.6 · EN) */
+/* Grounded cinema metadata chip strip: uniform matte-obsidian containers (high contrast on any frame, zero neon slop) */
 float hero_badges_draw(const Item *it, float x, float y, int align, int px, int withImdb) {
   if (!it || !it->id[0] || live_type(it->type) || !strcmp(it->type, "collection")) return 0.0f;
   const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
@@ -130,8 +149,8 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
       }
     }
   }
-  uint32_t stCol = WHITE_A(196);
-  const char *stTxt = status_label(stRaw, &stCol);
+  uint32_t stDot = WHITE_A(182), stRing = WHITE_A(44);
+  const char *stTxt = status_label(stRaw, &stDot, &stRing);
 
   const char *olRaw = (tl && tl->origLang && tl->origLang[0]) ? tl->origLang : it->origLang[0] ? it->origLang : (m ? js_str(m, "origLang", "") : "");
   char olUp[12] = "";
@@ -146,8 +165,9 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   if (!cert[0] && (!stTxt || !stTxt[0]) && !imdb[0] && !olUp[0]) return 0.0f;
 
   float lh = text_line_height(px);
-  float bh = lh + 6.0f; if (bh < 26.0f) bh = 26.0f;
-  float dotGap = 24.0f;
+  float bh = lh + 10.0f; if (bh < 30.0f) bh = 30.0f;
+  float chipGap = 8.0f;
+  float rad = 8.0f;
 
   static char hbKey[256]; static int hbPx; static unsigned hbIg;
   static float hbWCert, hbWStat, hbWImdb, hbWLang;
@@ -155,17 +175,17 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s", cert, stTxt ? stTxt : "", imdb, olUp);
   if (hbPx != px || hbIg != i18n_gen() || strcmp(hbKey, keyNow)) {
     snprintf(hbKey, sizeof hbKey, "%s", keyNow); hbPx = px; hbIg = i18n_gen();
-    hbWCert = cert[0] ? text_width(cert, px - 1, 600, 0.3f) + 14.0f : 0;
-    hbWStat = (stTxt && stTxt[0]) ? text_width(stTxt, px, 500, 0.1f) : 0;
-    hbWImdb = imdb[0] ? (16.0f + 5.0f + text_width(imdb, px, 600, 0)) : 0;
-    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.5f) : 0;
+    hbWCert = cert[0] ? text_width(cert, px - 1, 700, 0.3f) + 18.0f : 0;
+    hbWStat = (stTxt && stTxt[0]) ? (12.0f + 7.0f + 8.0f + text_width(stTxt, px, 600, 0.1f) + 13.0f) : 0;
+    hbWImdb = imdb[0] ? (11.0f + 14.0f + 6.0f + text_width(imdb, px, 700, 0) + 12.0f) : 0;
+    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.6f) + 18.0f : 0;
   }
 
   float tot = 0; int cnt = 0;
-  if (hbWCert > 0) { tot += (cnt++ ? dotGap : 0) + hbWCert; }
-  if (hbWStat > 0) { tot += (cnt++ ? dotGap : 0) + hbWStat; }
-  if (hbWImdb > 0) { tot += (cnt++ ? dotGap : 0) + hbWImdb; }
-  if (hbWLang > 0) { tot += (cnt++ ? dotGap : 0) + hbWLang; }
+  if (hbWCert > 0) tot += (cnt++ ? chipGap : 0) + hbWCert;
+  if (hbWStat > 0) tot += (cnt++ ? chipGap : 0) + hbWStat;
+  if (hbWImdb > 0) tot += (cnt++ ? chipGap : 0) + hbWImdb;
+  if (hbWLang > 0) tot += (cnt++ ? chipGap : 0) + hbWLang;
   if (tot <= 0) return 0.0f;
 
   if (align == ALIGN_START) align = app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT;
@@ -174,31 +194,40 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   float cy = y + bh * 0.5f;
   float ty = cy - lh * 0.5f;
   float tySm = cy - text_line_height(px - 1) * 0.5f;
+  uint32_t bgChip = RGBA(11, 12, 16, 214);
   int drawn = 0;
-  #define HB_SEP() do { if (drawn) { gfx_circle(cx + dotGap * 0.5f, cy, 2.0f, WHITE_A(82)); cx += dotGap; } drawn = 1; } while (0)
+  #define HB_GAP() do { if (drawn) cx += chipGap; drawn = 1; } while (0)
 
   if (hbWCert > 0) {
-    HB_SEP();
-    gfx_ring(cx, y + 1.0f, hbWCert, bh - 2.0f, 5.0f, 1.0f, WHITE_A(64));
-    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 600, WHITE_A(225), 0.3f, 0, ALIGN_CENTER);
+    HB_GAP();
+    gfx_rrect(cx, y, hbWCert, bh, rad, bgChip);
+    gfx_ring(cx, y, hbWCert, bh, rad, 1.0f, WHITE_A(62));
+    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 700, WHITE_A(246), 0.3f, 0, ALIGN_CENTER);
     cx += hbWCert;
   }
   if (hbWStat > 0) {
-    HB_SEP();
-    text_draw(stTxt, cx, ty, px, 500, stCol, 0.1f, 0, ALIGN_LEFT);
+    HB_GAP();
+    gfx_rrect(cx, y, hbWStat, bh, rad, bgChip);
+    gfx_ring(cx, y, hbWStat, bh, rad, 1.0f, stRing);
+    gfx_circle(cx + 12.0f + 3.5f, cy, 3.5f, stDot);
+    text_draw(stTxt, cx + 12.0f + 7.0f + 8.0f, ty, px, 600, WHITE_A(246), 0.1f, 0, ALIGN_LEFT);
     cx += hbWStat;
   }
   if (hbWImdb > 0) {
-    HB_SEP();
-    icon_draw("star", cx, cy - 7.5f, 15.0f, RGB(0xe5, 0xba, 0x3a));
-    text_draw(imdb, cx + 20.0f, ty, px, 600, WHITE_A(232), 0, 0, ALIGN_LEFT);
+    HB_GAP();
+    gfx_rrect(cx, y, hbWImdb, bh, rad, bgChip);
+    gfx_ring(cx, y, hbWImdb, bh, rad, 1.0f, WHITE_A(38));
+    icon_draw("star", cx + 11.0f, cy - 7.0f, 14.0f, RGB(0xe5, 0xba, 0x3a));
+    text_draw(imdb, cx + 11.0f + 14.0f + 6.0f, ty, px, 700, WHITE_A(248), 0, 0, ALIGN_LEFT);
     cx += hbWImdb;
   }
   if (hbWLang > 0) {
-    HB_SEP();
-    text_draw(olUp, cx, tySm, px - 1, 600, WHITE_A(168), 0.5f, 0, ALIGN_LEFT);
+    HB_GAP();
+    gfx_rrect(cx, y, hbWLang, bh, rad, bgChip);
+    gfx_ring(cx, y, hbWLang, bh, rad, 1.0f, WHITE_A(36));
+    text_draw(olUp, cx + hbWLang * 0.5f, tySm, px - 1, 600, WHITE_A(212), 0.6f, 0, ALIGN_CENTER);
   }
-  #undef HB_SEP
+  #undef HB_GAP
   return bh;
 }
 
@@ -326,6 +355,7 @@ const char *card_loc_name(const Item *it) {
 }
 const char *card_loc_poster(const Item *it) {
   static char buf[512];
+  if (!strcmp(store_get("preferLocPoster", "true"), "false")) return NULL;
   if (!it || !it->id[0] || live_type(it->type) || !tmdb_wanted(it->id)) return NULL;
   /* Never clobber custom RPDB / TopPosters rating artwork in Auto mode */
   if (it->poster[0] && (strstr(it->poster, "ratingposterdb") || strstr(it->poster, "top-posters")) && strcmp(store_get("metaSource", "auto"), "tmdb")) return NULL;
@@ -431,7 +461,7 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
      shadow, the marks in the accent's own contrast colour */
   int rtl = app_rtl(); if (!wide) card_marks(it, rtl ? x + 12 : x + w - 12 - 42, y + 12, rtl ? 1 : -1);
   /* Quiet pre-detail poster rating caption (borderless soft pill, rating only so poster art stays clean) */
-  if (!wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
+  if (strcmp(store_get("cardRatings", "true"), "false") != 0 && !wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
     char sc[16] = ""; extract_imdb_score(it->metaLine, sc, sizeof sc);
     const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
     if (!sc[0] && tl && tl->rating > 0.5f) snprintf(sc, sizeof sc, "%.1f", tl->rating);

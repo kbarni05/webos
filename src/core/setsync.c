@@ -33,8 +33,8 @@ static const char *const SYNC_KEYS[] = {
   /* Playback */
   "autoBest", "seekStep", "bingeWatch", "enableNextVideo", "nextCard", "showChapters",
   "seekPreviews", "seekPreviewsWait", "skipIntro", "aspectMode", "sleepTimer", "watchedPct",
-  "nextCountdown", "bingeLimit", "oledDim", "warmNight", "autoTryNext", "upcomingDays", "metaSource",
-  "netCacheMs", "streamLangBoost", "addonTimeout", "seekLongStep", "playerPtr", "playFromHome",
+  "nextCountdown", "bingeLimit", "oledDim", "warmNight", "autoTryNext", "upcomingDays", "metaSource", "preferLocPoster",
+  "netCacheMs", "streamLangBoost", "maxStreamRes", "maxStreamGb", "hdrPref", "cachedOnly", "excludeCam", "addonTimeout", "seekLongStep", "playerPtr", "playFromHome",
   "dv7Convert", "p2pTcpOnly", "seekPreviewsTorrent", "secondClock", "playerOrient", "libQuickFilter",
   "resumeBackSec", "confirmExitPlay", "streamsSortMode",
   "colorRed", "colorGreen", "colorYellow", "colorBlue",
@@ -50,6 +50,7 @@ static const char *const SYNC_KEYS[] = {
   /* Appearance & UI */
   "uiLang", "accent", "uiGlass", "uiMotion", "uiFont", "menuGlow", "ambientGlow", "ambientSpeed", "clockFormat", "spoilers", "ssDelay", "bgTrailer", "bgTrailerVol",
   "trailerPlace", "bgTrailerDelay", "bgTrailerAutoFull", "trailerQuality", "uiSound", "libSort", "hideAdult", "playSpeed", "seekPrevSize",
+  "startScreen", "heroGreeting", "showEndsAt", "playerTechHud", "cardRatings",
   /* TV <-> Phone 1-Click Handoff */
   "handoffState",
   /* Tracking & Privacy preferences (toggles/sources only, never OAuth tokens) */
