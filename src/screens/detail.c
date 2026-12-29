@@ -924,7 +924,7 @@ static void draw_btns(float lx, int rtl, float maxW) {
   tween_to(&D.pgDim, revpanel_page_k() > 0 && !revpanel_page_btns() ? 1 : 0, 0.2f, EASE_IN_OUT); tween_tick(&D.pgDim, app_dt()); /* down in the reviews: the pill stays, dimmed */
   if (D.pgDim.v > 0.001f) gfx_opacity_push(1 - 0.6f * D.pgDim.v);
   if (D.pill.a.v > 0.001f) { float px = rtl ? lx - D.pill.x.v - D.pill.w.v : lx + D.pill.x.v; gfx_offset_push(px - D.pill.x.v + nx, ny); fpill_draw(&D.pill, -1, 0.96f); gfx_offset_pop();
-    if (D.zone == 0 && D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_PLAY) gfx_ring(px + nx, ny, D.pill.w.v, BD, BD / 2, 2.0f, WHITE_A((int)(210 * D.pill.a.v)));
+    if (D.zone == 0 && D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_PLAY) gfx_ring_out(px + nx - 3.0f, ny - 3.0f, D.pill.w.v + 6.0f, BD + 6.0f, BD / 2 + 3.0f, 2.4f, WHITE_A((int)(224 * D.pill.a.v)));
     float hk = D.hk.v; if (hk > 0.001f && D.zone == 0) { float pw = D.pill.w.v, sw = pw * hk; gfx_clip_push(rtl ? px + nx + pw - sw : px + nx, ny, sw, BD); gfx_rrect(px + nx, ny, pw, BD, BD / 2, WHITE_A(70)); gfx_clip_pop(); } } /* (the hold filling it from the start: the pill's own shape, uncovered as it goes) */
   if (D.pgDim.v > 0.001f) gfx_opacity_pop();
   dc_check();
@@ -942,16 +942,18 @@ static void draw_btns(float lx, int rtl, float maxW) {
     if (ua > 0.001f) {
       if (b->kind == B_PLAY) {
         /* Play is ALWAYS a warm hero accent pill — never collapses into a tiny circle */
-        gfx_rrect_v(px0 + fo, fy, pw, BD, BD / 2, col_alpha(ACC2 | 0xff000000u, 0.88f * ua), col_alpha(ACC | 0xff000000u, 0.88f * ua));
-        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(80), ua));
+        gfx_shadow(px0 + fo, fy + 5.0f, pw, BD, BD / 2, 16.0f, BLACK_A((int)(88 * ua)));
+        gfx_rrect_v(px0 + fo, fy, pw, BD, BD / 2, col_alpha(ACC2 | 0xff000000u, 0.90f * ua), col_alpha(ACC | 0xff000000u, 0.90f * ua));
+        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(82), ua));
       } else if (stayPill) {
         /* Library & Trailer stay sleek frosted translucent glass pills */
-        gfx_rrect(px0 + fo, fy, pw, BD, BD / 2, col_alpha(WHITE_A(34), ua));
-        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(46), ua));
+        gfx_rrect(px0 + fo, fy, pw, BD, BD / 2, col_alpha(WHITE_A(30), ua));
+        gfx_rrect_v(px0 + fo, fy, pw, BD * 0.50f, BD / 2, col_alpha(WHITE_A(14), ua), WHITE_A(0));
+        gfx_ring(px0 + fo, fy, pw, BD, BD / 2, 1.0f, col_alpha(WHITE_A(44), ua));
       } else {
-        uint32_t base = ((b->kind == B_EYE && eyeOn) || (b->kind == B_MARK && (DC.mark >= TASTE_LIKE || eyeOn))) ? acc_a(0.46f) : WHITE_A(30);
+        uint32_t base = ((b->kind == B_EYE && eyeOn) || (b->kind == B_MARK && (DC.mark >= TASTE_LIKE || eyeOn))) ? acc_a(0.46f) : WHITE_A(28);
         gfx_circle(x + BD / 2 + fo, BD / 2 + fy, BD / 2, col_alpha(base, ua));
-        gfx_ring(x + fo, fy, BD, BD, BD / 2, 1.0f, col_alpha(WHITE_A(44), ua));
+        gfx_ring(x + fo, fy, BD, BD, BD / 2, 1.0f, col_alpha(WHITE_A(42), ua));
       }
     }
     uint32_t fg = (b->f || b->kind == B_PLAY) ? ACC_FG : WHITE_A(248);
@@ -981,18 +983,30 @@ static void film_hint(void) {
   int rtl = app_rtl();
   float panX0 = rtl ? SB_W - PAN_X - PAN_W : PAN_X;
   float cx = rtl ? panX0 * 0.5f : (panX0 + PAN_W + SB_W) * 0.5f;
-  float y = SB_H - 86 + 8 * (1 - a);
-  gfx_opacity_push(a * 0.86f);
+  float y = SB_H - 92 + 8 * (1 - a);
+  gfx_opacity_push(a * 0.92f);
+  const char *lbl = tx[isS ? 1 : 0];
+  float lw = text_width(lbl, 20, 600, 2.2f);
+  char sbuf[96] = ""; float sw = 0.0f;
   if (isS && D.nseasons > 0 && D.seasonIdx < D.nseasons) {
-    char sbuf[96], n1[12], n2[12];
+    char n1[12], n2[12];
     snprintf(n1, sizeof n1, "%d", D.seasons[D.seasonIdx].n);
     snprintf(n2, sizeof n2, "%d", D.seasons[D.seasonIdx].neps);
     snprintf(sbuf, sizeof sbuf, "%s %s  \xc2\xb7  %s", T("Season"), n1, T1("{n} episodes", "n", n2));
-    text_draw(sbuf, cx, y - 30.0f, 23, 600, WHITE_A(238), 0.3f, 0, ALIGN_CENTER);
+    sw = text_width(sbuf, 22, 600, 0.3f);
   }
-  text_draw(tx[isS ? 1 : 0], cx, y, 21, 600, WHITE_A(222), 2.4f, 0, ALIGN_CENTER);
-  float cy = y + text_line_height(21) + 8 + 4 * b; uint32_t c = WHITE_A((int)(155 + 95 * b));
-  for (int k = 0; k < 2; k++) { float s0 = k ? 1 : -1; for (int d = 0; d <= 9; d++) { float f = d / 9.0f; gfx_circle(cx + s0 * 11 * (1 - f), cy + 7.5f * f, 1.4f, c); } }
+  float capW = (sw > lw ? sw : lw) + 56.0f;
+  float capH = sbuf[0] ? 86.0f : 56.0f;
+  float capX = cx - capW * 0.5f;
+  float capY = sbuf[0] ? y - 34.0f : y - 8.0f;
+  gfx_shadow(capX, capY + 4.0f, capW, capH, capH * 0.5f, 16.0f, BLACK_A(96));
+  gfx_rrect(capX, capY, capW, capH, capH * 0.5f, RGBA(10, 11, 16, 182));
+  gfx_ring(capX, capY, capW, capH, capH * 0.5f, 1.0f, WHITE_A(30));
+  if (sbuf[0]) text_draw(sbuf, cx, capY + 12.0f, 22, 600, WHITE_A(238), 0.3f, 0, ALIGN_CENTER);
+  float ly = sbuf[0] ? capY + 40.0f : capY + 10.0f;
+  text_draw(lbl, cx, ly, 20, 600, WHITE_A(232), 2.2f, 0, ALIGN_CENTER);
+  float cy = ly + text_line_height(20) + 5.0f + 3.5f * b; uint32_t c = WHITE_A((int)(165 + 88 * b));
+  for (int k = 0; k < 2; k++) { float s0 = k ? 1 : -1; for (int d = 0; d <= 9; d++) { float f = d / 9.0f; gfx_circle(cx + s0 * 10 * (1 - f), cy + 6.5f * f, 1.35f, c); } }
   gfx_opacity_pop();
 }
 /* spoilers: an episode not watched yet, hidden (the series' place and the next to watch stay clear; the next to watch
@@ -1224,15 +1238,15 @@ static void draw(void) {
       }
       gfx_clip_pop();
       y += mlh; }
-    /* 3. Original provider frosted sub-card (10-foot TV scale, crisp logo plates + subtle matte fallback) */
+    /* 3. Original provider recessed tonal strip (eliminates box-in-box clutter inside the frosted sheet) */
     if (provBoxH > 0) {
       y += 12.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, provBoxH, 16.0f, WHITE_A(16));
-      gfx_ring(boxX, y, PAN_IN, provBoxH, 16.0f, 1.0f, WHITE_A(26));
+      gfx_rrect(boxX, y, PAN_IN, provBoxH, 16.0f, WHITE_A(11));
+      gfx_ring(boxX, y, PAN_IN, provBoxH, 16.0f, 1.0f, WHITE_A(14));
       static char pHead[64]; static unsigned phLg; if (phLg != i18n_gen() || !pHead[0]) { phLg = i18n_gen(); snprintf(pHead, sizeof pHead, "%s", T("Original provider")); text_upper(pHead, sizeof pHead); }
       float px0 = rtl ? boxX + PAN_IN - 20.0f : boxX + 20.0f;
-      text_draw(pHead, px0, y + 10.0f, 18, 600, WHITE_A(182), 1.2f, 0, al);
+      text_draw(pHead, px0, y + 10.0f, 18, 600, WHITE_A(162), 1.3f, 0, al);
       float rowY = y + 38.0f, rowH = 44.0f, px = px0, maxSpan = PAN_IN - 40.0f, used = 0.0f;
       for (int i = 0; i < D.nprov && i < TMDB_PROV_MAX; i++) {
         const TmdbProv *pv = &D.prov[i];
@@ -1368,19 +1382,20 @@ static void draw(void) {
           itemWs[nShow] = iw; contentW += add; nShow++;
         }
       }
-      float pillW = contentW + 34.0f; if (pillW > PAN_IN) pillW = PAN_IN;
+      float pillW = contentW + 38.0f; if (pillW > PAN_IN) pillW = PAN_IN;
       float pillX = rtl ? lx - pillW : lx;
-      gfx_rrect(pillX, y, pillW, advBarH, 12.0f, BLACK_A(92));
-      gfx_ring(pillX, y, pillW, advBarH, 12.0f, 1.0f, WHITE_A(28));
-      float ax = rtl ? pillX + pillW - 17.0f : pillX + 17.0f;
+      float pillR = advBarH * 0.5f;
+      gfx_rrect(pillX, y, pillW, advBarH, pillR, BLACK_A(76));
+      gfx_ring(pillX, y, pillW, advBarH, pillR, 1.0f, WHITE_A(20));
+      float ax = rtl ? pillX + pillW - 19.0f : pillX + 19.0f;
       if (!anyAdv) {
         float cx0 = rtl ? ax - itemWs[0] : ax;
-        gfx_circle(cx0 + 4.5f, y + advBarH * 0.5f, 4.5f, RGB(74, 198, 138));
+        gfx_circle(cx0 + 4.5f, y + advBarH * 0.5f, 4.5f, RGB(82, 198, 140));
         text_draw(items[0], cx0 + 17.0f, y + (advBarH - text_line_height(23)) * 0.5f, 23, 500, WHITE_A(232), 0, 0, ALIGN_LEFT);
       } else {
         for (int k = 0; k < nShow; k++) {
           const ParCat *pc = &D.pg.c[ord[k]];
-          uint32_t dot = pc->lvl == PG_SEVERE ? RGB(239, 88, 92) : pc->lvl == PG_MODERATE ? RGB(234, 179, 58) : pc->lvl == PG_MILD ? RGB(114, 198, 152) : RGB(88, 192, 138);
+          uint32_t dot = pc->lvl == PG_SEVERE ? RGB(232, 92, 96) : pc->lvl == PG_MODERATE ? RGB(232, 180, 76) : pc->lvl == PG_MILD ? RGB(104, 198, 150) : RGB(82, 198, 140);
           uint32_t tc = pc->lvl == PG_SEVERE ? RGB(252, 206, 208) : pc->lvl == PG_MODERATE ? RGB(248, 228, 180) : WHITE_A(238);
           float cx0 = rtl ? ax - itemWs[k] : ax;
           gfx_circle(cx0 + 4.5f, y + advBarH * 0.5f, 4.5f, dot);
@@ -1406,14 +1421,19 @@ static void draw(void) {
     }
     /* 8. Space reserved for Action Buttons (drawn separately below so they glide seamlessly on series scroll & PK reviews) */
     y += 16.0f + BD;
-    /* 9. Cast & Crew frosted sub-card (5 big circular headshots, 23px name + 20px Regular role) */
+    /* 9. Seamless integrated Cast & Crew footer zone (full panel width with clean 1px architectural divider, zero nested inner box) */
     if (D.nppl > 0) {
       y += 16.0f;
       float boxX = rtl ? lx - PAN_IN : lx;
-      gfx_rrect(boxX, y, PAN_IN, castBoxH, 20.0f, WHITE_A(16));
-      gfx_ring(boxX, y, PAN_IN, castBoxH, 20.0f, 1.0f, WHITE_A(26));
+      float footH = (PAN_Y + panH) - y;
+      if (footH > 0.5f) {
+        gfx_clip_push(panX0, y, PAN_W, footH);
+        gfx_rrect(panX0, PAN_Y, PAN_W, panH, PAN_R, BLACK_A(44));
+        gfx_clip_pop();
+        gfx_rect(panX0 + 1.0f, y, PAN_W - 2.0f, 1.0f, WHITE_A(26));
+      }
       static char cHead[64]; static unsigned chLg; if (chLg != i18n_gen() || !cHead[0]) { chLg = i18n_gen(); snprintf(cHead, sizeof cHead, "%s", T("Cast & Crew")); text_upper(cHead, sizeof cHead); }
-      text_draw(cHead, rtl ? boxX + PAN_IN - 22.0f : boxX + 22.0f, y + 13.0f, 18, 600, WHITE_A(186), 1.3f, 0, al);
+      text_draw(cHead, rtl ? boxX + PAN_IN : boxX, y + 14.0f, 18, 600, WHITE_A(168), 1.4f, 0, al);
       float py = y + 14.0f + 24.0f + 12.0f;
       D.pplY = py + D.moreY.v;
       if (!D.facesShown) { D.facesShown = 1; timer_start(&D.faceIn, 0.5f); }

@@ -1,20 +1,20 @@
 {
-  "version": "2.0.4",
+  "version": "2.0.5",
   "items": [
     {
       "icon": "ps_picture",
-      "title": "True 10-Foot Living-Room Scale",
-      "text": "Every screen — Home, Detail, Streams, Settings, Search, and Player — now uses larger 10-foot typography, wider panels, and taller pills tuned for effortless readability from 3–4 meters on big OLED TVs."
+      "title": "Flagship Living-Room Visual Craft",
+      "text": "Eliminated box-in-box nesting on the Detail panel with a seamless full-width Cast & Crew footer zone, unified Home hero metadata into one sleek segmented capsule, and upgraded poster focus to a double-depth alabaster halo."
     },
     {
-      "icon": "star",
-      "title": "Clearer Badges, Ratings & Controls",
-      "text": "Home eyebrow capsules, status chips, poster corner ratings, cast roles, stream specs, and Player HUD timers/chips are significantly larger with matching container spacing and zero text clipping."
+      "icon": "nav_set",
+      "title": "Cleaner Chrome, Cards & Stream Picker",
+      "text": "Removed leftover prism/caustic glare from the top bar, added subtle physical print rims and pill rating badges to posters, and refined the Stream Picker with leading status bars, tabular size pills, and soft scroll fades."
     },
     {
       "icon": "set_play",
-      "title": "Wider Settings & Stream Picker",
-      "text": "Settings expands to a symmetric 1728px 10-foot grid with 31px labels and 76px rows, while the Stream Picker widens to 1060px with 28px titles, 24px sizes, and 56px filter bars."
+      "title": "Refined Settings Hierarchy & OLED Depth",
+      "text": "Settings now features uppercase tracked sidebar eyebrows, an active category accent bar, subtle header framing, quiet row hairlines, trailing choice chevrons, and gentle top-down studio depth on dark OLED canvases."
     },
     "And much more."
   ],

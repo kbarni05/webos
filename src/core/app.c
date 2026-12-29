@@ -578,10 +578,10 @@ static void lg_glass(float x, float y, float w, float h, float r, uint32_t tint,
     else gfx_rrect(x, y, w, h, r, RGBA(16, 16, 24, (int)(fminf(110 * k, 200) * (oldT[sd] ? 1 - ok : 1))));
     if (ok > 0.004f && oldT[sd]) { gfx_opacity_push(ok); gfx_liquid_spot(su, sv, spotK); gfx_liquid(oldT[sd], x, y, w, h, r, pull, fminf(k, 1), oldUv[sd][0], oldUv[sd][1], oldUv[sd][2], oldUv[sd][3]); gfx_opacity_pop(); }
     if (t || ok > 0.004f) gfx_rrect(x, y, w, h, r, RGBA(10, 10, 16, (int)(fminf(18 * k, 50)))); }
-  gfx_rrect(x, y, w, h, r, col_alpha(tint | 0xff000000u, 0.08f * k));
-  gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(28 * k, 70))), WHITE_A(0));
-  gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 90))));
-  lglass_rim(x, y, w, h, r, 0.10f * k * (1 + 0.4f * pk), 0.28f * fminf(k, 1.4f) * (1 + 0.25f * pk), 1); lglass_rim(x, y, w, h, r, 0.05f * k, 0.30f * fminf(k, 1.4f), 0); /* (a soft light: the glint at half) */
+  gfx_rrect(x, y, w, h, r, col_alpha(tint | 0xff000000u, 0.035f * k));
+  gfx_rrect_v(x, y, w, h * 0.45f, r, WHITE_A((int)(fminf(22 * k, 52))), WHITE_A(0));
+  gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 84))));
+  lglass_rim(x, y, w, h, r, 0.08f * k * (1 + 0.35f * pk), 0.18f * fminf(k, 1.3f) * (1 + 0.2f * pk), 1); lglass_rim(x, y, w, h, r, 0.04f * k, 0.20f * fminf(k, 1.3f), 0); /* calm optical rim */
 }
 /* the edge push (nowhere to go) taken up by the glass holding the focus: it bulges out the way it was pushed, a little
    thinner across, and springs back with the push's rebound, so the focused pill never pokes out of it */
@@ -655,25 +655,23 @@ void topnav_draw(void) {
       /* the current tab, when the focus is elsewhere: a softer piece of glass inside it */
       static Tween mk[4]; /* (only while the focus is out of the bar: moving to Search or Settings, nothing is left lit on the tabs) */
       for (int i = NAV_DISC; i <= lt; i++) { tween_to(&mk[i - NAV_DISC], chipCur(i) && !topNav.active ? 1 : 0, 0.2f, EASE_CSS_EASE); tween_tick(&mk[i - NAV_DISC], DT); }
-      for (int i = NAV_DISC; i <= lt; i++) { float a = mk[i - NAV_DISC].v * (1 - (topnav_editk > 1 ? 1 : topnav_editk)); if (a > 0.01f) { gfx_opacity_push(a); gfx_rrect(topNav.chipX[i], 50 - 30, topNav.chipW[i], 60, 30, WHITE_A(20)); gfx_ring(topNav.chipX[i], 50 - 30, topNav.chipW[i], 60, 30, 1, WHITE_A(46)); gfx_opacity_pop(); } } }
-    /* the focus: Liquid Glass v3.4 magnifying lens pill with out-of-phase HOVER_X/HOVER_Y droplet wobble */
+      for (int i = NAV_DISC; i <= lt; i++) { float a = mk[i - NAV_DISC].v * (1 - (topnav_editk > 1 ? 1 : topnav_editk)); if (a > 0.01f) { gfx_opacity_push(a); gfx_rrect(topNav.chipX[i], 50 - 30, topNav.chipW[i], 60, 30, WHITE_A(24)); gfx_rrect_v(topNav.chipX[i], 50 - 30, topNav.chipW[i], 30, 30, WHITE_A(10), WHITE_A(0)); gfx_ring(topNav.chipX[i], 50 - 30, topNav.chipW[i], 60, 30, 1, WHITE_A(38)); gfx_opacity_pop(); } } }
+    /* Clean frosted alabaster focus lens pill (smooth spring glide, zero cyan prism or caustic glare) */
     float pa = topNav.pill.v * (1 - (topnav_editk > 1 ? 1 : topnav_editk < 0 ? 0 : topnav_editk));
     float lensCx = topNav.px.v + topNav.pw.v * 0.5f, lensHw = topNav.pw.v * 0.5f;
     if (pa > 0.001f) { /* (Edit Home: never a focus on its capsule) */ static float lastX, sv, dir; static LgSpring sX = { 1, 0 }, sY = { 1, 0 };
       float x = topNav.px.v, w = topNav.pw.v, h = 62, r = 31; float x0 = lastX; lglass_stretch(&sv, &lastX, x, DT); if (fabsf(x - x0) > 0.01f) dir = x > x0 ? 1 : -1; /* 0..1, and which way */
-      lg_spring_step(&sX, 1.0f + 0.04f * pa + 0.24f * sv, LG_HOVER_XW, LG_HOVER_XZ, DT);
-      lg_spring_step(&sY, 1.0f + 0.06f * pa - 0.06f * sv, LG_HOVER_YW, LG_HOVER_YZ, DT);
+      lg_spring_step(&sX, 1.0f + 0.03f * pa + 0.18f * sv, LG_HOVER_XW, LG_HOVER_XZ, DT);
+      lg_spring_step(&sY, 1.0f + 0.04f * pa - 0.04f * sv, LG_HOVER_YW, LG_HOVER_YZ, DT);
       float sw = w * sX.x, sh = h * sY.x, px = x + w / 2 - sw / 2, py = 50 - sh / 2;
       lensCx = px + sw * 0.5f; lensHw = sw * 0.5f;
       gfx_opacity_push(pa); gfx_offset_push(nx, ny);
-      { float u0, v0, u1, v1; GLuint t = lg_tex(px, py, sw, sh, &u0, &v0, &u1, &v1); if (t) { float lag = (-dir * sv * 7.5f + 1.2f * sinf((float)NOW * 0.9f)) / SB_W, wob = 0.8f * sinf((float)NOW * 0.7f + 1) / LG_H; /* the picture in it lags a few units the way it moves, a tiny wobble at rest */
-        gfx_liquid(t, px, py, sw, sh, sh / 2, fminf(sh * 0.65f, 44) * (1 + 0.30f * sv), 1, u0 + lag, v0 - wob, u1 + lag, v1 - wob); } } /* (refraction: 44, stronger lens while gliding) */
-      gfx_rrect_v(px, py, sw, sh, sh / 2, col_alpha(ACC2 | 0xff000000u, 0.42f * (1 - 0.35f * sv)), col_alpha(ACC | 0xff000000u, 0.32f * (1 - 0.35f * sv)));
-      gfx_rrect_v(px, py, sw, sh, sh / 2, WHITE_A(44), WHITE_A(0)); gfx_clip_push(px, py, sw, sh); gfx_alpha_tex(gfx_radial_tex(), px + sw * 0.15f, py - sh * 0.6f, sw * 0.7f, sh, WHITE_A(62)); gfx_clip_pop();
-      gfx_rrect_v(px, py + sh * 0.65f, sw, sh * 0.35f, sh / 2, RGBA(255, 235, 219, 0), RGBA(255, 235, 219, (int)(26 + 24 * sv))); /* warm bottom caustic */
-      gfx_rrect_h(px, py, sw, sh, sh / 2, WHITE_A(36), WHITE_A(0)); /* the sheen crossing it corner to corner */
-      gfx_ring(px, py, sw, sh, sh / 2, 2.2f, RGBA(31, 153, 255, (int)(32 + 48 * sv))); /* cyan prism bevel bounce */
-      gfx_ring(px, py, sw, sh, sh / 2, 1.5f, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.58f), 0.88f)); gfx_ring(px + 1.5f, py + 1.5f, sw - 3, sh - 3, sh / 2 - 1.5f, 1, WHITE_A(34)); (void)r; /* the thin glassy edge in the accent's light */
+      { float u0, v0, u1, v1; GLuint t = lg_tex(px, py, sw, sh, &u0, &v0, &u1, &v1); if (t) { float lag = (-dir * sv * 5.0f) / SB_W;
+        gfx_liquid(t, px, py, sw, sh, sh / 2, fminf(sh * 0.52f, 32) * (1 + 0.18f * sv), 1, u0 + lag, v0, u1 + lag, v1); } }
+      gfx_rrect_v(px, py, sw, sh, sh / 2, WHITE_A(54), WHITE_A(26));
+      gfx_rrect(px, py, sw, sh, sh / 2, col_alpha(ACC2 | 0xff000000u, 0.14f * (1 - 0.25f * sv)));
+      gfx_rrect_v(px, py, sw, sh * 0.45f, sh / 2, WHITE_A(22), WHITE_A(0));
+      gfx_ring(px, py, sw, sh, sh / 2, 1.25f, WHITE_A(118)); (void)r;
       gfx_offset_pop(); gfx_opacity_pop(); }
     for (int i = NAV_DISC; i <= lt; i++) {
       int cur = chipCur(i), f = chipFocused(i); float x = topNav.chipX[i], w = topNav.chipW[i];
@@ -1317,6 +1315,11 @@ static void ambient_draw(void) {
   if (want && !ambIn) { ambIn = 1; if (ambA.v < 0.02f) orbs_place(o, srch, 4); } /* arriving: out of the middle, wide, to their corners */
   if (!want) ambIn = 0;
   tween_to(&ambA, want ? 1 : 0, want ? 0.45f : 0.42f, EASE_CSS_EASE); tween_tick(&ambA, DT);
+  if (!ambGuide && (SCR == SCR_SET || SCR == SCR_SEARCH) && ambA.v < 0.95f) {
+    /* Quiet neutral studio top-down tonal depth on OLED dark screens when ambient orbs are off */
+    float k = 1.0f - ambA.v;
+    gfx_rrect_v(0, 0, SB_W, 460.0f, 0, RGBA(18, 20, 28, (int)(128 * k)), RGBA(6, 7, 10, 0));
+  }
   if (ambA.v <= 0.001f) return;
   orbs_step(o, (float)DT, srch, want ? 1 : 5, want ? (ambA.v < 0.98f ? 7.5f : 2.6f) : 8.0f);
   float drawA = clampf(ambA.v * (mul > 0.001f ? mul : 1.0f), 0.0f, 1.32f);

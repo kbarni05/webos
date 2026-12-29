@@ -31,10 +31,12 @@ void home_glass_panel_rx(float x, float y, float w, float h, float r, int glazeA
     if (ga > 186) ga = 186;
     gfx_rrect(x, y, w, h, r, RGBA(10, 11, 14, ga));
     gfx_rrect_v(x, y, w, h * 0.28f, r, WHITE_A((int)(12 + 8 * fk)), WHITE_A(0));
-    gfx_ring(x, y, w, h, r, 1.0f, WHITE_A((int)(28 + 26 * fk)));
+    gfx_ring(x, y, w, h, r, 1.0f, WHITE_A((int)(26 + 22 * fk)));
+    if (r > 0) { gfx_clip_push(x, y, w, r + 6.0f); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A((int)(42 + 24 * fk))); gfx_clip_pop(); }
   } else {
     gfx_rrect(x, y, w, h, r, RGBA(13, 14, 18, 232));
-    gfx_ring(x, y, w, h, r, 1.0f, WHITE_A((int)(28 + 24 * fk)));
+    gfx_rrect_v(x, y, w, h * 0.24f, r, WHITE_A(10), WHITE_A(0));
+    gfx_ring(x, y, w, h, r, 1.0f, WHITE_A((int)(26 + 22 * fk)));
   }
   gfx_opacity_pop();
 }
@@ -56,13 +58,18 @@ float home_cta_button(float x, float y, float h, const char *label, const char *
   float bx = rtl ? x - w : x;
   float r = h * 0.5f;
   if (primary) {
-    gfx_shadow(bx, y + 6.0f, w, h, r, focused ? 24.0f : 16.0f, BLACK_A(focused ? 128 : 88));
-    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(255) : RGBA(232, 232, 238, 246));
-    if (focused) gfx_ring_out(bx - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 2.0f, WHITE_A(210));
+    gfx_shadow(bx, y + 6.0f, w, h, r, focused ? 26.0f : 16.0f, BLACK_A(focused ? 132 : 88));
+    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(255) : RGBA(234, 235, 240, 248));
+    if (focused) gfx_ring_out(bx - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 2.4f, WHITE_A(222));
   } else {
-    gfx_shadow(bx, y + 4.0f, w, h, r, 14.0f, BLACK_A(focused ? 96 : 56));
-    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(248) : RGBA(18, 19, 24, 206));
-    if (!focused) gfx_ring(bx, y, w, h, r, 1.0f, WHITE_A(44));
+    gfx_shadow(bx, y + 4.0f, w, h, r, focused ? 22.0f : 14.0f, BLACK_A(focused ? 108 : 56));
+    gfx_rrect(bx, y, w, h, r, focused ? WHITE_A(250) : RGBA(16, 17, 22, 204));
+    if (!focused) {
+      gfx_rrect_v(bx, y, w, h * 0.50f, r, WHITE_A(12), WHITE_A(0));
+      gfx_ring(bx, y, w, h, r, 1.0f, WHITE_A(44));
+    } else {
+      gfx_ring_out(bx - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 2.2f, WHITE_A(205));
+    }
   }
   float cy = y + h * 0.5f;
   uint32_t fg = (primary || focused) ? RGB(10, 10, 14) : WHITE_A(242);

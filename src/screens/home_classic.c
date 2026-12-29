@@ -112,9 +112,10 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
       float cw = pad * 2.0f + dotW + lw0 + progW + divW + ew0;
       if (cw > nameW) cw = nameW;
       float bx = rtl ? x - cw : x;
-      gfx_shadow(bx, ey + 4.0f, cw, ch, ch * 0.5f, 14.0f, BLACK_A(104));
-      gfx_rrect(bx, ey, cw, ch, ch * 0.5f, RGBA(11, 12, 16, 222));
-      gfx_ring(bx, ey, cw, ch, ch * 0.5f, 1.2f, isRes ? WHITE_A(68) : WHITE_A(44));
+      gfx_shadow(bx, ey + 4.0f, cw, ch, ch * 0.5f, 14.0f, BLACK_A(96));
+      gfx_rrect(bx, ey, cw, ch, ch * 0.5f, RGBA(11, 12, 16, 216));
+      gfx_rrect_v(bx, ey, cw, ch * 0.50f, ch * 0.5f, WHITE_A(12), WHITE_A(0));
+      gfx_ring(bx, ey, cw, ch, ch * 0.5f, 1.0f, isRes ? WHITE_A(62) : WHITE_A(38));
       float cx0 = bx + pad;
       if (isRes) {
         gfx_circle(cx0 + 5.0f, cy, 5.0f, ACC2 | 0xff000000u);

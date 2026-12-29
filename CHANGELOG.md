@@ -1,5 +1,20 @@
 # Changelog (recent releases)
 
+## v2.0.5 — Flagship Living-Room Visual Craft & Cohesion Pass
+- **Top Bar & Studio Depth (`src/core/app.c`):**
+  - Removed leftover cyan prism bevel bounce, warm bottom caustic wash, and radial glare hotspot from the focused TopNav lens pill, replacing them with a serene frosted alabaster lens, calmer glass tinting, and crisp active-tab framing.
+  - Added a subtle neutral top-down OLED studio tonal gradient behind Settings and Search when `menuGlow` is `off` for quiet room depth without neon fog.
+- **Home Hero & Poster Cards (`src/ui/widgets.c`, `src/screens/home_classic.c`, `src/screens/home_spatial.c`, `src/screens/lib.c`):**
+  - Unified the Home hero metadata badges (`16+ | ● Released | ★ 8.0 | EN`) into a single sleek matte-obsidian segmented capsule with `1px` vertical hairline dividers instead of 4 competing boxes.
+  - Upgraded poster cards across Home, Discover, and Library with subtle physical cinema-print top sheen + `1px` edge hairlines (so dark posters stay crisp against OLED black), full-pill corner rating badges, and an Apple TV+ double-depth focus frame (`2px` dark inner contrast matte + `2.6px` offset outer alabaster halo).
+  - Refined Home CTA pills and frosted glass panels with quiet top specular hairlines and crisp offset focus rings.
+- **Detail Screen (`src/screens/detail.c`):**
+  - Eliminated heavy box-in-box nesting by turning Cast & Crew into a seamless full-panel-width recessed footer zone separated by a single `1px` architectural divider, softening the Original Provider strip to a quiet recessed tonal surface, rounding the Content Advisory bar into a calm pill, and grounding the bottom-right `Reviews` / `Episodes` discovery hint inside a floating matte capsule.
+- **Stream Picker (`src/screens/streams.c`):**
+  - Added a `110px` atmospheric leading-edge feather vignette, elevated resting **Play best** CTA with a crisp alabaster play disc, `3.5px` leading accent bars on cached/preferred rows, right-aligned tabular file-size pills, subtle unfocused row hairlines, and a `64px` bottom scroll fade.
+- **Settings (`src/screens/settings.c`):**
+  - Upgraded sidebar group titles to crisp uppercase tracked eyebrows (`19px`, `1.6px` tracking), added a `4px × 32px` leading vertical indicator pill on the active sidebar category while editing rows, added subtle pinned header framing, quiet `1px` unfocused row dividers (auto-suppressed around focused rows and sub-settings), and subtle trailing chevrons (`›`) on multi-choice picker rows.
+
 ## v2.0.4 — True 10-Foot Couch-Distance Readability Pass (LG OLED TV Scale)
 - **Home & Cards (`src/screens/home_tokens.c`, `src/screens/home_classic.c`, `src/screens/home_spatial.c`, `src/screens/home_cinema.c`, `src/screens/home_marquee.c`, `src/screens/home_gallery.c`, `src/screens/board.c`, `src/ui/widgets.c`, `src/ui/ds.h`):**
   - Scaled every Home HUD and card element for effortless 3–4 m couch legibility without clipping: eyebrow capsule `16px/34px → 22px/44px` (`st_clock` 20px), hero metadata `24–25px → 29px`, status/cert/rating/lang chips `15–16px/30px → 21px/38px`, cast line `19px → 24px`, synopsis `22–24px → 27px/37px lh`, hero CTAs `52px/22px → 60px/25px`, shelf headers `30–31px → 34px`, poster corner rating pills `15px/25px → 20px/34px`, and card labels/badges (`25–26px → 27–28px`, remaining-time pills `22px → 24px`).

@@ -130,7 +130,7 @@ static const char *status_label(const char *raw, uint32_t *dotOut, uint32_t *rin
   return T(raw);
 }
 
-/* Grounded cinema metadata chip strip: uniform matte-obsidian containers (high contrast on any frame, zero neon slop) */
+/* Unified editorial cinema metadata capsule: one sleek matte-obsidian pill with hairline dividers (zero fragmented box clutter) */
 float hero_badges_draw(const Item *it, float x, float y, int align, int px, int withImdb) {
   if (!it || !it->id[0] || live_type(it->type) || !strcmp(it->type, "collection")) return 0.0f;
   const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
@@ -151,6 +151,7 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   }
   uint32_t stDot = WHITE_A(182), stRing = WHITE_A(44);
   const char *stTxt = status_label(stRaw, &stDot, &stRing);
+  (void)stRing;
 
   const char *olRaw = (tl && tl->origLang && tl->origLang[0]) ? tl->origLang : it->origLang[0] ? it->origLang : (m ? js_str(m, "origLang", "") : "");
   char olUp[12] = "";
@@ -165,13 +166,13 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   if (!cert[0] && (!stTxt || !stTxt[0]) && !imdb[0] && !olUp[0]) return 0.0f;
 
   float lh = text_line_height(px);
-  float minBh = px >= 20 ? 38.0f : 30.0f;
-  float bh = lh + 12.0f; if (bh < minBh) bh = minBh;
-  float chipGap = px >= 20 ? 10.0f : 8.0f;
-  float rad = px >= 20 ? 10.0f : 8.0f;
+  float minBh = px >= 20 ? 40.0f : 32.0f;
+  float bh = lh + 14.0f; if (bh < minBh) bh = minBh;
+  float rad = bh * 0.5f;
   float starSz = px >= 20 ? 17.0f : 14.0f;
   float dotR = px >= 20 ? 4.5f : 3.5f;
-  float hPad = px >= 20 ? 14.0f : 12.0f;
+  float outPad = px >= 20 ? 18.0f : 14.0f;
+  float divW = px >= 20 ? 27.0f : 22.0f;
 
   static char hbKey[256]; static int hbPx; static unsigned hbIg;
   static float hbWCert, hbWStat, hbWImdb, hbWLang;
@@ -179,59 +180,58 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s", cert, stTxt ? stTxt : "", imdb, olUp);
   if (hbPx != px || hbIg != i18n_gen() || strcmp(hbKey, keyNow)) {
     snprintf(hbKey, sizeof hbKey, "%s", keyNow); hbPx = px; hbIg = i18n_gen();
-    hbWCert = cert[0] ? text_width(cert, px - 1, 700, 0.3f) + (px >= 20 ? 22.0f : 18.0f) : 0;
-    hbWStat = (stTxt && stTxt[0]) ? (hPad + dotR * 2.0f + 9.0f + text_width(stTxt, px, 600, 0.1f) + (hPad + 2.0f)) : 0;
-    hbWImdb = imdb[0] ? (hPad + starSz + 7.0f + text_width(imdb, px, 700, 0) + hPad) : 0;
-    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.6f) + (px >= 20 ? 22.0f : 18.0f) : 0;
+    hbWCert = cert[0] ? text_width(cert, px - 1, 700, 0.3f) : 0;
+    hbWStat = (stTxt && stTxt[0]) ? (dotR * 2.0f + 9.0f + text_width(stTxt, px, 600, 0.1f)) : 0;
+    hbWImdb = imdb[0] ? (starSz + 7.0f + text_width(imdb, px, 700, 0)) : 0;
+    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.6f) : 0;
   }
 
-  float tot = 0; int cnt = 0;
-  if (hbWCert > 0) tot += (cnt++ ? chipGap : 0) + hbWCert;
-  if (hbWStat > 0) tot += (cnt++ ? chipGap : 0) + hbWStat;
-  if (hbWImdb > 0) tot += (cnt++ ? chipGap : 0) + hbWImdb;
-  if (hbWLang > 0) tot += (cnt++ ? chipGap : 0) + hbWLang;
-  if (tot <= 0) return 0.0f;
+  float inner = 0; int cnt = 0;
+  if (hbWCert > 0) inner += (cnt++ ? divW : 0) + hbWCert;
+  if (hbWStat > 0) inner += (cnt++ ? divW : 0) + hbWStat;
+  if (hbWImdb > 0) inner += (cnt++ ? divW : 0) + hbWImdb;
+  if (hbWLang > 0) inner += (cnt++ ? divW : 0) + hbWLang;
+  if (inner <= 0) return 0.0f;
 
+  float tot = outPad * 2.0f + inner;
   if (align == ALIGN_START) align = app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT;
   if (align == ALIGN_END) align = app_rtl() ? ALIGN_LEFT : ALIGN_RIGHT;
-  float cx = align == ALIGN_CENTER ? x - tot * 0.5f : align == ALIGN_RIGHT ? x - tot : x;
+  float bx = align == ALIGN_CENTER ? x - tot * 0.5f : align == ALIGN_RIGHT ? x - tot : x;
   float cy = y + bh * 0.5f;
   float ty = cy - lh * 0.5f;
   float tySm = cy - text_line_height(px - 1) * 0.5f;
-  uint32_t bgChip = RGBA(11, 12, 16, 222);
+
+  gfx_shadow(bx, y + 4.0f, tot, bh, rad, 14.0f, BLACK_A(96));
+  gfx_rrect(bx, y, tot, bh, rad, RGBA(11, 12, 16, 216));
+  gfx_rrect_v(bx, y, tot, bh * 0.50f, rad, WHITE_A(12), WHITE_A(0));
+  gfx_ring(bx, y, tot, bh, rad, 1.0f, WHITE_A(38));
+
+  float cx = bx + outPad;
   int drawn = 0;
-  #define HB_GAP() do { if (drawn) cx += chipGap; drawn = 1; } while (0)
+  #define HB_DIV() do { if (drawn) { gfx_rect(cx + divW * 0.5f - 0.5f, cy - 9.0f, 1.0f, 18.0f, WHITE_A(34)); cx += divW; } drawn = 1; } while (0)
 
   if (hbWCert > 0) {
-    HB_GAP();
-    gfx_rrect(cx, y, hbWCert, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWCert, bh, rad, 1.2f, WHITE_A(68));
-    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 700, WHITE_A(250), 0.3f, 0, ALIGN_CENTER);
+    HB_DIV();
+    text_draw(cert, cx, tySm, px - 1, 700, WHITE_A(250), 0.3f, 0, ALIGN_LEFT);
     cx += hbWCert;
   }
   if (hbWStat > 0) {
-    HB_GAP();
-    gfx_rrect(cx, y, hbWStat, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWStat, bh, rad, 1.2f, stRing);
-    gfx_circle(cx + hPad + dotR, cy, dotR, stDot);
-    text_draw(stTxt, cx + hPad + dotR * 2.0f + 9.0f, ty, px, 600, WHITE_A(250), 0.1f, 0, ALIGN_LEFT);
+    HB_DIV();
+    gfx_circle(cx + dotR, cy, dotR, stDot);
+    text_draw(stTxt, cx + dotR * 2.0f + 9.0f, ty, px, 600, WHITE_A(250), 0.1f, 0, ALIGN_LEFT);
     cx += hbWStat;
   }
   if (hbWImdb > 0) {
-    HB_GAP();
-    gfx_rrect(cx, y, hbWImdb, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWImdb, bh, rad, 1.2f, WHITE_A(44));
-    icon_draw("star", cx + hPad, cy - starSz * 0.5f, starSz, RGB(0xe5, 0xba, 0x3a));
-    text_draw(imdb, cx + hPad + starSz + 7.0f, ty, px, 700, WHITE_A(252), 0, 0, ALIGN_LEFT);
+    HB_DIV();
+    icon_draw("star", cx, cy - starSz * 0.5f, starSz, RGB(0xe5, 0xba, 0x3a));
+    text_draw(imdb, cx + starSz + 7.0f, ty, px, 700, WHITE_A(252), 0, 0, ALIGN_LEFT);
     cx += hbWImdb;
   }
   if (hbWLang > 0) {
-    HB_GAP();
-    gfx_rrect(cx, y, hbWLang, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWLang, bh, rad, 1.2f, WHITE_A(42));
-    text_draw(olUp, cx + hbWLang * 0.5f, tySm, px - 1, 600, WHITE_A(222), 0.6f, 0, ALIGN_CENTER);
+    HB_DIV();
+    text_draw(olUp, cx, tySm, px - 1, 600, WHITE_A(222), 0.6f, 0, ALIGN_LEFT);
   }
-  #undef HB_GAP
+  #undef HB_DIV
   return bh;
 }
 
@@ -464,7 +464,7 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
   int rtl = app_rtl(); if (!wide) card_marks(it, rtl ? x + 12 : x + w - 12 - 42, y + 12, rtl ? 1 : -1);
-  /* Crisp 10-foot pre-detail poster rating badge (matte obsidian pill, readable at 3-4m) */
+  /* Crisp 10-foot pre-detail poster rating badge (sleek pill matching circular marks, readable at 3-4m) */
   if (strcmp(store_get("cardRatings", "true"), "false") != 0 && !wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
     char sc[16] = ""; extract_imdb_score(it->metaLine, sc, sizeof sc);
     const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
@@ -472,14 +472,14 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     const char *ct = (!sc[0]) ? ((tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert) : "";
     const char *bd = sc[0] ? sc : ct;
     if (bd && bd[0]) {
-      float bh = 34.0f, starW = sc[0] ? 21.0f : 0.0f;
-      float bw = 18.0f + starW + text_width(bd, 20, 700, 0.1f);
+      float bh = 34.0f, br = bh * 0.5f, starW = sc[0] ? 21.0f : 0.0f;
+      float bw = 22.0f + starW + text_width(bd, 20, 700, 0.1f);
       if (bw <= w - 64.0f) {
         float bx = rtl ? x + w - 10.0f - bw : x + 10.0f, by = y + 10.0f;
-        gfx_rrect(bx, by, bw, bh, 9.0f, RGBA(11, 12, 16, 210));
-        gfx_ring(bx, by, bw, bh, 9.0f, 1.0f, WHITE_A(38));
-        if (sc[0]) icon_draw("star", bx + 8.0f, by + (bh - 16.0f) * 0.5f, 16.0f, RGB(0xe5, 0xba, 0x3a));
-        text_draw(bd, bx + 9.0f + starW, by + (bh - text_line_height(20)) * 0.5f, 20, 700, WHITE_A(248), 0.1f, 0, ALIGN_LEFT);
+        gfx_rrect(bx, by, bw, bh, br, RGBA(10, 11, 15, 204));
+        gfx_ring(bx, by, bw, bh, br, 1.0f, WHITE_A(36));
+        if (sc[0]) icon_draw("star", bx + 10.0f, by + (bh - 16.0f) * 0.5f, 16.0f, RGB(0xe5, 0xba, 0x3a));
+        text_draw(bd, bx + 11.0f + starW, by + (bh - text_line_height(20)) * 0.5f, 20, 700, WHITE_A(248), 0.1f, 0, ALIGN_LEFT);
       }
     }
   }
@@ -515,7 +515,10 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     if (it->progress > 0) { float bw = w - 28, pw = bw * (it->progress > 1 ? 1 : it->progress); /* inset and rounded, never edge to edge; the accent a touch lighter */
       gfx_rrect(x + 14, y + h - 13 - 6, bw, 6, 3, WHITE_A(61)); if (pw >= 1) gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + h - 13 - 6, pw, 6, 3, col_mix(ACC, 0xffffffffu, 0.2f)); }
   }
+  /* Subtle physical print top specular & 1px edge hairline so dark posters never dissolve into OLED black */
+  gfx_rrect_v(x, y, w, fminf(h * 0.14f, 30.0f), CARD_R, WHITE_A(16), WHITE_A(0));
   gfx_clip_pop();
+  gfx_ring(x, y, w, h, CARD_R, 1.0f, WHITE_A(24));
   return shown;
 }
 int card_draw_wh(const Item *it, float x, float y, float w, float h, int wide, int label, int loadArt) { return card_body(it, NULL, x, y, w, h, wide, label, loadArt); }
@@ -566,8 +569,12 @@ float lift_begin_z(unsigned long long key, int focused, float hold, float x, flo
 void lift_end(unsigned long long key, float x, float y, float w, float h, float r) {
   LiftE *e = lift_find(key, 0);
   if (e && e->k.v * liftDim > 0.002f) { float k = e->k.v * liftDim;
-    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(16 * k)), WHITE_A(0));
-    if (e->on) { gfx_ring(x, y, w, h, r, 2.2f, WHITE_A((int)(232 * k))); } }
+    gfx_rrect_v(x, y, w, h * 0.36f, r, WHITE_A((int)(18 * k)), WHITE_A(0));
+    if (e->on) {
+      /* Apple TV+ double-depth focus frame: dark inner matte separates art from crisp outer alabaster halo */
+      gfx_ring(x, y, w, h, r, 2.0f, BLACK_A((int)(155 * k)));
+      gfx_ring_out(x - 2.5f, y - 2.5f, w + 5.0f, h + 5.0f, r + 2.5f, 2.6f, WHITE_A((int)(246 * k)));
+    } }
   gfx_scale_pop();
 }
 /* a remote key drawn as on the remote, then what it does: OK, Back and Down round, the colour keys a small rounded block

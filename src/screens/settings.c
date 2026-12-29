@@ -782,7 +782,8 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
   if (o->action || o->info) return 0;
   char vb[128]; const char *vt = val_text(o, vb, sizeof vb);
   (void)focused; float dw = o->nopts >= 2 ? (o->nopts <= 7 ? (o->nopts - 1) * 11 + 16 : 96) : 0; /* (the dots under the value: as wide as they need) */
-  return 24 + fmaxf(text_width(vt, 29, font_wt(o, cur_val(o), 600), 0), dw) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
+  float chevW = (!o->off && o->nopts >= 2) ? 22.0f : 0.0f;
+  return 24 + chevW + fmaxf(text_width(vt, 29, font_wt(o, cur_val(o), 600), 0), dw) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
 }
 #define DS_PX 28     /* a setting's description: 28 px on 37 px lines, at most 3 lines */
 #define DS_LH 37.0f
@@ -1522,16 +1523,21 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
       if (room > 120) line(hn, hx, y + h / 2 - 19, 38, 25, 500, col_mix(WHITE_A(162), col_alpha(ACC_FG, 0.8f), fk), 0, room, rtl ? ALIGN_LEFT : ALIGN_RIGHT); } }
   else if (!o->action && !o->info) { /* the value, and under it where it stands among its choices: a dot each, the chosen one long (a short track for a long list); one changed with Left / Right slides in from that side and the long dot glides to it */
     const char *vt = rc->vt; int n = o->nopts, ci = -1; for (int j = 0; j < n && ci < 0; j++) if (o->opts && o->opts[j].v && !strcmp(o->opts[j].v, cur_val(o))) ci = j;
-    int dots = !o->off && n >= 2 && ci >= 0; float vy = y + h / 2 - 19 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
+    int hasPick = !o->off && n >= 2;
+    int dots = hasPick && ci >= 0; float vy = y + h / 2 - 19 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
     uint32_t vc = o->off ? col_mix(WHITE_A(96), WHITE_A(205), fk) : col_mix(WHITE_A(196), ACC_FG, fk);
-    float vx = R; float va = 1, vd = 0;
+    float vr = hasPick ? (rtl ? R + 22.0f : R - 22.0f) : R;
+    if (hasPick) {
+      line(rtl ? "\xe2\x80\xb9" : "\xe2\x80\xba", R, y + h / 2 - 19, 38, 28, 600, col_mix(WHITE_A(108), col_alpha(ACC_FG, 0.72f), fk), 0, 0, ar);
+    }
+    float vx = vr; float va = 1, vd = 0;
     if (r->vDir && ve < 0.18f) { float e = ease_apply(EASE_SNAP, ve / 0.18f); va = e; vd = 16 * r->vDir * (1 - e) * (rtl ? -1 : 1); } else if (!r->vDir && ve < 0.2f) va = ease_apply(EASE_CSS_EASE, ve / 0.2f);
     if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 38, 29, font_wt(o, cur_val(o), 600), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
     if (dots) { if (!r->dotOn) { r->dotOn = 1; r->dotP = (float)ci; } r->dotP += (ci - r->dotP) * fminf(1, app_dt() * 16); if (fabsf(ci - r->dotP) < 0.002f) r->dotP = (float)ci;
       uint32_t on = col_mix(ACC3, ACC_FG, fk), offc = col_mix(WHITE_A(56), col_alpha(ACC_FG, 0.3f), fk); float dy = y + h / 2 + 15;
-      if (n <= 7) { float dw = 6, lw = 16, g = 5, tot = (n - 1) * (dw + g) + lw, x0 = rtl ? R : R - tot, xx = 0;
+      if (n <= 7) { float dw = 6, lw = 16, g = 5, tot = (n - 1) * (dw + g) + lw, x0 = rtl ? vr : vr - tot, xx = 0;
         for (int j = 0; j < n; j++) { float k = fmaxf(0, 1 - fabsf(j - r->dotP)), w = dw + (lw - dw) * k, dx = rtl ? x0 + tot - xx - w : x0 + xx; gfx_rrect(dx, dy, w, 6, 3, col_mix(offc, on, k)); xx += w + g; } } /* (right to left: the first choice on the right) */
-      else { float tw2 = 96, x0 = rtl ? R : R - tw2, th = fmaxf(14, tw2 / n), k = r->dotP / (n - 1), tx = rtl ? x0 + (tw2 - th) * (1 - k) : x0 + (tw2 - th) * k;
+      else { float tw2 = 96, x0 = rtl ? vr : vr - tw2, th = fmaxf(14, tw2 / n), k = r->dotP / (n - 1), tx = rtl ? x0 + (tw2 - th) * (1 - k) : x0 + (tw2 - th) * k;
         gfx_rrect(x0, dy + 1.5f, tw2, 3, 1.5f, offc); gfx_rrect(tx, dy + 0.5f, th, 5, 2.5f, on); } } /* (a long list: a short track, its place on it) */
     { /* a brief hint in front of the value: Audio's Original (what it does) */
       const char *hn = !strcmp(o->k, "defaultAudioTrack") && !strcmp(cur_val(o), "orig") ? T("Each film in its own language") : NULL;
@@ -1547,10 +1553,17 @@ static void draw(void) {
   float cx = MX(WX, CATW);
   gfx_offset_push(0, fy); gfx_clip_push(cx, WY, CATW, COLH); gfx_opacity_push(fa); gfx_offset_push(0, WY + S.catsY.v);
   hl_draw(&S.hc, cx, CATW, 0);
+  if (S.zone != 0 && S.hc.a.v > 0.01f) {
+    float bxBar = rtl ? cx + CATW - 11.0f : cx + 7.0f;
+    gfx_rrect(bxBar, S.hc.y.v + (S.hc.h.v - 32.0f) * 0.5f, 4.0f, 32.0f, 2.0f, col_alpha(ACC2 | 0xff000000u, S.hc.a.v));
+  }
   for (int i = 0; i < ncat; i++) { const Cat *c = &cats[i];
     if (S.grpY[i] >= 0) { float d = et - stag(S.grpK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e > 0.001f) { gfx_opacity_push(e);
-      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(34));
-      else line(T(c->g), rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 32, 25, 700, WHITE_A(194), 0.3f, CATW - 40, al);
+      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(30));
+      else {
+        char gu[96]; snprintf(gu, sizeof gu, "%s", T(c->g)); text_upper(gu, sizeof gu);
+        line(gu, rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 32, 19, 700, WHITE_A(126), 1.6f, CATW - 40, al);
+      }
       gfx_opacity_pop(); } }
     float d = et - stag(S.catK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e <= 0.001f) continue;
     int f = S.zone == 0 && i == S.cat, cur = i == S.cat && !f; float y = S.catY[i] + 10 * (1 - e), nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
@@ -1570,7 +1583,13 @@ static void draw(void) {
   float px = MX(PNX, PNW), clx = MX(CLX, CLW);
   float pnh = pnH.v > 1 ? pnH.v : COLH; /* (a tab whose page is one big picture: the panel hugs it) */
   gfx_shadow(px, WY + 14, PNW, pnh, 24, 44, BLACK_A(96));
-  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(14, 15, 20, 210)); gfx_rrect_v(px, WY, PNW, pnh, 24, WHITE_A(12), WHITE_A(0)); gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(34));
+  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(14, 15, 20, 214)); gfx_rrect_v(px, WY, PNW, pnh * 0.25f, 24, WHITE_A(10), WHITE_A(0));
+  if (S.pkA.v < 0.95f && BODY_Y - WY > 24.0f) {
+    gfx_clip_push(px, WY, PNW, BODY_Y - WY - 2.0f);
+    gfx_rrect(px, WY, PNW, pnh, 24, WHITE_A((int)(7 * (1.0f - S.pkA.v))));
+    gfx_clip_pop();
+  }
+  gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(32));
   float oa = fa * S.loA.v * (1 - S.pkA.v), ox = -56 * S.pkX.v * (rtl ? -1 : 1);
   if (oa > 0.001f) { const Cat *c = &cats[S.shown]; int inZ = S.zone != 0 && S.cat == S.shown;
     gfx_offset_push(ox, fy); gfx_opacity_push(oa);
@@ -1609,6 +1628,9 @@ static void draw(void) {
       if (is_tcard(&c->opts[i])) { float cx0 = tc_x(clx, i); if (S.zone != 2 && S.cat == S.shown) hit_add(cx0, ry, tc_w(), S.optH[i], opt_focus, NULL, i, 0);
         draw_tcard(&c->opts[i], i, cx0, ry, tc_w(), S.optH[i], f, f && S.zone == 1 ? nudge_x(&S.nudge) : 0, f && S.zone == 1 ? nudge_y(&S.nudge) : 0); continue; }
       if (S.zone != 2 && S.cat == S.shown) hit_add(clx, ry, CLW, S.optH[i], opt_focus, NULL, i, 0);
+      if (i > 0 && !c->opts[i].sub && !is_pcard(&c->opts[i - 1]) && !is_tcard(&c->opts[i - 1]) && S.optSecY[i] < 0 && !c->opts[i].danger && !f && !(inZ && (i - 1) == S.idx && !wnBtn)) {
+        gfx_rect(clx + 24, ry - ROWGAP * 0.5f, CLW - 48, 1, WHITE_A(12));
+      }
       float nx = f && S.zone == 1 ? nudge_x(&S.nudge) : 0, ny = f && S.zone == 1 ? nudge_y(&S.nudge) : 0;
       draw_row(&c->opts[i], i, clx, ry, S.optH[i], f, nx, ny); }
     if (oe < 1) { gfx_offset_pop(); gfx_opacity_pop(); }
