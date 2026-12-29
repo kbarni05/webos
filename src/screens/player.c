@@ -1527,7 +1527,7 @@ static void build_btns(void) {
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
   if (!P.isTrailer && !live_title()) B("spd", "", T("Speed"), 0); /* (its face: the speed, as a number) */
   const char *am = !strcmp(P.aspect, "fill") ? "Fill the screen" : !strcmp(P.aspect, "zoom") ? "Zoom" : "Original"; B("asp", "p_asp", T(am), 0);
-  if (!P.isTrailer) B("tools", "nav_set", T("Comfort & Tools"), 0); /* OLED dimmer, warm filter, ambient, sleep, bookmark, A-B loop, handoff */
+  if (!P.isTrailer) B("tools", "nav_set", T("Quick settings"), 0); /* OLED dimmer, warm filter, ambient, sleep, bookmark, A-B loop, handoff */
   if (!P.isTrailer) B("studio", "pf_edit", T("Player Studio"), 0); /* 1-press Player Studio directly over playback */
   #undef B
   P.nbtn = i; if (P.bIdx >= i) P.bIdx = 0; if (fid) for (int k = 0; k < i; k++) if (!strcmp(P.btns[k].id, fid)) P.bIdx = k;
@@ -2304,8 +2304,8 @@ static void tray_data(void) {
       { char *p = strstr(x->th, "image.tmdb.org/t/p/"); if (p) { p += 19; char *q = strchr(p, '/'); if (q) { char rest[512]; snprintf(rest, sizeof rest, "%s", q); snprintf(p, 512 - (p - x->th), "w300%s", rest); } } }
       x->on = !strcmp(js_str(e, "id", ""), P.vid);
       if (sp) { int k = 0, w = 0; const cJSON *q; cJSON_ArrayForEach(q, P.videos) { if (q == e) { w = k < WATCH_MAX && wf[k]; break; } k++; } x->hid = !x->on && (!ep_unaired(e) || (*js_str(e, "thumbnail", "") && spoil_blurable(x->th))) && spoil_hidden(P.id, js_str(e, "id", ""), w, P.next.has ? P.next.vid : NULL); } } /* (no still: nothing to blur, never a grey card) */
-  } else if (t.kind == 7) { /* Quick Comfort & Tools 2.0: every power & OLED comfort feature 1 click away */
-    snprintf(P.tray.title, 300, "%s", T("Comfort & Tools"));
+  } else if (t.kind == 7) { /* Quick settings dock: OLED dimmer, warm filter, ambient light, sleep timer & playback tools */
+    snprintf(P.tray.title, 300, "%s", T("Quick settings"));
     TItem *x;
     { const char *dv = store_get("oledDim", "0"); int dm = atoi(dv);
       x = add_item(P.tray.row, &P.tray.n, MAXROW, 4); if (x) { x->tool = 1; x->i = 7001; x->on = dm > 0; snprintf(x->lb, 200, "%s", T("Night dimmer")); if (dm > 0) snprintf(x->vl, 48, "%d%%", dm); else snprintf(x->vl, 48, "%s", T("Off")); } }
@@ -4478,13 +4478,12 @@ static void draw_osd(void) {
       float sy = (P.prA.v > 0.05f && pr->k == 3) ? ((PG.card ? PG.prY[0] : H - P.prB.v - ui_pill_height(1)) - 104.0f - sh) : (P.barA.v > 0.05f ? barTop - 26.0f - sh : H - 96.0f - sh);
       float sx = W - rm2 - sw;
       gfx_opacity_push(stgA.v);
-      gfx_shadow(sx, sy + 8, sw, sh, 22, 30, RGBA(245, 178, 42, 68));
-      lglass_shell(sx, sy, sw, sh, 22, RGBA(26, 20, 12, 224), 1.0f);
-      gfx_ring(sx, sy, sw, sh, 22, 1.8f, RGBA(251, 191, 36, 205));
-      gfx_circle(sx + 34, sy + sh * 0.5f, 16, RGBA(251, 191, 36, 48));
-      text_draw("\xe2\x98\x85", sx + 34, sy + sh * 0.5f - text_line_height(24) * 0.5f - 1, 24, 800, RGB(251, 191, 36), 0, 0, ALIGN_CENTER);
-      text_draw(stLbl, sx + 62, sy + 14, 24, 800, RGB(254, 240, 180), 0, sw - 78, ALIGN_LEFT);
-      text_draw(stSub, sx + 62, sy + 44, 19, 500, WHITE_A(210), 0, sw - 78, ALIGN_LEFT);
+      gfx_shadow(sx, sy + 8, sw, sh, 20, 26, BLACK_A(120));
+      gfx_rrect(sx, sy, sw, sh, 20, RGBA(12, 13, 17, 236));
+      gfx_ring(sx, sy, sw, sh, 20, 1.0f, WHITE_A(34));
+      icon_draw("star", sx + 22, sy + sh * 0.5f - 11, 22, RGB(0xe5, 0xba, 0x3a));
+      text_draw(stLbl, sx + 56, sy + 14, 23, 700, WHITE_A(248), 0, sw - 74, ALIGN_LEFT);
+      text_draw(stSub, sx + 56, sy + 44, 18, 400, WHITE_A(176), 0, sw - 74, ALIGN_LEFT);
       gfx_opacity_pop();
     }
   }
@@ -4536,9 +4535,9 @@ static float item_w(TItem *it, int ak) {
   if (it->ww > 0) return it->ww; /* measured on the first frame it shows */
   if (it->k == 0) return it->ww = 20 + text_width(it->lb, 24, 400, 0) + (it->spin ? 34 : 0);
   if (it->k == 2) return 336; if (it->k == 3) return 400;
-  float tw = text_width(it->lb, 27, 800, 0), sw = it->sub[0] ? text_width(it->sub, 23, 600, 0) : 0; /* (a chip's two lines: the wider one, measured at focused bold weight) */
-  float w = 20 + (it->tool ? 0 : 38) + (tw > sw ? tw : sw) + (it->vl[0] ? 48 + text_width(it->vl, 22, it->vwt ? it->vwt : 700, 0) : 0) + (it->tag[0] ? 14 + 22 + text_width(it->tag, 19, 700, 0.6f) : 0) + (it->sw ? 14 + 22 : 0) + 28; (void)ak;
-  return it->ww = w < 240 ? 240 : w;
+  float tw = text_width(it->lb, 25, 700, 0), sw = it->sub[0] ? text_width(it->sub, 21, 500, 0) : 0; /* (measured at focused bold weight) */
+  float w = 24 + (it->tool ? 0 : 36) + (tw > sw ? tw : sw) + (it->vl[0] ? 28 + text_width(it->vl, 21, it->vwt ? it->vwt : 600, 0) : 0) + (it->tag[0] ? 18 + text_width(it->tag, 18, 600, 0.4f) : 0) + (it->sw ? 14 + 22 : 0) + 28; (void)ak;
+  return it->ww = w < 220 ? 220 : w;
 }
 /* the "Playing" tag, upper-cased and measured once per language */
 static const char *playing_tag(float *nw) { static char now[32]; static float w; static unsigned lg; if (lg != i18n_gen()) { lg = i18n_gen(); snprintf(now, sizeof now, "%s", T("Playing")); text_upper(now, sizeof now); w = 26 + text_width(now, 20, 800, 1); } if (nw) *nw = w; return now; }
@@ -4567,48 +4566,38 @@ static void draw_card(TItem *it, float x, float y, float w, float h, int f) {
     if (it->ov[0]) text_draw_wrapped(it->ov, x + 18, ty + 8 + (30 - text_line_height(22)) / 2, w - 36, 2, 22, 400, WHITE_A(191), 0, ALIGN_LEFT, 30); return; }
   if (it->k == 3) { gfx_clip_push(x, y, w, h); int n = text_draw_wrapped(it->lb, x + 22, y + 20, w - 44, 2, 24, 700, WHITE_A(255), 0, ALIGN_LEFT, 24 * 1.25f); if (it->ov[0]) text_draw_wrapped(it->ov, x + 22, y + 20 + n * 24 * 1.25f + 8, w - 44, 3, 22, 400, WHITE_A(191), 0, ALIGN_LEFT, 30);
     if (on) { float nw; const char *now = playing_tag(&nw); gfx_rrect(x + w - 16 - nw, y + h - 14 - 8 - text_line_height(20), nw, 8 + text_line_height(20), 11, ACC); text_draw(now, x + w - 16 - nw + 13, y + h - 14 - 4 - text_line_height(20), 20, 800, ACC_FG, 1, 0, ALIGN_LEFT); } gfx_clip_pop(); return; }
-  /* a chip (audio): liquid-glass track card with circular accent check badge, codec pill & clean hierarchy */
+  /* Clean borderless chip (audio & quick settings): flat matte at rest, inverted dark text over alabaster focus plate */
   if (!f) {
-    gfx_rrect(x, y, w, h, 20, on ? col_alpha(ACC, 0.22f) : WHITE_A(13));
-    if (on) gfx_rrect_v(x, y, w, h, 20, WHITE_A(18), WHITE_A(0));
-    gfx_ring(x, y, w, h, 20, on ? 1.5f : 1, on ? col_alpha(ACC2, 0.72f) : WHITE_A(26));
-  } else if (on) {
-    gfx_rrect(x, y, w, h, 20, col_alpha(ACC, 0.22f));
-    gfx_ring(x, y, w, h, 20, 1.5f, col_alpha(ACC2, 0.85f));
+    gfx_rrect(x, y, w, h, 16, on ? WHITE_A(20) : WHITE_A(10));
   }
-  float tx = x + 20;
+  uint32_t fg1 = f ? RGB(10, 10, 14) : WHITE_A(246);
+  uint32_t fg2 = f ? RGBA(10, 10, 14, 176) : WHITE_A(on ? 210 : 158);
+  float tx = x + 22;
   if (!it->tool) {
-    float cx = tx + 13, cy = y + h / 2;
+    float cx = tx + 11, cy = y + h / 2;
     if (on) {
       float ca = TM.rowChk.v;
-      gfx_circle(cx, cy, 13, col_alpha(ACC, ca));
-      gfx_ring(cx - 13, cy - 13, 26, 26, 13, 1, col_alpha(WHITE_A(80), ca));
-      icon_draw("check", cx - 9, cy - 9, 18, col_alpha(ACC_FG, ca));
+      icon_draw("check", cx - 10, cy - 10, 20, col_alpha(fg1, ca));
     } else {
-      gfx_ring(cx - 11, cy - 11, 22, 22, 11, 1.5f, WHITE_A(f ? 90 : 48));
+      gfx_ring(cx - 8, cy - 8, 16, 16, 8, 1.4f, f ? RGBA(10, 10, 14, 96) : WHITE_A(44));
     }
-    tx += 26 + 12;
+    tx += 24 + 10;
   }
-  float right = x + w - 24;
+  float right = x + w - 22;
   if (it->vl[0]) {
-    if (it->vw <= 0) it->vw = text_width(it->vl, 22, it->vwt ? it->vwt : 700, 0);
-    float vw = it->vw, pw = vw + 22, ph = 32, px = right - pw, py = y + h / 2 - ph / 2;
-    gfx_rrect(px, py, pw, ph, ph / 2, on ? col_alpha(ACC, 0.28f) : WHITE_A(16));
-    gfx_ring(px, py, pw, ph, ph / 2, 1, on ? col_alpha(ACC2, 0.55f) : WHITE_A(34));
-    text_draw(it->vl, px + pw / 2, y + h / 2 - text_line_height(22) / 2.0f, 22, it->vwt ? it->vwt : 700, ACC3, 0, 0, ALIGN_CENTER);
-    right -= pw + 12;
+    if (it->vw <= 0) it->vw = text_width(it->vl, 21, it->vwt ? it->vwt : 600, 0);
+    text_draw(it->vl, right, y + h / 2 - text_line_height(21) / 2.0f, 21, it->vwt ? it->vwt : 600, fg2, 0, 0, ALIGN_RIGHT);
+    right -= it->vw + 16;
   }
   if (it->tag[0]) {
-    float tw = text_width(it->tag, 19, 700, 0.6f), pw = tw + 22, ph = 30, px = right - pw, py = y + h / 2 - ph / 2;
-    gfx_rrect(px, py, pw, ph, ph / 2, on ? col_alpha(ACC, 0.28f) : WHITE_A(14));
-    gfx_ring(px, py, pw, ph, ph / 2, 1.2f, on ? col_alpha(ACC2, 0.85f) : WHITE_A(75));
-    text_draw(it->tag, px + pw / 2, y + h / 2 - text_line_height(19) / 2.0f, 19, 700, on ? ACC2 : WHITE_A(215), 0.6f, 0, ALIGN_CENTER);
-    right -= pw + 12;
+    float tw = text_width(it->tag, 18, 600, 0.4f);
+    text_draw(it->tag, right, y + h / 2 - text_line_height(18) / 2.0f, 18, 600, fg2, 0.4f, 0, ALIGN_RIGHT);
+    right -= tw + 14;
   }
-  if (it->sw) { gfx_circle(right - 11, y + h / 2, 11, it->sw); gfx_ring(right - 22, y + h / 2 - 11, 22, 22, 11, 2, BLACK_A(77)); right -= 22 + 14; }
-  float L1 = text_line_height(27), L2 = text_line_height(23);
-  if (it->sub[0]) { float ty = y + (h - L1 - 2 - L2) / 2; text_draw(it->lb, tx, ty, 27, on || f ? 800 : 700, WHITE_A(255), 0, right - tx - 4, ALIGN_LEFT); text_draw(it->sub, tx, ty + L1 + 2, 23, 600, WHITE_A(on || f ? 205 : 165), 0, right - tx - 4, ALIGN_LEFT); }
-  else text_draw(it->lb, tx, y + h / 2 - L1 / 2, 27, on || f ? 800 : 700, WHITE_A(255), 0, right - tx - 4, ALIGN_LEFT);
+  if (it->sw) { gfx_circle(right - 10, y + h / 2, 10, it->sw); gfx_ring(right - 20, y + h / 2 - 10, 20, 20, 10, 1.5f, BLACK_A(77)); right -= 20 + 14; }
+  float L1 = text_line_height(25), L2 = text_line_height(21);
+  if (it->sub[0]) { float ty = y + (h - L1 - 2 - L2) / 2; text_draw(it->lb, tx, ty, 25, on || f ? 700 : 600, fg1, 0, right - tx - 4, ALIGN_LEFT); text_draw(it->sub, tx, ty + L1 + 2, 21, 500, fg2, 0, right - tx - 4, ALIGN_LEFT); }
+  else text_draw(it->lb, tx, y + h / 2 - L1 / 2, 25, on || f ? 700 : 600, fg1, 0, right - tx - 4, ALIGN_LEFT);
 }
 /* the sources: an addon's header (its name, how many, or the spinner while it is asked; plus / minus folds it), its rows
    as tall as their words need (up to 3 lines of name, 8 of words, then an ellipsis), the lit plate gliding under the
@@ -4714,17 +4703,9 @@ static void draw_tray(void) {
   x = SB_W - 72 - W; y = SB_H - 178 - H;
   PG.tray = P.tray.kind > 0 && P.tray.openA.v > 0.5f; PG.x = x; PG.y = y; PG.w = W; PG.h = H;
   float sc = P.tray.open.v; gfx_opacity_push(P.tray.openA.v); gfx_scale_push(sc, sc, P.tray.ox, P.tray.oy);
-  if (ak == 3 || ak == 4 || ak == 7) {
-    gfx_shadow(x, y + 12, W, H, 28, 38, BLACK_A(155));
-    lglass_shell(x, y, W, H, 28, RGBA(12, 11, 20, 232), 1);
-    gfx_rrect_v(x, y, W, H, 28, WHITE_A(18), WHITE_A(3));
-    gfx_ring(x, y, W, H, 28, 1.5f, WHITE_A(48));
-  } else {
-    gfx_shadow(x, y + 12, W, H, 28, 36, BLACK_A(148));
-    gfx_rrect(x, y, W, H, 28, RGBA(13, 12, 22, 228));
-    gfx_rrect_v(x, y, W, H, 28, WHITE_A(20), WHITE_A(4));
-    gfx_ring(x, y, W, H, 28, 1.3f, WHITE_A(42));
-  }
+  gfx_shadow(x, y + 12, W, H, 24, 38, BLACK_A(152));
+  gfx_rrect(x, y, W, H, 24, RGBA(11, 12, 16, 238));
+  gfx_ring(x, y, W, H, 24, 1.0f, WHITE_A(26));
   gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 2), nudge_y(&P.nudge) * (P.mode == 2));
   float ix = x + 1, cy = y + 1 + 22;
   if (P.tray.ntabs) { if (ak == 5 || ak == 2) { text_draw(P.tray.title, ix + 30, cy, 24, 800, WHITE_A(209), 0, W - 62, ALIGN_LEFT); cy += L24 + 14; }
@@ -4752,14 +4733,11 @@ static void draw_tray(void) {
     cy += bh + 22; }
   else if (P.tray.title[0]) {
     if (ak == 3 || ak == 7) {
-      float icx = ix + 30 + 20, icy = cy + L30 / 2;
-      gfx_circle(icx, icy, 20, col_alpha(ACC, 0.24f));
-      gfx_ring(icx - 20, icy - 20, 40, 40, 20, 1.2f, col_alpha(ACC2, 0.55f));
-      icon_draw(ak == 7 ? "nav_set" : "p_spk", icx - 11, icy - 11, 22, ACC2);
-      text_draw(P.tray.title, ix + 30 + 52, cy, 30, 800, WHITE_A(255), -0.2f, W - 114, ALIGN_LEFT);
-      gfx_rect(ix + 30, cy + L30 + 9, W - 62, 1, WHITE_A(18));
+      icon_draw(ak == 7 ? "nav_set" : "p_spk", ix + 30, cy + (L30 - 24) * 0.5f, 24, WHITE_A(185));
+      text_draw(P.tray.title, ix + 30 + 36, cy, 27, 700, WHITE_A(246), -0.2f, W - 98, ALIGN_LEFT);
+      gfx_rect(ix + 30, cy + L30 + 8, W - 62, 1, WHITE_A(16));
     } else {
-      text_draw(P.tray.title, ix + 30, cy, 30, 800, WHITE_A(255), 0, W - 62, ALIGN_LEFT);
+      text_draw(P.tray.title, ix + 30, cy, 28, 700, WHITE_A(248), 0, W - 62, ALIGN_LEFT);
     }
     cy += L30 + 18;
   }
@@ -4780,9 +4758,8 @@ static void draw_tray(void) {
       if (on && (!TM.colBSeen || TM.colBA.v <= 0.001f)) { mo_set(&TM.colBX, tx); TM.colBSeen = 1; } else if (on) mo_to(&TM.colBX, tx, GLIDE_DUR, C_GLIDE, 0);
       mo_to(&TM.colBA, on, .2f, C_EASE, 0);
       if (TM.colBA.v > 0.001f) {
-        gfx_rrect(TM.colBX.v, lstTop + 8, CP - 10, colH, 22, WHITE_A((int)(11 * TM.colBA.v + .5f)));
-        gfx_rrect_v(TM.colBX.v, lstTop + 8, CP - 10, colH, 22, WHITE_A((int)(10 * TM.colBA.v + .5f)), WHITE_A(0));
-        gfx_ring(TM.colBX.v, lstTop + 8, CP - 10, colH, 22, 1.5f, col_alpha(ACC2, 0.36f * TM.colBA.v));
+        gfx_rrect(TM.colBX.v, lstTop + 8, CP - 10, colH, 20, WHITE_A((int)(12 * TM.colBA.v + .5f)));
+        gfx_ring(TM.colBX.v, lstTop + 8, CP - 10, colH, 20, 1.0f, WHITE_A((int)(34 * TM.colBA.v + .5f)));
       } }
     for (int c = 0; c < P.tray.ncols; c++) { TCol *col = &P.tray.cols[c]; int cur = c == P.tray.c && P.tray.zone == 2; float colX = ix + 22 + 5 + c * CP, colTop = lstTop + 8;
       float near = 1 - fabsf(TM.colBX.v - colX) / CP; if (near < 0) near = 0; near *= TM.colBA.v;
@@ -4791,16 +4768,14 @@ static void draw_tray(void) {
       if (col->vl[0]) {
         const char *v2 = um_upper(&colU[c][1], col->vl);
         float va = TM.vkC == c && !strcmp(TM.vkU, "dly") ? TM.vkA.v : 1;
-        float vw = text_width(v2, 18, 800, 0.5f) + 20, vh = 28;
-        float vx = colX + CP - 26 - vw, vy = colTop + 10 + 4 * (1 - va);
-        gfx_rrect(vx, vy, vw, vh, vh / 2, col_alpha(ACC, 0.28f * va));
-        gfx_ring(vx, vy, vw, vh, vh / 2, 1, col_alpha(ACC2, 0.65f * va));
-        text_draw(v2, vx + vw / 2, vy + vh / 2 - text_line_height(18) / 2.0f, 18, 800, col_alpha(ACC3, va), 0.5f, 0, ALIGN_CENTER);
+        float vw = text_width(v2, 17, 600, 0.4f);
+        float vx = colX + CP - 26, vy = colTop + 12 + 4 * (1 - va);
+        text_draw(v2, vx, vy, 17, 600, WHITE_A((int)(178 * va)), 0.4f, 0, ALIGN_RIGHT);
         vlRoom = vw + 12;
       }
-      text_draw(h2, colX + 18, colTop + 11, 21, 800, col_mix(WHITE_A(196), ACC2, near), 1.6f, CP - 46 - vlRoom, ALIGN_LEFT);
+      text_draw(h2, colX + 18, colTop + 11, 19, 700, col_mix(WHITE_A(148), WHITE_A(240), near), 1.2f, CP - 46 - vlRoom, ALIGN_LEFT);
       float clTop = colTop + 6 + 6 + L18 + 14, cinX = colX + 10 + 4, cinY = clTop + 2;
-      gfx_rect(colX + 16, clTop - 6, CP - 42, 1, col_mix(WHITE_A(16), col_alpha(ACC2, 0.35f), near));
+      gfx_rect(colX + 16, clTop - 6, CP - 42, 1, WHITE_A(16));
       int cn = col->n < 300 ? col->n : 300; float iy = 0, ys[300], hh[300];
       for (int i = 0; i < cn; i++) { ys[i] = iy; hh[i] = col_item_h(&col->items[i]); iy += hh[i] + (col->items[i].k == 0 ? 0 : 10); }
       int fi = P.tray.r[c]; if (fi >= cn) fi = -1; float want = 0; if (fi >= 0 && iy > colLH - 4) { want = ys[fi] - colLH / 2 + hh[fi] / 2; if (want > iy - (colLH - 4)) want = iy - (colLH - 4); if (want < 0) want = 0; } mo_to(&P.tray.colY[c], -want, .25f, C_EASE, 0);
@@ -4813,57 +4788,44 @@ static void draw_tray(void) {
       if (P.tray.plA[c].v > 0.001f && fi >= 0) {
         float ph = hh[fi], py = P.tray.plY[c].v;
         gfx_opacity_push(P.tray.plA[c].v);
-        gfx_rrect(6, py, CPW, ph, 18, WHITE_A(38));
-        gfx_rrect_v(6, py, CPW, ph, 18, WHITE_A(22), WHITE_A(0));
-        gfx_ring(6, py, CPW, ph, 18, 1.5f, WHITE_A(82));
-        gfx_rrect(6 + 2, py + 10, 4, ph - 20, 2, ACC2);
+        gfx_rrect(6, py, CPW, ph, 14, WHITE_A(34));
+        gfx_ring(6, py, CPW, ph, 14, 1.2f, WHITE_A(120));
         gfx_opacity_pop();
       }
       for (int i = 0; i < cn; i++) { if (ys[i] + P.tray.colY[c].v > colLH || ys[i] + hh[i] + P.tray.colY[c].v < 0) continue; /* only what shows */ TItem *it = &col->items[i]; int f = cur && i == fi && !P.tray.onBtn; float h = hh[i], yy = ys[i];
         if (it->k == 0) { text_draw_wrapped(it->lb, 14, yy + 12, CPW - 8, 4, 23, 400, WHITE_A(208), 0, ALIGN_LEFT, 28); continue; } /* (a note: on up to four lines) */
-        if (it->k == 1) { ph_box(6, yy, CPW, 58, 18); continue; } /* still being found: the waiting look */
+        if (it->k == 1) { ph_box(6, yy, CPW, 58, 14); continue; } /* still being found: the waiting look */
         if (it->grey) gfx_opacity_push(0.38f); /* (what these subtitles can't take) */
         int on = !it->tool && item_on(it);
         if (!f) {
-          gfx_rrect(6, yy, CPW, h, 18, on ? col_alpha(ACC, 0.22f) : WHITE_A(12));
-          if (on) gfx_rrect_v(6, yy, CPW, h, 18, WHITE_A(14), WHITE_A(0));
-          gfx_ring(6, yy, CPW, h, 18, on ? 1.5f : 1, on ? col_alpha(ACC2, 0.62f) : WHITE_A(22));
-        } else if (on) {
-          gfx_rrect(6, yy, CPW, h, 18, col_alpha(ACC, 0.20f));
+          gfx_rrect(6, yy, CPW, h, 14, on ? WHITE_A(20) : WHITE_A(9));
         }
         float tx = 6 + (it->tool ? 18 : 14);
         if (!it->tool) {
-          float cx = tx + 12, cy = yy + h / 2;
+          float cx = tx + 11, cy = yy + h / 2;
           if (it->spin) ui_spinner(cx, cy, 10); /* chosen, its lines still loading: the notes' spinner in place of the tick */
           else if (on) {
             float ca = i == TM.onIdx[c] ? TM.chkA[c].v : 1;
-            gfx_circle(cx, cy, 12, col_alpha(ACC, ca));
-            gfx_ring(cx - 12, cy - 12, 24, 24, 12, 1, col_alpha(WHITE_A(80), ca));
-            icon_draw("check", cx - 8.5f, cy - 8.5f, 17, col_alpha(ACC_FG, ca));
+            icon_draw("check", cx - 9, cy - 9, 18, WHITE_A((int)(248 * ca)));
           } else {
-            gfx_ring(cx - 10, cy - 10, 20, 20, 10, 1.4f, WHITE_A(f ? 85 : 42));
+            gfx_ring(cx - 8, cy - 8, 16, 16, 8, 1.4f, WHITE_A(f ? 85 : 40));
           }
-          tx += 24 + 12;
+          tx += 24 + 10;
         }
         /* a value that cycles: its dots under it, the lit one gliding along; a value just changed fades up */
         int dk = !it->tool ? 0 : !strcmp(it->u, "size") ? 1 : !strcmp(it->u, "color") ? 2 : !strcmp(it->u, "bg") ? 3 : 0; float va = TM.vkC == c && it->tool && !strcmp(TM.vkU, it->u) ? TM.vkA.v : 1, vy0 = dk ? -5 : 0;
         float right = 6 + CPW - 18; if (dk == 2 || dk == 3) { swatch_draw(dk - 2, dk == 2 ? (color_idx() < 0 ? 0 : color_idx()) : bg_idx(), right - 13, yy + h / 2, 13); right -= 26 + 10; }
-        if (it->vl[0]) { if (it->vw <= 0) it->vw = text_width(it->vl, 22, it->vwt ? it->vwt : 700, 0); float vw = it->vw;
+        if (it->vl[0]) { if (it->vw <= 0) it->vw = text_width(it->vl, 21, it->vwt ? it->vwt : 600, 0); float vw = it->vw;
           if (!dk) {
-            float pw = vw + 18, ph = 30, px = right - pw, py = yy + h / 2 - ph / 2;
-            gfx_rrect(px, py, pw, ph, ph / 2, on ? col_alpha(ACC, 0.28f) : WHITE_A(16));
-            gfx_ring(px, py, pw, ph, ph / 2, 1, on ? col_alpha(ACC2, 0.55f) : WHITE_A(30));
-            text_draw(it->vl, px + pw / 2, yy + h / 2 - text_line_height(22) / 2.0f + 6 * (1 - va), 22, it->vwt ? it->vwt : 700, col_alpha(ACC3, va), 0, 0, ALIGN_CENTER);
-            right -= pw + 10;
+            text_draw(it->vl, right, yy + h / 2 - text_line_height(21) / 2.0f + 6 * (1 - va), 21, it->vwt ? it->vwt : 600, WHITE_A((int)(192 * va)), 0, 0, ALIGN_RIGHT);
+            right -= vw + 12;
           } else {
-            text_draw(it->vl, right, yy + h / 2 - text_line_height(22) / 2.0f + vy0 + 6 * (1 - va), 22, it->vwt ? it->vwt : 700, col_alpha(ACC3, va), 0, 0, ALIGN_RIGHT);
-            if (dk == 1) cycle_dots(dk, SUB_NSIZES, size_idx(), right, yy + h / 2 + 14, 9, 2.5f, WHITE_A(64), ACC3, 1);
+            text_draw(it->vl, right, yy + h / 2 - text_line_height(21) / 2.0f + vy0 + 6 * (1 - va), 21, it->vwt ? it->vwt : 600, WHITE_A((int)(205 * va)), 0, 0, ALIGN_RIGHT);
+            if (dk == 1) cycle_dots(dk, SUB_NSIZES, size_idx(), right, yy + h / 2 + 14, 9, 2.5f, WHITE_A(64), WHITE_A(225), 1);
             right -= vw + 10;
           } }
-        if (it->tag[0]) { float tw = text_width(it->tag, 19, 700, 0.6f), pw = tw + 20, ph = 28, px = right - pw, py = yy + h / 2 - ph / 2; int lit = on; /* the format's tag: a small tinted pill at the row's end */
-          gfx_rrect(px, py, pw, ph, ph / 2, lit ? col_alpha(ACC, 0.28f) : WHITE_A(14));
-          gfx_ring(px, py, pw, ph, ph / 2, 1.2f, lit ? col_alpha(ACC2, 0.85f) : WHITE_A(75));
-          text_draw(it->tag, px + pw / 2, yy + h / 2 - text_line_height(19) / 2.0f, 19, 700, lit ? ACC2 : WHITE_A(215), 0.6f, 0, ALIGN_CENTER); right -= pw + 10; }
+        if (it->tag[0]) { float tw = text_width(it->tag, 18, 600, 0.4f);
+          text_draw(it->tag, right, yy + h / 2 - text_line_height(18) / 2.0f, 18, 600, WHITE_A(on ? 235 : 165), 0.4f, 0, ALIGN_RIGHT); right -= tw + 12; }
         if (it->sw) { gfx_circle(right - 9, yy + h / 2, 9, it->sw); gfx_ring(right - 18, yy + h / 2 - 9, 18, 18, 9, 2, BLACK_A(77)); right -= 18 + 10; }
         int px = it->tool ? 23 : 24;
         if (it->sub[0] && it->tool) { float ly = yy + 12; text_draw(it->lb, tx, ly, px, f || on ? 800 : 700, WHITE_A(255), 0, right - tx - 4, ALIGN_LEFT); text_draw_wrapped(it->sub, tx, ly + px * 1.25f + 2, 6 + CPW - 18 - tx, 3, 21, 600, WHITE_A(184), 0, ALIGN_LEFT, 26); } /* Auto-sync: what it did, on up to two lines */
@@ -4891,12 +4853,12 @@ static void draw_tray(void) {
     if (P.tray.ringA.v > 0.001f && P.tray.ringW) {
       float rx = P.tray.ringX.v, rw = P.tray.ringW, rh = P.tray.ringH;
       gfx_opacity_push(P.tray.ringA.v);
-      gfx_rrect(rx, 0, rw, rh, 20, WHITE_A((ak == 3 || ak == 7) ? 36 : 33));
       if (ak == 3 || ak == 7) {
-        gfx_rrect_v(rx, 0, rw, rh, 20, WHITE_A(22), WHITE_A(0));
-        gfx_ring(rx, 0, rw, rh, 20, 1.5f, WHITE_A(82));
+        gfx_rrect(rx, 0, rw, rh, 16, WHITE_A(246));
+      } else {
+        gfx_rrect(rx, 0, rw, rh, 20, WHITE_A(26));
+        gfx_ring(rx, 0, rw, rh, 20, 2.0f, WHITE_A(220));
       }
-      gfx_rrect(rx + rw * 0.22f, rh + 5, rw * 0.56f, 4, 2, ACC2);
       gfx_opacity_pop();
     }
     int rf = TM.rowA.v < 0.999f; if (rf) { gfx_opacity_push(TM.rowA.v); gfx_offset_push(0, 10 * (1 - TM.rowA.v)); } /* what it lists changed: it fades in */

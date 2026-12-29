@@ -618,16 +618,25 @@ static const char *row_desc(int i) {
 #define ICO 24.0f
 static float head_h(void) { return 20 + text_line_height(21) + 8; }
 
-static float badge_pill(float x, float y, float maxX, int rtl, const char *txt, uint32_t bg, uint32_t bd, uint32_t fg) {
-  if (!txt || !*txt) return 0;
-  float w = text_width(txt, 17, 800, 0.3f) + 18.0f, h = 28.0f;
-  if (!rtl && x + w > maxX) return 0;
-  if (rtl && x - w < maxX) return 0;
-  float bx = rtl ? x - w : x;
-  gfx_rrect(bx, y, w, h, 8.0f, bg);
-  if (bd) gfx_ring(bx, y, w, h, 8.0f, 1.0f, bd);
-  text_draw(txt, bx + w * 0.5f, y + (h - text_line_height(17)) * 0.5f, 17, 800, fg, 0.3f, 0, ALIGN_CENTER);
-  return w + 7.0f;
+/* Clean single-line editorial stream spec (replaces rainbow multi-badge soup) */
+static void build_row_spec_line(const RowSpec *sp, char *out, size_t cap) {
+  size_t o = 0; out[0] = 0;
+  #define SADD(s_) do { if ((s_) && (s_)[0] && o + 8 < cap) o += (size_t)snprintf(out + o, cap - o, "%s%s", o ? "  \xc2\xb7  " : "", (s_)); } while (0)
+  if (sp->service[0]) SADD(!strcmp(sp->service, "Uncached") ? T("Uncached") : sp->service);
+  SADD(sp->res);
+  if (sp->dv) SADD("Dolby Vision");
+  SADD(sp->hdr);
+  SADD(sp->vcodec);
+  SADD(sp->audio);
+  SADD(sp->lang);
+  SADD(sp->source);
+  if (sp->sameRel) SADD(T("Same release"));
+  if (sp->mirrors > 0) {
+    char mb[32], mn[12]; snprintf(mn, sizeof mn, "%d", sp->mirrors);
+    snprintf(mb, sizeof mb, "%s", sp->mirrors == 1 ? T("+1 mirror") : T1("+{n} mirrors", "n", mn));
+    SADD(mb);
+  }
+  #undef SADD
 }
 
 static void layout(void) {
@@ -642,7 +651,7 @@ static void layout(void) {
     int nl = text_wrap_count(nm, LW - 44 - (ico ? ICO + 10 : 0), 2, NM_PX, 700, 0.1f);
     int dl = ds[0] ? text_wrap_count(ds, LW - 44, DS_MAX, DS_PX, 400, 0) : 0;
     S.itemY[i] = y;
-    S.itemH[i] = 16 + (sp ? 38 : 0) + nl * NM_LH + (dl ? 6 + dl * DS_LH : 0) + 16;
+    S.itemH[i] = 16 + (sp ? 32 : 0) + nl * NM_LH + (dl ? 6 + dl * DS_LH : 0) + 16;
     y += S.itemH[i] + 10;
   }
 }
@@ -740,11 +749,10 @@ static void draw_chip_row(float x0, float y, int rtl) {
     float cx = CHIP_X(xs[i], ws[i]), h = 50.0f;
     float nx = f ? nudge_x(&S.nudge) : 0; cx += nx;
     if (!f) {
-      gfx_rrect(cx, y, ws[i], h, 25, cur ? acc_a(0.32f) : RGBA(20, 21, 28, 200));
-      gfx_ring(cx, y, ws[i], h, 25, 1.1f, cur ? acc_a(0.85f) : WHITE_A(36));
+      gfx_rrect(cx, y, ws[i], h, 25, cur ? WHITE_A(34) : WHITE_A(11));
     }
     hit_add(cx, y, ws[i], h, chip_focus, chip_act, i, 0);
-    uint32_t fg = f ? ACC_FG : cur ? WHITE_A(255) : WHITE_A(205);
+    uint32_t fg = f ? ACC_FG : cur ? WHITE_A(250) : WHITE_A(188);
     if (S.chips[i] == -7) {
       icon_draw("restart", cx + (ws[i] - 24) * 0.5f, y + (h - 24) * 0.5f, 24, fg);
     } else {
@@ -819,8 +827,8 @@ static void draw(void) {
   /* ---- Header (Editorial: Eyebrow S1 E1 or Streams -> Bold Title -> Show Subtitle + clamped Watched pill) ---- */
   float y = 38.0f;
   const char *eyeTxt = S.epEyebrow[0] ? S.epEyebrow : T("Streams");
-  uint32_t eyeCol = S.epEyebrow[0] ? (ACC2 | 0xff000000u) : WHITE_A(184);
-  float hw = text_draw(eyeTxt, lx, y + (28 - text_line_height(22)) / 2, 22, 700, eyeCol, 0.3f, LW - 240, al);
+  uint32_t eyeCol = DS_TEXT_2;
+  float hw = text_draw(eyeTxt, lx, y + (28 - text_line_height(22)) / 2, 22, 600, eyeCol, 0.3f, LW - 240, al);
   if (S.spA.v > 0.001f) { gfx_opacity_push(S.spA.v); spinner(rtl ? lx - hw - 14 - 10 : lx + hw + 14 + 10, y + 14); gfx_opacity_pop(); }
   if (S.leftA.v > 0.001f && S.left[0]) {
     float tx = rtl ? lx - hw - 14 - 20 - 12 : lx + hw + 14 + 20 + 12, ty = y + 14 - text_line_height(19) / 2.0f;
@@ -858,24 +866,25 @@ static void draw(void) {
   /* ---- Row 1: Refresh + Addon Filter Pills ---- */
   if (S.nchips > 1) draw_chip_row(x0, CHIPS_Y, rtl);
 
-  /* ---- Row 2: Full-width Accent "Play best for this device" CTA ---- */
+  /* ---- Row 2: Calm Primary "Play best for this device" CTA (solid white focus, elevated matte at rest) ---- */
   if (S.bestPick) {
     float by = S.nchips > 1 ? BEST_Y : CHIPS_Y;
     int fb = S.zone == 3;
     float nx = fb ? nudge_x(&S.nudge) : 0, ny = fb ? nudge_y(&S.nudge) : 0;
     hit_add(x0, by, LW, BEST_H, best_focus, best_act, 0, 0);
     gfx_offset_push(nx, ny);
-    uint32_t cTop = fb ? col_mix(ACC | 0xff000000u, 0xffffffffu, 0.14f) : (ACC | 0xff000000u);
-    uint32_t cBot = fb ? (ACC | 0xff000000u) : col_mix(ACC | 0xff000000u, 0xff000000u, 0.18f);
-    gfx_shadow(x0, by + 10, LW, BEST_H, 18, 28, col_alpha(ACC, fb ? 0.55f : 0.32f));
-    gfx_rrect_v(x0, by, LW, BEST_H, 18, cTop, cBot);
-    gfx_ring(x0, by, LW, BEST_H, 18, fb ? 2.2f : 1.1f, fb ? WHITE_A(230) : WHITE_A(75));
+    uint32_t cBg = fb ? WHITE_A(248) : WHITE_A(18);
+    uint32_t cFg = fb ? RGB(10, 10, 14) : WHITE_A(246);
+    uint32_t cSub = fb ? RGBA(10, 10, 14, 184) : DS_TEXT_2;
+    if (fb) gfx_shadow(x0, by + 8, LW, BEST_H, 16, 22, BLACK_A(110));
+    gfx_rrect(x0, by, LW, BEST_H, 16, cBg);
+    if (!fb) gfx_ring(x0, by, LW, BEST_H, 16, 1.0f, WHITE_A(28));
     float cx0 = rtl ? x0 + LW - 44 : x0 + 44, cy0 = by + BEST_H * 0.5f;
-    gfx_circle(cx0, cy0, 22, col_alpha(ACC_FG, 0.18f));
-    icon_draw("play", cx0 - 11, cy0 - 11, 22, ACC_FG);
-    float tx0 = rtl ? x0 + LW - 82 : x0 + 82, tw = LW - 106;
-    text_draw(T("Play best for this device"), tx0, by + 13, 24, 700, ACC_FG, -0.2f, tw, al);
-    if (S.bestSum[0]) text_draw(S.bestSum, tx0, by + 44, 18, 600, col_alpha(ACC_FG, 0.84f), 0.1f, tw, al);
+    gfx_circle(cx0, cy0, 21, fb ? RGBA(10, 10, 14, 24) : WHITE_A(22));
+    icon_draw("play", cx0 - 10, cy0 - 10, 20, cFg);
+    float tx0 = rtl ? x0 + LW - 80 : x0 + 80, tw = LW - 104;
+    text_draw(T("Play best for this device"), tx0, by + 13, 23, 700, cFg, -0.2f, tw, al);
+    if (S.bestSum[0]) text_draw(S.bestSum, tx0, by + 44, 17, 500, cSub, 0.1f, tw, al);
     gfx_offset_pop();
   }
 
@@ -883,8 +892,8 @@ static void draw(void) {
   if (S.total > 0) {
     float cy = ctrl_y();
     const char *sortLbl = S.sortMode == 1 ? T("Best quality") : S.sortMode == 2 ? T("Smallest") : T("Addon order");
-    float sw = text_width(sortLbl, 19, 700, 0) + 56.0f;
-    if (sw < 170.0f) sw = 170.0f;
+    float sw = text_width(sortLbl, 19, 600, 0) + 54.0f;
+    if (sw < 166.0f) sw = 166.0f;
     if (S.nqb == 0) sw = LW;
     float cx = rtl ? x0 + LW - sw : x0;
     {
@@ -892,11 +901,10 @@ static void draw(void) {
       float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
       hit_add(cx, cy, sw, CTRL_H, ctrl_focus, ctrl_act, 0, 0);
       gfx_offset_push(nx, ny);
-      gfx_rrect(cx, cy, sw, CTRL_H, 14, f ? (ACC | 0xff000000u) : act ? acc_a(0.24f) : RGBA(20, 21, 28, 210));
-      gfx_ring(cx, cy, sw, CTRL_H, 14, f ? 1.8f : 1.1f, f ? WHITE_A(220) : act ? acc_a(0.75f) : WHITE_A(36));
-      uint32_t fg = f ? ACC_FG : act ? WHITE_A(250) : WHITE_A(218);
-      icon_draw("lib_sort", cx + 16, cy + (CTRL_H - 20) * 0.5f, 20, fg);
-      text_draw(sortLbl, cx + 44, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, sw - 54, ALIGN_LEFT);
+      gfx_rrect(cx, cy, sw, CTRL_H, 12, f ? WHITE_A(246) : act ? WHITE_A(30) : WHITE_A(11));
+      uint32_t fg = f ? RGB(10, 10, 14) : act ? WHITE_A(248) : WHITE_A(196);
+      icon_draw("lib_sort", cx + 15, cy + (CTRL_H - 19) * 0.5f, 19, fg);
+      text_draw(sortLbl, cx + 42, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 600, fg, 0, sw - 52, ALIGN_LEFT);
       gfx_offset_pop();
     }
     float fx = rtl ? cx - 10.0f : cx + sw + 10.0f;
@@ -904,20 +912,19 @@ static void draw(void) {
       char ql[32]; qbit_label(S.qBtns[qi], ql, sizeof ql);
       int on = (S.qMask & S.qBtns[qi]) != 0;
       int f = S.zone == 4 && S.ctrlIdx == qi + 1;
-      float qw = text_width(ql, 19, 700, 0) + (on ? 46.0f : 32.0f);
+      float qw = text_width(ql, 19, 600, 0) + (on ? 42.0f : 30.0f);
       float qx = rtl ? fx - qw : fx;
       if ((!rtl && qx + qw > x0 + LW + 2) || (rtl && qx < x0 - 2)) break;
       float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
       hit_add(qx, cy, qw, CTRL_H, ctrl_focus, ctrl_act, qi + 1, 0);
       gfx_offset_push(nx, ny);
-      gfx_rrect(qx, cy, qw, CTRL_H, 14, f ? (ACC | 0xff000000u) : on ? acc_a(0.28f) : RGBA(20, 21, 28, 205));
-      gfx_ring(qx, cy, qw, CTRL_H, 14, f ? 1.8f : 1.1f, f ? WHITE_A(230) : on ? acc_a(0.85f) : WHITE_A(36));
-      uint32_t fg = f ? ACC_FG : on ? WHITE_A(255) : WHITE_A(212);
+      gfx_rrect(qx, cy, qw, CTRL_H, 12, f ? WHITE_A(246) : on ? WHITE_A(32) : WHITE_A(11));
+      uint32_t fg = f ? RGB(10, 10, 14) : on ? WHITE_A(250) : WHITE_A(186);
       if (on) {
-        icon_draw("check", qx + 12, cy + (CTRL_H - 18) * 0.5f, 18, fg);
-        text_draw(ql, qx + 34, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, 0, ALIGN_LEFT);
+        icon_draw("check", qx + 12, cy + (CTRL_H - 17) * 0.5f, 17, fg);
+        text_draw(ql, qx + 33, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 600, fg, 0, 0, ALIGN_LEFT);
       } else {
-        text_draw(ql, qx + qw * 0.5f, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 700, fg, 0, 0, ALIGN_CENTER);
+        text_draw(ql, qx + qw * 0.5f, cy + (CTRL_H - text_line_height(19)) * 0.5f, 19, 600, fg, 0, 0, ALIGN_CENTER);
       }
       gfx_offset_pop();
       fx = rtl ? qx - 8.0f : qx + qw + 8.0f;
@@ -964,23 +971,18 @@ static void draw(void) {
     int isPref = S.sp[i].isPref && S.kind[i] == R_PLAIN;
     int isSpec = S.kind[i] != R_PLAIN;
     if (isSpec) {
-      gfx_rrect(x0, iy + rdy, LW, ih, 18, acc_a(0.18f * fa));
-      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, acc_a(0.55f * fa));
-      gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, acc_a(0.95f * fa));
+      gfx_rrect(x0, iy + rdy, LW, ih, 16, WHITE_A((int)(20 * fa + .5f)));
     } else if (isPref) {
-      gfx_rrect(x0, iy + rdy, LW, ih, 18, RGBA(20, 42, 34, (int)(200 * fa + .5f)));
-      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.2f, RGBA(44, 214, 154, (int)(120 * fa + .5f)));
-      gfx_rrect(rtl ? x0 + LW - 5 : x0, iy + rdy + 14, 5, ih - 28, 2.5f, RGBA(52, 224, 162, (int)(225 * fa + .5f)));
+      gfx_rrect(x0, iy + rdy, LW, ih, 16, WHITE_A((int)(16 * fa + .5f)));
     } else {
-      gfx_rrect(x0, iy + rdy, LW, ih, 18, RGBA(18, 19, 25, (int)(210 * fa + .5f)));
-      gfx_ring(x0, iy + rdy, LW, ih, 18, 1.0f, WHITE_A((int)(30 * fa + .5f)));
+      gfx_rrect(x0, iy + rdy, LW, ih, 16, WHITE_A((int)(11 * fa + .5f)));
     }
   }
   if (S.zone == 0 && S.n) {
     float pdy, pa = row_in(S.idx, S.idx - vis0, now, &pdy);
     gfx_opacity_push(pa * (1 - S.infoK.v));
     gfx_offset_push(x0 + nudge_x(&S.nudge), nudge_y(&S.nudge) + pdy);
-    fpill_draw(&S.pill, 18, 0.97f);
+    fpill_draw(&S.pill, 16, 0.97f);
     gfx_offset_pop(); gfx_opacity_pop();
   }
 
@@ -989,63 +991,41 @@ static void draw(void) {
     if (iy + ih < top && (S.headY[i] < 0 || S.headY[i] + head_h() < top)) continue;
     int g = S.itemGroup[i]; float rdy, fa = row_in(i, i - vis0, now, &rdy);
     if (fa < 1) gfx_opacity_push(fa); if (rdy > 0.01f) gfx_offset_push(0, rdy);
-    if (S.headY[i] >= 0) text_draw(S.groups[g].name, rtl ? lx - 14 : lx + 14, S.headY[i] + 20, 21, 700, WHITE_A(218), 0, LW - 28, al);
+    if (S.headY[i] >= 0) text_draw(S.groups[g].name, rtl ? lx - 14 : lx + 14, S.headY[i] + 20, 20, 600, DS_TEXT_2, 0, LW - 28, al);
     int f = S.zone == 0 && i == S.idx; float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
     hit_add(x0, iy, LW, ih, item_focus, item_act, i, 0);
     const char *nm = S.nm[i]; const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
     const RowSpec *sp = &S.sp[i];
-    float tx = rtl ? lx - 22 + nx : x0 + 22 + nx, ty = iy + 16 + ny; uint32_t nc = f ? ACC_FG : ACC3;
+    float tx = rtl ? lx - 22 + nx : x0 + 22 + nx, ty = iy + 16 + ny; uint32_t nc = f ? ACC_FG : WHITE_A(242);
 
-    /* ---- Top Tech-Badge Strip (Service, 4K UHD, DV, HDR10, HEVC, Audio, Lang, Source, Size) ---- */
+    /* ---- Clean Editorial Spec Line (quiet status dot + typographic specs + right-aligned size) ---- */
     if (sp->hasAny) {
-      float szW = sp->size[0] ? text_width(sp->size, 19, 800, 0) + 16 : 0;
+      char specBuf[256]; build_row_spec_line(sp, specBuf, sizeof specBuf);
+      float szW = sp->size[0] ? text_width(sp->size, 19, 700, 0) + 18.0f : 0.0f;
       float px = rtl ? x0 + LW - 22 + nx : x0 + 22 + nx;
-      float limX = rtl ? x0 + 22 + nx + szW : x0 + LW - 22 + nx - szW;
-      uint32_t fBg = col_alpha(ACC_FG, 0.16f), fBd = col_alpha(ACC_FG, 0.42f);
-      float step;
-      #define ADD_BDG(txt_, bg_, bd_, fg_) do { step = badge_pill(px, ty, limX, rtl, (txt_), (bg_), (bd_), (fg_)); px += rtl ? -step : step; } while (0)
-      if (sp->service[0]) {
-        int isUnc = !strcmp(sp->service, "Uncached");
-        if (sp->cached) ADD_BDG(sp->service, f ? fBg : RGBA(24, 168, 124, 48), f ? fBd : RGBA(52, 211, 153, 150), f ? ACC_FG : RGB(0x6e, 0xe7, 0xb7));
-        else if (isUnc) ADD_BDG(T("Uncached"), f ? fBg : RGBA(217, 119, 6, 44), f ? fBd : RGBA(251, 191, 36, 145), f ? ACC_FG : RGB(0xfb, 0xbf, 0x24));
-        else ADD_BDG(sp->service, f ? fBg : acc_a(0.28f), f ? fBd : acc_a(0.60f), f ? ACC_FG : ACC3);
+      float spMaxW = LW - 44.0f - szW;
+      float cySp = ty + 12.0f;
+      int isUnc = !strcmp(sp->service, "Uncached");
+      if (sp->cached || sp->isPref || isUnc) {
+        uint32_t dotCol = f ? col_alpha(ACC_FG, 0.72f) : isUnc ? RGB(0xe5, 0xa9, 0x3b) : RGB(0x4a, 0xde, 0x80);
+        gfx_circle(rtl ? px - 4.0f : px + 4.0f, cySp, 3.8f, dotCol);
+        px += rtl ? -15.0f : 15.0f;
+        spMaxW -= 15.0f;
       }
-      if (sp->res[0]) {
-        int is4k = sp->resN >= 2160, isFhd = sp->resN == 1080 || sp->resN == 1440;
-        uint32_t bg = f ? fBg : is4k ? RGBA(245, 185, 55, 52) : isFhd ? RGBA(59, 130, 246, 46) : WHITE_A(20);
-        uint32_t bd = f ? fBd : is4k ? RGBA(255, 210, 96, 165) : isFhd ? RGBA(96, 165, 250, 145) : WHITE_A(46);
-        uint32_t fg = f ? ACC_FG : is4k ? RGB(0xff, 0xd6, 0x66) : isFhd ? RGB(0x93, 0xc5, 0xfd) : WHITE_A(225);
-        ADD_BDG(sp->res, bg, bd, fg);
+      if (specBuf[0] && spMaxW > 40.0f) {
+        uint32_t spCol = f ? col_alpha(ACC_FG, 0.78f) : WHITE_A(198);
+        text_draw(specBuf, px, cySp - text_line_height(18) * 0.5f, 18, 600, spCol, 0.1f, spMaxW, al);
       }
-      if (sp->dv) ADD_BDG("Dolby Vision", f ? fBg : RGBA(168, 85, 247, 46), f ? fBd : RGBA(216, 180, 254, 150), f ? ACC_FG : RGB(0xe9, 0xd5, 0xff));
-      if (sp->hdr[0]) ADD_BDG(sp->hdr, f ? fBg : RGBA(234, 179, 8, 38), f ? fBd : RGBA(250, 204, 21, 130), f ? ACC_FG : RGB(0xfd, 0xe0, 0x47));
-      if (sp->vcodec[0]) {
-        int isHevc = !strcmp(sp->vcodec, "HEVC"), isAv1 = !strcmp(sp->vcodec, "AV1");
-        ADD_BDG(sp->vcodec, f ? fBg : isHevc ? RGBA(16, 185, 129, 36) : isAv1 ? RGBA(14, 165, 233, 38) : WHITE_A(18),
-                f ? fBd : isHevc ? RGBA(52, 211, 153, 125) : isAv1 ? RGBA(56, 189, 248, 125) : WHITE_A(44),
-                f ? ACC_FG : isHevc ? RGB(0x6e, 0xe7, 0xb7) : isAv1 ? RGB(0x7d, 0xd3, 0xfc) : WHITE_A(220));
+      if (sp->size[0]) {
+        text_draw(sp->size, rtl ? x0 + 22 + nx : x0 + LW - 22 + nx, cySp - text_line_height(19) * 0.5f, 19, 700, f ? ACC_FG : WHITE_A(238), 0, szW, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
       }
-      if (sp->audio[0]) ADD_BDG(sp->audio, f ? fBg : RGBA(6, 182, 212, 38), f ? fBd : RGBA(103, 232, 249, 130), f ? ACC_FG : RGB(0xa5, 0xf3, 0xfc));
-      if (sp->lang[0]) ADD_BDG(sp->lang, f ? fBg : sp->isPref ? RGBA(16, 185, 129, 64) : WHITE_A(20), f ? fBd : sp->isPref ? RGBA(52, 211, 153, 180) : WHITE_A(48), f ? ACC_FG : sp->isPref ? RGB(0x6c, 0xf5, 0xc2) : WHITE_A(225));
-      if (sp->source[0]) {
-        int isRm = !strcmp(sp->source, "REMUX");
-        ADD_BDG(sp->source, f ? fBg : isRm ? RGBA(20, 184, 166, 46) : WHITE_A(16), f ? fBd : isRm ? RGBA(94, 234, 212, 145) : WHITE_A(42), f ? ACC_FG : isRm ? RGB(0x5e, 0xea, 0xd4) : WHITE_A(212));
-      }
-      if (sp->sameRel) ADD_BDG(T("Same release"), f ? fBg : RGBA(56, 189, 248, 48), f ? fBd : RGBA(125, 211, 252, 160), f ? ACC_FG : RGB(0x7d, 0xd3, 0xfc));
-      if (sp->mirrors > 0) {
-        char mb[32], mn[12]; snprintf(mn, sizeof mn, "%d", sp->mirrors);
-        snprintf(mb, sizeof mb, "%s", sp->mirrors == 1 ? T("+1 mirror") : T1("+{n} mirrors", "n", mn));
-        ADD_BDG(mb, f ? fBg : RGBA(148, 163, 184, 34), f ? fBd : RGBA(148, 163, 184, 120), f ? ACC_FG : RGB(0xcb, 0xd5, 0xe1));
-      }
-      #undef ADD_BDG
-      if (sp->size[0]) text_draw(sp->size, rtl ? x0 + 22 + nx : x0 + LW - 22 + nx, ty + (28 - text_line_height(19)) * 0.5f, 19, 800, f ? ACC_FG : WHITE_A(240), 0, szW, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
-      ty += 38.0f;
+      ty += 32.0f;
     }
 
     if (ico) { icon_draw("play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) * 0.5f + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
-    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) * 0.5f, LW - 44 - (ico ? ICO + 10 : 0), 2, NM_PX, 700, f ? ACC_FG : (ico ? ACC3 : WHITE_A(248)), 0.1f, al, NM_LH);
+    int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) * 0.5f, LW - 44 - (ico ? ICO + 10 : 0), 2, NM_PX, 700, f ? ACC_FG : WHITE_A(246), 0.0f, al, NM_LH);
     ty += nl * NM_LH + 6.0f;
-    if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 22 + nx : x0 + 22 + nx, ty + (DS_LH - text_line_height(DS_PX)) * 0.5f, LW - 44, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(205), 0, al, DS_LH);
+    if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 22 + nx : x0 + 22 + nx, ty + (DS_LH - text_line_height(DS_PX)) * 0.5f, LW - 44, DS_MAX, DS_PX, 400, f ? col_alpha(ACC_FG, 0.78f) : WHITE_A(168), 0, al, DS_LH);
     if (f) {
       float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha;
       if (S.holding || S.info) ha = 0;

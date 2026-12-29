@@ -374,10 +374,9 @@ void xray_tv_draw(void) {
   XRZ.x = x; XRZ.y = y; XRZ.w = W; XRZ.h = Hh; XRZ.n = 0; XRZ.qsH = 0;
   gfx_opacity_push(a);
   gfx_offset_push((H.nudge_x ? H.nudge_x() : 0) * active, (H.nudge_y ? H.nudge_y() : 0) * active);
-  gfx_shadow(x, y + 14, W, Hh, 28, 44, BLACK_A(165));
-  lglass_shell(x, y, W, Hh, 28, DS_FROST_TINT_SOLID, 1);
-  gfx_rrect_v(x, y, W, Hh, 28, WHITE_A(14), WHITE_A(2));
-  gfx_ring(x, y, W, Hh, 28, 1.5f, DS_HAIRLINE_STRONG);
+  gfx_shadow(x, y + 14, W, Hh, 24, 42, BLACK_A(165));
+  gfx_rrect(x, y, W, Hh, 24, RGBA(11, 12, 16, 242));
+  gfx_ring(x, y, W, Hh, 24, 1.0f, WHITE_A(28));
   int rtl = app_rtl();
   float pad = 34, hy = y + 26, icy = hy + 26;
   XRZ.ntab = 0; XRZ.bh = 0;
@@ -497,34 +496,30 @@ void xray_tv_draw(void) {
   }
 
   /* ---- Top Bar ---- */
-  float icx = rtl ? x + W - pad - 22 : x + pad + 22;
-  gfx_circle(icx, icy, 22, col_alpha(ACC, 0.24f));
-  gfx_ring(icx - 22, icy - 22, 44, 44, 22, 1.2f, col_alpha(ACC2, 0.58f));
-  icon_draw("info", icx - 12, icy - 12, 24, ACC2);
+  float icx = rtl ? x + W - pad - 18 : x + pad + 18;
+  icon_draw("info", icx - 13, icy - 13, 26, WHITE_A(190));
   const char *tLbl[5] = { T("Overview & Cast"), T("Scenes"), T("Stream"), T("Parents guide"), T("AI") };
-  float tW[5], tX[5], tabsTot = 0, tH = 44, tY = icy - tH / 2;
-  for (int i = 0; i < 5; i++) { tW[i] = text_width(tLbl[i], 21, 700, 0) + 40; tabsTot += tW[i] + (i ? 10 : 0); }
+  float tW[5], tX[5], tabsTot = 0, tH = 42, tY = icy - tH / 2;
+  for (int i = 0; i < 5; i++) { tW[i] = text_width(tLbl[i], 20, 600, 0) + 36; tabsTot += tW[i] + (i ? 8 : 0); }
   float tabsX0 = rtl ? (XRZ.cx + XRZ.cr + 24) : (XRZ.cx - XRZ.cr - 24 - tabsTot);
   float txCur = tabsX0;
   XRZ.ntab = 5; XRZ.tabY = tY; XRZ.tabH = tH;
   for (int i = 0; i < 5; i++) {
     tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
-    gfx_rrect(txCur, tY, tW[i], tH, tH / 2, WHITE_A(12)); gfx_ring(txCur, tY, tW[i], tH, tH / 2, 1.2f, WHITE_A(28));
-    txCur += tW[i] + 10;
+    gfx_rrect(txCur, tY, tW[i], tH, tH / 2, WHITE_A(10));
+    txCur += tW[i] + 8;
   }
   {
     int tf = XR.zone == 1;
     tween_to(&XR.tabX, tX[XR.tab] - tabsX0, .24f, EASE_OUT);
     float px3 = tabsX0 + XR.tabX.v, pw3 = tW[XR.tab];
-    gfx_rrect(px3, tY, pw3, tH, tH / 2, tf ? ACC : WHITE_A(46));
-    gfx_rrect_v(px3, tY, pw3, tH, tH / 2, WHITE_A(tf ? 42 : 18), WHITE_A(0));
-    gfx_ring(px3, tY, pw3, tH, tH / 2, 1.5f, tf ? WHITE_A(90) : col_alpha(ACC2, 0.72f));
+    gfx_rrect(px3, tY, pw3, tH, tH / 2, tf ? WHITE_A(246) : WHITE_A(32));
   }
   for (int i = 0; i < 5; i++) {
     int on = i == XR.tab, tf = XR.zone == 1;
-    text_draw(tLbl[i], tX[i] + tW[i] / 2, icy - text_line_height(21) / 2.0f, 21, 700, on ? (tf ? ACC_FG : WHITE_A(255)) : WHITE_A(210), 0, 0, ALIGN_CENTER);
+    text_draw(tLbl[i], tX[i] + tW[i] / 2, icy - text_line_height(20) / 2.0f, 20, on ? 700 : 600, on ? (tf ? RGB(10, 10, 14) : WHITE_A(250)) : WHITE_A(185), 0, 0, ALIGN_CENTER);
   }
-  float tx = rtl ? (x + W - pad - 58) : (x + pad + 58);
+  float tx = rtl ? (x + W - pad - 48) : (x + pad + 48);
   float twMax = rtl ? (tx - (tabsX0 + tabsTot) - 22) : (tabsX0 - tx - 22);
   if (twMax < 120) twMax = 120;
   int tal = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
@@ -533,14 +528,14 @@ void xray_tv_draw(void) {
     if (pSeason >= 0) snprintf(epLn, sizeof epLn, "S%d:E%d%s%s", pSeason, pEpisode, pEpTitle[0] ? "  \xc2\xb7  " : "", pEpTitle);
     else snprintf(epLn, sizeof epLn, "E%d%s%s", pEpisode, pEpTitle[0] ? "  \xc2\xb7  " : "", pEpTitle);
   } else if (pYear[0]) snprintf(epLn, sizeof epLn, "%s", pYear);
-  text_draw(pName, tx, hy - 4, 29, 800, WHITE_A(255), -0.3f, twMax, tal);
-  if (epLn[0]) text_draw(epLn, tx, hy + text_line_height(29) + 1, 20, 700, ACC2, 0, twMax, tal);
+  text_draw(pName, tx, hy - 4, 28, 700, WHITE_A(250), -0.3f, twMax, tal);
+  if (epLn[0]) text_draw(epLn, tx, hy + text_line_height(28) + 1, 19, 500, DS_TEXT_2, 0, twMax, tal);
   float divY = hy + 68;
-  gfx_rect(x + pad, divY, W - 2 * pad, 1, WHITE_A(20));
+  gfx_rect(x + pad, divY, W - 2 * pad, 1, WHITE_A(18));
 
   /* ---- TAB 0: Overview & Cast ---- */
   if (XR.tab == 0) {
-    float sy = divY + 14, mx = x + pad, ph2 = 34;
+    float sy = divY + 14, mx = x + pad, ph2 = 30;
     char rating[24] = "", rtStr[40] = "", genStr[140] = "";
     if (pMeta) { const char *ir = js_str(pMeta, "imdbRating", ""); if (ir && *ir && strcmp(ir, "N/A")) snprintf(rating, sizeof rating, "%s", ir); }
     { if (pDur >= 60) { int m = (int)((pDur + 30) / 60); if (m >= 60) snprintf(rtStr, sizeof rtStr, "%dh %dm", m / 60, m % 60); else snprintf(rtStr, sizeof rtStr, "%d min", m); }
@@ -548,41 +543,34 @@ void xray_tv_draw(void) {
     { const cJSON *ga = pMeta ? js_arr(pMeta, "genres") : NULL;
       if (ga && cJSON_GetArraySize(ga) > 0) { size_t o = 0; int k = 0; const cJSON *g; cJSON_ArrayForEach(g, ga) { if (!cJSON_IsString(g) || !g->valuestring[0] || k >= 3 || o + 1 >= sizeof genStr) continue; int w2 = snprintf(genStr + o, sizeof genStr - o, "%s%s", k ? "  \xc2\xb7  " : "", T(g->valuestring)); if (w2 <= 0) break; if ((size_t)w2 >= sizeof genStr - o) { o = sizeof genStr - 1; break; } o += (size_t)w2; k++; } }
       else if (pGenre[0]) snprintf(genStr, sizeof genStr, "%s", T(pGenre)); }
+    int mDrawn = 0;
+    #define XR_MSEP() do { if (mDrawn) { gfx_circle(mx + 12, sy + ph2 * 0.5f, 2.0f, WHITE_A(76)); mx += 24; } mDrawn = 1; } while (0)
     if (rating[0]) {
-      float rw = 18 + 8 + text_width(rating, 19, 800, 0) + 24;
-      gfx_rrect(mx, sy, rw, ph2, ph2 / 2, RGBA(245, 197, 24, 38)); gfx_ring(mx, sy, rw, ph2, ph2 / 2, 1.2f, RGBA(245, 197, 24, 135));
-      icon_draw("star", mx + 10, sy + ph2 / 2 - 9, 18, RGB(0xf5, 0xc5, 0x18));
-      text_draw(rating, mx + 32, sy + (ph2 - text_line_height(19)) / 2, 19, 800, RGB(0xf8, 0xd5, 0x52), 0, 0, ALIGN_LEFT);
-      mx += rw + 10;
+      XR_MSEP();
+      icon_draw("star", mx, sy + ph2 * 0.5f - 8, 16, RGB(0xe5, 0xba, 0x3a));
+      mx += 22 + text_draw(rating, mx + 22, sy + (ph2 - text_line_height(19)) / 2, 19, 700, WHITE_A(242), 0, 0, ALIGN_LEFT);
     }
     if (rtStr[0]) {
-      float rw = text_width(rtStr, 19, 700, 0) + 24;
-      gfx_rrect(mx, sy, rw, ph2, ph2 / 2, WHITE_A(14)); gfx_ring(mx, sy, rw, ph2, ph2 / 2, 1, WHITE_A(28));
-      text_draw(rtStr, mx + rw / 2, sy + (ph2 - text_line_height(19)) / 2, 19, 700, WHITE_A(230), 0, 0, ALIGN_CENTER);
-      mx += rw + 10;
+      XR_MSEP();
+      mx += text_draw(rtStr, mx, sy + (ph2 - text_line_height(19)) / 2, 19, 500, WHITE_A(212), 0, 0, ALIGN_LEFT);
     }
     if (genStr[0]) {
-      float gw = fminf(text_width(genStr, 19, 600, 0) + 24, 340);
-      gfx_rrect(mx, sy, gw, ph2, ph2 / 2, WHITE_A(10)); gfx_ring(mx, sy, gw, ph2, ph2 / 2, 1, WHITE_A(22));
-      text_draw(genStr, mx + gw / 2, sy + (ph2 - text_line_height(19)) / 2, 19, 600, WHITE_A(205), 0, gw - 20, ALIGN_CENTER);
-      mx += gw + 10;
+      XR_MSEP();
+      mx += text_draw(genStr, mx, sy + (ph2 - text_line_height(19)) / 2, 19, 500, DS_TEXT_2, 0, 380, ALIGN_LEFT);
     }
     { int stg = tmdb_stingers(pType, pId);
       if (stg > 0 && mx + 120 < x + W - pad) {
+        XR_MSEP();
         const char *sl = stg == 3 ? T("Mid & Post-credits scenes") : stg == 2 ? T("Post-credits scene") : T("Mid-credits scene");
-        float sw = fminf(18 + 8 + text_width(sl, 18, 800, 0) + 26, (x + W - pad) - mx);
-        gfx_rrect(mx, sy, sw, ph2, ph2 / 2, RGBA(245, 185, 40, 34)); gfx_ring(mx, sy, sw, ph2, ph2 / 2, 1.2f, RGBA(248, 200, 62, 145));
-        icon_draw("star", mx + 10, sy + ph2 / 2 - 9, 18, RGB(0xfb, 0xc7, 0x3b));
-        text_draw(sl, mx + 32, sy + (ph2 - text_line_height(18)) / 2, 18, 800, RGB(0xfd, 0xd8, 0x62), 0, sw - 40, ALIGN_LEFT);
-        mx += sw + 10;
+        icon_draw("star", mx, sy + ph2 * 0.5f - 7.5f, 15, RGB(0xe5, 0xba, 0x3a));
+        mx += 20 + text_draw(sl, mx + 20, sy + (ph2 - text_line_height(18)) / 2, 18, 600, WHITE_A(222), 0, (x + W - pad) - mx - 24, ALIGN_LEFT);
       } }
     { const char *aw = pMeta ? js_str(pMeta, "awards", "") : "";
-      if (aw && *aw && strcmp(aw, "N/A") && mx + 120 < x + W - pad) {
-        float maxAw = (x + W - pad) - mx;
-        float awW = fminf(text_width(aw, 18, 700, 0) + 34, maxAw);
-        gfx_rrect(mx, sy, awW, ph2, ph2 / 2, RGBA(245, 197, 24, 24)); gfx_ring(mx, sy, awW, ph2, ph2 / 2, 1.1f, RGBA(245, 197, 24, 110));
-        text_draw(aw, mx + 16, sy + (ph2 - text_line_height(18)) / 2, 18, 700, RGB(0xf8, 0xd5, 0x52), 0, awW - 28, ALIGN_LEFT);
+      if (aw && *aw && strcmp(aw, "N/A") && mx + 140 < x + W - pad) {
+        XR_MSEP();
+        text_draw(aw, mx, sy + (ph2 - text_line_height(18)) / 2, 18, 500, DS_TEXT_2, 0, (x + W - pad) - mx, ALIGN_LEFT);
       } }
+    #undef XR_MSEP
     const char *ov = NULL;
     if (pVideos && pVid[0]) {
       const cJSON *v; cJSON_ArrayForEach(v, pVideos) {
@@ -617,13 +605,11 @@ void xray_tv_draw(void) {
     if (XR.n > 0 && XR.idx >= XR.n) XR.idx = XR.n - 1;
     float cy0 = divY + 134;
     static XrUpper xCastU; const char *chd = xr_upper(&xCastU, T("Cast"));
-    text_draw(chd, x + pad, cy0, 19, 800, ACC2, 1.8f, 300, ALIGN_LEFT);
+    text_draw(chd, x + pad, cy0, 17, 700, DS_TEXT_3, 1.4f, 300, ALIGN_LEFT);
     if (nc > 0) {
-      char cnt[12]; snprintf(cnt, sizeof cnt, "%d", nc);
-      float cw2 = text_width(cnt, 17, 800, 0) + 18, ch2 = 25, bx2 = x + pad + text_width(chd, 19, 800, 1.8f) + 12;
-      gfx_rrect(bx2, cy0 - 2, cw2, ch2, ch2 / 2, col_alpha(ACC, 0.28f)); gfx_ring(bx2, cy0 - 2, cw2, ch2, ch2 / 2, 1, col_alpha(ACC2, 0.58f));
-      text_draw(cnt, bx2 + cw2 / 2, cy0 - 2 + (ch2 - text_line_height(17)) / 2, 17, 800, ACC2, 0, 0, ALIGN_CENTER);
-      text_draw(T("Press OK for filmography"), x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
+      char cnt[16]; snprintf(cnt, sizeof cnt, "%d", nc);
+      text_draw(cnt, x + pad + text_width(chd, 17, 700, 1.4f) + 12, cy0, 17, 600, WHITE_A(130), 0, 0, ALIGN_LEFT);
+      text_draw(T("Press OK for filmography"), x + W - pad, cy0, 17, 500, DS_TEXT_3, 0, 0, ALIGN_RIGHT);
     }
     float rowY = cy0 + 36, cardW = 216, cardH = 226, gap = 16, vw = W - 2 * pad;
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
@@ -645,10 +631,8 @@ void xray_tv_draw(void) {
         if (i < 12) XRZ.cardX[i] = cx2;
         if (cx2 + cardW < x + pad || cx2 > x + pad + vw) continue;
         int foc = active && XR.zone == 0 && i == XR.idx;
-        gfx_rrect(cx2, rowY, cardW, cardH, 22, foc ? WHITE_A(30) : WHITE_A(10));
-        if (foc) gfx_rrect_v(cx2, rowY, cardW, cardH, 22, WHITE_A(18), WHITE_A(0));
-        gfx_ring(cx2, rowY, cardW, cardH, 22, foc ? 1.8f : 1, foc ? col_alpha(ACC2, 0.85f) : WHITE_A(22));
-        if (foc) gfx_rrect(cx2 + cardW * 0.25f, rowY + cardH + 4, cardW * 0.5f, 4, 2, ACC2);
+        gfx_rrect(cx2, rowY, cardW, cardH, 18, foc ? WHITE_A(28) : WHITE_A(10));
+        if (foc) gfx_ring(cx2, rowY, cardW, cardH, 18, 1.8f, WHITE_A(220));
         float d = 112, px2 = cx2 + (cardW - d) / 2, py2 = rowY + 18;
         GLuint tex = xrCImgs[i][0] ? img_get_shaped(xrCImgs[i], (int)d, (int)d, (int)(d / 2), 2) : 0;
         if (tex) ph_picture(tex, px2, py2, d, d, d / 2, WHITE_A(255));
@@ -709,10 +693,8 @@ void xray_tv_draw(void) {
         if (cx2 + cardW < x + pad || cx2 > x + pad + vw) { if (i < 32) XRZ.cardX[i] = -9999.0f; continue; }
         if (i < 32) XRZ.cardX[i] = cx2;
         int foc = active && XR.zone == 0 && i == XR.idx, on = i == xrSCur;
-        gfx_rrect(cx2, rowY, cardW, cardH, 22, foc ? WHITE_A(30) : on ? col_alpha(ACC, 0.22f) : WHITE_A(10));
-        if (foc || on) gfx_rrect_v(cx2, rowY, cardW, cardH, 22, WHITE_A(16), WHITE_A(0));
-        gfx_ring(cx2, rowY, cardW, cardH, 22, (foc || on) ? 1.8f : 1, foc ? col_alpha(ACC2, 0.90f) : on ? col_alpha(ACC2, 0.65f) : WHITE_A(22));
-        if (foc) gfx_rrect(cx2 + cardW * 0.25f, rowY + cardH + 4, cardW * 0.5f, 4, 2, ACC2);
+        gfx_rrect(cx2, rowY, cardW, cardH, 18, foc ? WHITE_A(28) : on ? WHITE_A(18) : WHITE_A(10));
+        if (foc || on) gfx_ring(cx2, rowY, cardW, cardH, 18, foc ? 1.8f : 1.0f, foc ? WHITE_A(220) : WHITE_A(56));
         char ft[24]; xr_fmt_time(xrSTimes[i], ft, sizeof ft);
         float tw3 = text_width(ft, 20, 800, 0.4f) + 24, th3 = 34;
         gfx_rrect(cx2 + 20, rowY + 20, tw3, th3, th3 / 2, on ? ACC : col_alpha(ACC, 0.24f));

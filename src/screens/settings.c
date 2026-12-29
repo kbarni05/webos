@@ -104,7 +104,7 @@ static const Opt LK_GLOW[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "auro
 static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[] = { { "accent", ACCENT_OPTS, 20, "logo" }, { "ssDelay", SS_OPTS, 5, "5" }, { "clockFormat", CLOCKO, 2, "24" },
   { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" },
   { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" },
-  { "uiFont", LK_FONT, 4, "opensans" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "aurora" } };
+  { "uiFont", LK_FONT, 4, "opensans" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "off" } };
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
@@ -372,7 +372,7 @@ static int sync_opts(void) {
     Setting *ho = &syncS[n++]; set_act(ho, "__handoffGo", lb, ds); ho->raw = 1; ho->sec = "Device handoff";
     set_act(&syncS[n++], "__handoffDismiss", "Dismiss handoff", "Clear the pending resume offer from your other device");
   }
-  set_act(&syncS[n], "__phoneHub", "Phone Companion", "Scan one QR code to search, send links and configure all keys from your phone"); syncS[n++].sec = "Phone companion";
+  set_act(&syncS[n], "__phoneHub", "Phone setup", "Scan one QR code to search, send links and configure keys from your phone"); syncS[n++].sec = "Phone";
   char ss[180]; setsync_status(ss, sizeof ss);
   Setting *cs = &syncS[n++]; set_act(cs, "__cloudSync", T("Cloud settings sync"), setsync_configured() ? ss : T("Google Drive, GitHub Gist or Cloudflare — scan QR to set up")); cs->raw = 1; cs->sec = "Cloud settings sync";
   if (setsync_configured()) {
@@ -461,11 +461,11 @@ static void play_layout(void) {
   subS[n] = pgBase[2]; subS[n++].sec = NULL;
   subS[n] = pgBase[3]; subS[n++].sec = NULL;
   set_count(subS, n);
-  /* Display & Presets: 1-click TV Presets + Typography & glass + Player ambient light + Clock & screensaver */
+  /* Display: Presets + Typography & glass + Player ambient light + Clock & screensaver */
   n = 0;
-  set_act(&dispS[n], "__preOled", "OLED Cinema preset", "Liquid glass, cinema ambient light, 75% HDR subtitles and pixel shift"); dispS[n++].sec = "1-click TV presets";
-  set_act(&dispS[n++], "__preNight", "Night Comfort preset", "30% night dimmer, warm amber filter, 55% HDR subtitles and 60 min sleep timer");
-  set_act(&dispS[n++], "__preEco", "Low-Power TV preset", "Solid panes, fast motion, ambient light and background trailers off");
+  set_act(&dispS[n], "__preOled", "Cinema", "Liquid glass, cinema ambient light, 75% HDR subtitles and pixel shift"); dispS[n++].sec = "Presets";
+  set_act(&dispS[n++], "__preNight", "Night", "30% night dimmer, warm amber filter, 55% HDR subtitles and 60 min sleep timer");
+  set_act(&dispS[n++], "__preEco", "Low power", "Solid panes, fast motion, ambient light and background trailers off");
   for (int i = 0; i < 8; i++) dispS[n++] = dispBase[i];
   dispS[n] = playBase[27]; dispS[n++].sec = NULL; /* secondClock */
   set_count(dispS, n);
@@ -599,7 +599,7 @@ static void build(void) {
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
     set_s(&dispBase[2], "uiGlass", "Glass", "Liquid glass, or solid panes (clearer, and easier on older TVs)", GL, 2, "glass"); }
   { static const Opt MG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
-    set_s(&dispBase[3], "menuGlow", "Menu background glow", "Animated colour aurora behind Settings and Search (separate from player light)", MG, 4, "aurora"); }
+    set_s(&dispBase[3], "menuGlow", "Menu background glow", "Subtle animated glow behind Settings and Search", MG, 4, "off"); }
   { static const Opt AG[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "cinema", "Cinema" }, { "vivid", "Vivid" }, { "warm", "Warm Bias" } };
     set_s(&dispBase[4], "ambientGlow", "Ambient cinema glow", "Scene-reactive cinema ambient light along letterbox and pillarbox bars", AG, 5, "cinema"); dispBase[4].sec = "Player ambient light"; }
   { static const Opt AS[] = { { "calm", "Calm" }, { "balanced", "Balanced" }, { "dynamic", "Dynamic" } };
@@ -622,7 +622,7 @@ static void build(void) {
     { "Customize", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "Customize Home layout, rows, accent & trailers live", "hdemo", NULL, 0, 0, 2 },
     { "Customize", "Player Studio", "ps_picture", "Preview & adjust seek bar, chapters and subtitle look live", "pdemo", NULL, 0, 0, 1 },
     { "Customize", "Appearance", "set_look", "Accent colour, spoilers & trailers", "look", lookS, 6, 0 },
-    { "Customize", "Display & Presets", "st_clock", "1-click TV presets, UI font, glass, ambient light & clock", NULL, dispS, 1, 0 },
+    { "Customize", "Display", "st_clock", "Presets, font, glass, ambient light & clock", NULL, dispS, 1, 0 },
     { "Customize", "Language", "set_lang", "App interface language & regional settings", NULL, langS, nl, 0 },
     { "Sync & Account", "Tracking", "set_trakt", "Trakt, SIMKL, MDBList, AniList, Private Viewing & watch sources", NULL, traktS, 1, 0 },
     { "Sync & Account", "Add-ons & Sources", "set_addon", "Installed addons, health test, metadata priority, torrents & USB", NULL, addonS, na, 0 },
@@ -761,7 +761,7 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
 #define DS_PX 26     /* a setting's description: 26 px on 34 px lines, at most 3 lines */
 #define DS_LH 34.0f
 /* the words under a row: only About's rows and the best stream's (its connection measured) keep them */
-static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || (o >= traktS && o < traktS + sizeof traktS / sizeof *traktS && !is_tcard(o)) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
+static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || (o >= traktS && o < traktS + sizeof traktS / sizeof *traktS && !is_tcard(o)) || !strncmp(o->k, "__pre", 5) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
 static int ds_lines(const Setting *o) { if (!o->ds[0] || !keep_ds(o)) return 0; int n = text_wrap_count(o->raw ? o->ds : T(o->ds), CLW - 48 - right_w(o, 0), 3, DS_PX, 400, 0); return n < 1 ? 1 : n; }
 static unsigned hash_s(const char *s, unsigned h) { while (*s) h = h * 31 + (unsigned char)*s++; return h; }
 /* what a row draws beside its words, measured once: again when the layout is redone, its value or the language
@@ -934,23 +934,23 @@ static int key(int k) {
       if (!strcmp(op->k, "__aiTest")) { ai_test(ai_test_done, NULL); toast(T("Asking the AI\u2026"), 1800, NULL); return 1; }
       if (!strcmp(op->k, "__preOled")) {
         store_set("uiGlass", "glass"); store_set("uiMotion", "full"); store_set("oledDim", "0"); store_set("warmNight", "off");
-        store_set("ambientGlow", "cinema"); store_set("subsHdrBright", "75"); store_set("subsPixelShift", "true"); store_set("menuGlow", "aurora");
-        play_layout(); S.dirty = 1; toast(T("Applied OLED Cinema preset"), 2400, NULL); return 1;
+        store_set("ambientGlow", "cinema"); store_set("subsHdrBright", "75"); store_set("subsPixelShift", "true"); store_set("menuGlow", "off");
+        play_layout(); S.dirty = 1; toast(T("Cinema preset applied"), 2400, NULL); return 1;
       }
       if (!strcmp(op->k, "__preNight")) {
         store_set("oledDim", "30"); store_set("warmNight", "warm"); store_set("ambientGlow", "warm"); store_set("subsHdrBright", "55");
         store_set("subsPixelShift", "true"); store_set("sleepTimer", "60"); store_set("uiMotion", "calm");
-        play_layout(); S.dirty = 1; toast(T("Applied Night Comfort preset"), 2400, NULL); return 1;
+        play_layout(); S.dirty = 1; toast(T("Night preset applied"), 2400, NULL); return 1;
       }
       if (!strcmp(op->k, "__preEco")) {
         store_set("uiGlass", "solid"); store_set("uiMotion", "fast"); store_set("menuGlow", "off"); store_set("ambientGlow", "off");
         store_set("bgTrailer", "false"); store_set("seekPreviews", "false");
-        play_layout(); S.dirty = 1; toast(T("Applied Low-Power TV preset"), 2400, NULL); return 1;
+        play_layout(); S.dirty = 1; toast(T("Low power preset applied"), 2400, NULL); return 1;
       }
       if (!strcmp(op->k, "__phoneHub")) {
         httpd_set_sync_cur(store_root_get("syncUrl", ""), store_root_get("syncCode", ""));
         static char phUrl[256]; if (!httpd_url("", phUrl, sizeof phUrl)) { toast(T("No network address available"), 2500, NULL); return 1; }
-        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Phone Companion"); o.sub = T("Scan with your phone to search, send links and set up keys"); o.url = phUrl; qrcard_show(&o);
+        QrCardOpts o; memset(&o, 0, sizeof o); o.title = T("Phone setup"); o.sub = T("Scan with your phone to search, send links and set up keys"); o.url = phUrl; qrcard_show(&o);
         return 1;
       }
       if (!strcmp(op->k, "__keys")) { settings_open_keys(); return 1; }
@@ -1459,7 +1459,7 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
     R += rtl ? PVR_W + 24 : -(PVR_W + 24); }
   const RowC *rc = i < MAXROWS ? row_c(o, i) : NULL; if (!rc) return;
   int busy = rc->busy, sw = is_switch(o) && !busy; float rw = rc->rw[f ? 1 : 0], tw = CLW - 48 - rw;
-  uint32_t lc = col_mix(o->action ? ACC3 : WHITE_A(255), ACC_FG, fk), dc = col_mix(WHITE_A(199), col_alpha(ACC_FG, 0.85f), fk);
+  uint32_t lc = col_mix(WHITE_A(246), ACC_FG, fk), dc = col_mix(WHITE_A(168), col_alpha(ACC_FG, 0.78f), fk);
   int trk = !strcmp(o->k, "__traktUnlink") || !strcmp(o->k, "__discord") || !strncmp(o->k, "__lang:", 7);
   if (!strncmp(o->k, "__lang:", 7) && !strcmp(o->k + 7, store_get("uiLang", "auto"))) icon_draw("check", rtl ? R : R - 28, y + h / 2 - 14, 28, col_mix(ACC3, ACC_FG, fk)); /* (the language in use) */ if (trk) lc = col_mix(WHITE_A(255), ACC_FG, fk); /* Trakt's rows read like any setting (not the action colour); its mark says whose they are */
   if (!strcmp(o->k, "__homeEdit") && !home_rows_only()) yh_draw(R, y + h / 2, dc, rtl);
@@ -1497,7 +1497,7 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
   else if (!o->action && !o->info) { /* the value, and under it where it stands among its choices: a dot each, the chosen one long (a short track for a long list); one changed with Left / Right slides in from that side and the long dot glides to it */
     const char *vt = rc->vt; int n = o->nopts, ci = -1; for (int j = 0; j < n && ci < 0; j++) if (o->opts && o->opts[j].v && !strcmp(o->opts[j].v, cur_val(o))) ci = j;
     int dots = !o->off && n >= 2 && ci >= 0; float vy = y + h / 2 - 17 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
-    uint32_t vc = o->off ? col_mix(WHITE_A(87), WHITE_A(200), fk) : col_mix(ACC3, ACC_FG, fk);
+    uint32_t vc = o->off ? col_mix(WHITE_A(87), WHITE_A(200), fk) : col_mix(WHITE_A(182), ACC_FG, fk);
     float vx = R; float va = 1, vd = 0;
     if (r->vDir && ve < 0.18f) { float e = ease_apply(EASE_SNAP, ve / 0.18f); va = e; vd = 16 * r->vDir * (1 - e) * (rtl ? -1 : 1); } else if (!r->vDir && ve < 0.2f) va = ease_apply(EASE_CSS_EASE, ve / 0.2f);
     if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 34, 26, font_wt(o, cur_val(o), 600), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
@@ -1571,10 +1571,10 @@ static void draw(void) {
       if (S.optSecY[i] >= 0 && S.optSecY[i] + 34 >= vis0 && S.optSecY[i] <= vis1) {
         const char *st = T(c->opts[i].sec);
         float sy = S.optSecY[i], sx = rtl ? clx + CLW - 24 : clx + 24;
-        float sw = text_width(st, 20, 700, 0.5f);
-        line(st, sx, sy, 28, 20, 700, col_alpha(ACC3, 0.92f), 0.5f, CLW - 48, al);
+        float sw = text_width(st, 18, 600, 0.6f);
+        line(st, sx, sy, 28, 18, 600, WHITE_A(136), 0.6f, CLW - 48, al);
         float lx = rtl ? clx + 24 : clx + 24 + sw + 16, lw = CLW - 48 - sw - 16;
-        if (lw > 32) gfx_rect(lx, sy + 14, lw, 1, WHITE_A(20));
+        if (lw > 32) gfx_rect(lx, sy + 14, lw, 1, WHITE_A(16));
       }
       if (S.optY[i] + S.optH[i] < vis0 || S.optY[i] > vis1) continue; /* only what can be seen */
       float ry = S.optY[i] + S.ra[i].dy.v; int f = inZ && i == S.idx && !wnBtn; /* (What's new holding the focus: no row drawn focused, its highlight hidden, so none drawn in its colours) */

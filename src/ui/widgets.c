@@ -100,27 +100,25 @@ static void extract_imdb_score(const char *ml, char *out, size_t cap) {
 
 static const char *status_label(const char *raw, uint32_t *colOut) {
   if (!raw || !*raw) return "";
-  if (!strcasecmp(raw, "Released")) { if (colOut) *colOut = RGB(0x6e, 0xe7, 0xb7); return T("Released"); }
-  if (!strcasecmp(raw, "Returning Series") || !strcasecmp(raw, "Continuing")) { if (colOut) *colOut = RGB(0x6e, 0xe7, 0xb7); return T("Continuing"); }
-  if (!strcasecmp(raw, "Ended")) { if (colOut) *colOut = WHITE_A(205); return T("Ended"); }
-  if (!strcasecmp(raw, "Canceled") || !strcasecmp(raw, "Cancelled")) { if (colOut) *colOut = RGB(0xf8, 0x71, 0x71); return T("Canceled"); }
+  if (!strcasecmp(raw, "Released")) { if (colOut) *colOut = WHITE_A(196); return T("Released"); }
+  if (!strcasecmp(raw, "Returning Series") || !strcasecmp(raw, "Continuing")) { if (colOut) *colOut = RGB(0x9a, 0xd8, 0xb4); return T("Continuing"); }
+  if (!strcasecmp(raw, "Ended")) { if (colOut) *colOut = WHITE_A(180); return T("Ended"); }
+  if (!strcasecmp(raw, "Canceled") || !strcasecmp(raw, "Cancelled")) { if (colOut) *colOut = RGB(0xe5, 0x98, 0x98); return T("Canceled"); }
   if (!strcasecmp(raw, "Upcoming") || !strcasecmp(raw, "In Production") || !strcasecmp(raw, "Post Production") || !strcasecmp(raw, "Planned")) {
-    if (colOut) *colOut = RGB(0xfb, 0xbf, 0x24); return T("Upcoming");
+    if (colOut) *colOut = RGB(0xe8, 0xc7, 0x7a); return T("Upcoming");
   }
-  if (colOut) *colOut = WHITE_A(215);
+  if (colOut) *colOut = WHITE_A(196);
   return T(raw);
 }
 
-/* Pre-detail hero badge strip matching: [ Type ] · [ Cert | STATUS ] · [ IMDb 8.6 ] · [ LANG ] */
+/* Pre-detail hero metadata line: quiet Apple TV / Criterion editorial strip (1px cert tag · Released · ★ 8.6 · EN) */
 float hero_badges_draw(const Item *it, float x, float y, int align, int px, int withImdb) {
   if (!it || !it->id[0] || live_type(it->type) || !strcmp(it->type, "collection")) return 0.0f;
   const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
   const cJSON *m = sb_meta_cached(it->type, it->id);
 
-  const char *typeTxt = !strcmp(it->type, "series") ? T("Series") : !strcmp(it->type, "movie") ? T("Movie") : "";
   const char *cert = (tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert[0] ? it->cert : (m ? js_str(m, "certification", "") : "");
   const char *stRaw = (tl && tl->status && tl->status[0]) ? tl->status : it->status[0] ? it->status : (m ? js_str(m, "status", "") : "");
-  /* Derive Released/Upcoming from year/released date if no explicit status yet */
   if (!stRaw[0] && m) {
     const char *rel = js_str(m, "released", "");
     if (rel && strlen(rel) >= 10) {
@@ -132,10 +130,8 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
       }
     }
   }
-  uint32_t stCol = WHITE_A(220);
+  uint32_t stCol = WHITE_A(196);
   const char *stTxt = status_label(stRaw, &stCol);
-  char stUp[48] = "";
-  if (stTxt && stTxt[0]) { snprintf(stUp, sizeof stUp, "%s", stTxt); text_upper(stUp, sizeof stUp); }
 
   const char *olRaw = (tl && tl->origLang && tl->origLang[0]) ? tl->origLang : it->origLang[0] ? it->origLang : (m ? js_str(m, "origLang", "") : "");
   char olUp[12] = "";
@@ -147,82 +143,62 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
     if (!imdb[0] && tl && tl->rating > 0.5f) snprintf(imdb, sizeof imdb, "%.1f", tl->rating);
   }
 
-  if (!typeTxt[0] && !cert[0] && !stUp[0] && !imdb[0] && !olUp[0]) return 0.0f;
+  if (!cert[0] && (!stTxt || !stTxt[0]) && !imdb[0] && !olUp[0]) return 0.0f;
 
   float lh = text_line_height(px);
-  float bh = lh + 10.0f; if (bh < 28.0f) bh = 28.0f;
-  float gap = 10.0f;
+  float bh = lh + 6.0f; if (bh < 26.0f) bh = 26.0f;
+  float dotGap = 24.0f;
 
-  /* Cached badge text widths (avoids 6 text_width() calls every 60 FPS frame for the same hero item) */
   static char hbKey[256]; static int hbPx; static unsigned hbIg;
-  static float hbWType, hbWCert, hbWStat, hbWImdbTag, hbWImdbVal, hbWLang;
+  static float hbWCert, hbWStat, hbWImdb, hbWLang;
   char keyNow[256];
-  snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s|%s", typeTxt, cert, stUp, imdb, olUp);
+  snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s", cert, stTxt ? stTxt : "", imdb, olUp);
   if (hbPx != px || hbIg != i18n_gen() || strcmp(hbKey, keyNow)) {
     snprintf(hbKey, sizeof hbKey, "%s", keyNow); hbPx = px; hbIg = i18n_gen();
-    hbWType = typeTxt[0] ? text_width(typeTxt, px, 700, 0.2f) + 20.0f : 0;
-    hbWCert = cert[0] ? text_width(cert, px, 700, 0.2f) : 0;
-    hbWStat = stUp[0] ? text_width(stUp, px - 1, 700, 0.6f) : 0;
-    hbWImdbTag = imdb[0] ? text_width("IMDb", px - 2, 800, -0.3f) + 12.0f : 0;
-    hbWImdbVal = imdb[0] ? text_width(imdb, px, 700, 0) : 0;
-    hbWLang = olUp[0] ? text_width(olUp, px - 1, 700, 0.6f) + 18.0f : 0;
+    hbWCert = cert[0] ? text_width(cert, px - 1, 600, 0.3f) + 14.0f : 0;
+    hbWStat = (stTxt && stTxt[0]) ? text_width(stTxt, px, 500, 0.1f) : 0;
+    hbWImdb = imdb[0] ? (16.0f + 5.0f + text_width(imdb, px, 600, 0)) : 0;
+    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.5f) : 0;
   }
-  float wType = hbWType, wCert = hbWCert, wStat = hbWStat;
-  float wCombo = (wCert > 0 && wStat > 0) ? (wCert + wStat + 36.0f) : (wCert > 0 ? wCert + 20.0f : wStat > 0 ? wStat + 20.0f : 0);
-  float wImdbTag = hbWImdbTag;
-  float wImdb = imdb[0] ? (wImdbTag + 7.0f + hbWImdbVal + 14.0f) : 0;
-  float wLang = hbWLang;
 
   float tot = 0; int cnt = 0;
-  if (wType > 0) { tot += (cnt++ ? gap : 0) + wType; }
-  if (wCombo > 0) { tot += (cnt++ ? gap : 0) + wCombo; }
-  if (wImdb > 0) { tot += (cnt++ ? gap : 0) + wImdb; }
-  if (wLang > 0) { tot += (cnt++ ? gap : 0) + wLang; }
+  if (hbWCert > 0) { tot += (cnt++ ? dotGap : 0) + hbWCert; }
+  if (hbWStat > 0) { tot += (cnt++ ? dotGap : 0) + hbWStat; }
+  if (hbWImdb > 0) { tot += (cnt++ ? dotGap : 0) + hbWImdb; }
+  if (hbWLang > 0) { tot += (cnt++ ? dotGap : 0) + hbWLang; }
   if (tot <= 0) return 0.0f;
 
   if (align == ALIGN_START) align = app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT;
   if (align == ALIGN_END) align = app_rtl() ? ALIGN_LEFT : ALIGN_RIGHT;
   float cx = align == ALIGN_CENTER ? x - tot * 0.5f : align == ALIGN_RIGHT ? x - tot : x;
-  float ty = y + (bh - lh) * 0.5f;
-  float tySm = y + (bh - text_line_height(px - 1)) * 0.5f;
+  float cy = y + bh * 0.5f;
+  float ty = cy - lh * 0.5f;
+  float tySm = cy - text_line_height(px - 1) * 0.5f;
+  int drawn = 0;
+  #define HB_SEP() do { if (drawn) { gfx_circle(cx + dotGap * 0.5f, cy, 2.0f, WHITE_A(82)); cx += dotGap; } drawn = 1; } while (0)
 
-  if (wType > 0) {
-    gfx_rrect(cx, y, wType, bh, 8.0f, RGBA(14, 15, 20, 198));
-    gfx_ring(cx, y, wType, bh, 8.0f, 1.0f, WHITE_A(44));
-    text_draw(typeTxt, cx + 10.0f, ty, px, 700, WHITE_A(235), 0.2f, 0, ALIGN_LEFT);
-    cx += wType + gap;
+  if (hbWCert > 0) {
+    HB_SEP();
+    gfx_ring(cx, y + 1.0f, hbWCert, bh - 2.0f, 5.0f, 1.0f, WHITE_A(64));
+    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 600, WHITE_A(225), 0.3f, 0, ALIGN_CENTER);
+    cx += hbWCert;
   }
-  if (wCombo > 0) {
-    gfx_rrect(cx, y, wCombo, bh, 8.0f, RGBA(14, 15, 20, 208));
-    gfx_ring(cx, y, wCombo, bh, 8.0f, 1.1f, WHITE_A(58));
-    float ix = cx + 10.0f;
-    if (wCert > 0) {
-      text_draw(cert, ix, ty, px, 700, WHITE_A(248), 0.2f, 0, ALIGN_LEFT);
-      ix += wCert;
-    }
-    if (wCert > 0 && wStat > 0) {
-      gfx_rect(ix + 8.0f, y + 6.0f, 1.0f, bh - 12.0f, WHITE_A(64));
-      ix += 16.0f;
-    }
-    if (wStat > 0) {
-      text_draw(stUp, ix, tySm, px - 1, 700, stCol, 0.6f, 0, ALIGN_LEFT);
-    }
-    cx += wCombo + gap;
+  if (hbWStat > 0) {
+    HB_SEP();
+    text_draw(stTxt, cx, ty, px, 500, stCol, 0.1f, 0, ALIGN_LEFT);
+    cx += hbWStat;
   }
-  if (wImdb > 0) {
-    gfx_rrect(cx, y, wImdb, bh, 8.0f, RGBA(14, 15, 20, 208));
-    gfx_ring(cx, y, wImdb, bh, 8.0f, 1.0f, RGBA(245, 197, 24, 115));
-    float ibh = bh - 8.0f;
-    gfx_rrect(cx + 4.0f, y + 4.0f, wImdbTag, ibh, 5.0f, RGB(0xf5, 0xc5, 0x18));
-    text_draw("IMDb", cx + 10.0f, y + (bh - text_line_height(px - 2)) * 0.5f, px - 2, 800, RGB(0, 0, 0), -0.3f, 0, ALIGN_LEFT);
-    text_draw(imdb, cx + 4.0f + wImdbTag + 7.0f, ty, px, 700, WHITE_A(250), 0, 0, ALIGN_LEFT);
-    cx += wImdb + gap;
+  if (hbWImdb > 0) {
+    HB_SEP();
+    icon_draw("star", cx, cy - 7.5f, 15.0f, RGB(0xe5, 0xba, 0x3a));
+    text_draw(imdb, cx + 20.0f, ty, px, 600, WHITE_A(232), 0, 0, ALIGN_LEFT);
+    cx += hbWImdb;
   }
-  if (wLang > 0) {
-    gfx_rrect(cx, y, wLang, bh, 8.0f, RGBA(255, 255, 255, 22));
-    gfx_ring(cx, y, wLang, bh, 8.0f, 1.0f, WHITE_A(52));
-    text_draw(olUp, cx + 9.0f, tySm, px - 1, 700, WHITE_A(232), 0.6f, 0, ALIGN_LEFT);
+  if (hbWLang > 0) {
+    HB_SEP();
+    text_draw(olUp, cx, tySm, px - 1, 600, WHITE_A(168), 0.5f, 0, ALIGN_LEFT);
   }
+  #undef HB_SEP
   return bh;
 }
 
@@ -287,66 +263,40 @@ void ph_text(float x, float y, float w, int n, int px, float lineH, int align) {
   for (int i = 0; i < n; i++) { float bw = (n > 1 && i == n - 1) ? w * 0.58f : w, bx = align == ALIGN_CENTER ? x - bw / 2 : align == ALIGN_RIGHT ? x - bw : x;
     ph_box(bx, y + i * lh + (lh - bh) / 2, bw, bh, bh / 2); }
 }
-/* the app's loading motions: one tapered comet turning on a faint ring (head bright, tail fading) */
+/* Minimal quiet spinner: clean tapered white arc on a subtle track (no glowing halos or trailing sparks) */
 void ui_spinner(float cx, float cy, float r) {
   if (r <= 0.5f) return;
   int wasLive = gfx_live_shapes(1);
-  float th = fmaxf(2.0f, r * 0.24f);
-  float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f, pulse = 0.5f + 0.5f * sinf(ph);
-  gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(32 + (int)(8 * pulse)));
-  int n = (int)(r * 1.5f); if (n < 14) n = 14; if (n > 36) n = 36;
-  float span = 2.35f, rr = r - th * 0.5f, rad = fmaxf(1.25f, th * 0.50f);
-  float ah = ph + span * 0.5f, hx = cx + cosf(ah) * rr, hy = cy + sinf(ah) * rr;
-  gfx_circle(hx, hy, rad * 4.6f, col_alpha(ACC2 | 0xff000000u, 0.055f + 0.030f * pulse)); /* the head's soft halo */
-  gfx_circle(hx, hy, rad * 2.7f, col_alpha(ACC2 | 0xff000000u, 0.120f + 0.050f * pulse));
+  float th = fmaxf(2.0f, r * 0.22f);
+  float ph = (float)fmod(ph_clock() / 1.05, 1.0) * 6.2832f;
+  gfx_ring(cx - r, cy - r, 2 * r, 2 * r, r, th, WHITE_A(28));
+  int n = (int)(r * 1.4f); if (n < 12) n = 12; if (n > 28) n = 28;
+  float span = 2.10f, rr = r - th * 0.5f, rad = fmaxf(1.1f, th * 0.48f);
   for (int i = 0; i < n; i++) {
     float u = (float)i / (float)(n - 1), an = ph - span * 0.5f + span * u;
-    float a = 0.06f + 0.90f * u * u, rd = rad * (0.50f + 0.60f * u);
-    gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rd, col_alpha(ACC2 | 0xff000000u, a));
+    float a = 0.08f + 0.84f * u * u;
+    gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rad, WHITE_A((int)(255 * a)));
   }
-  { float an = ph - span * 0.5f - 0.32f; gfx_circle(cx + cosf(an) * rr, cy + sinf(an) * rr, rad * 0.55f, col_alpha(ACC2 | 0xff000000u, 0.28f + 0.18f * pulse)); } /* a small spark trailing the tail */
-  gfx_circle(hx, hy, rad * 1.12f, WHITE_A((int)(236 + 18 * pulse)));
   gfx_live_shapes(wasLive);
 }
-/* a soft comet gliding along a slim glass rail; p: 0..1 of its turn */
+/* Quiet indeterminate progress bar */
 void ui_loading_bar(float x, float y, float w, float p) {
   if (w <= 2) return;
-  float h = 4.0f, r = h * 0.5f;
-  gfx_rrect(x, y, w, h, r, WHITE_A(30));
-  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(18));
+  float h = 3.5f, r = h * 0.5f;
+  gfx_rrect(x, y, w, h, r, WHITE_A(26));
   p = p - floorf(p);
-  float span = w * 0.46f, travel = w + span, head = x - span + travel * p;
-  float pulse = 0.5f + 0.5f * sinf(p * 6.2832f * 2.0f);
-  float gl = span * 1.30f, gx = head - gl * 0.52f;
-  gfx_clip_push(x, y - 8, w, h + 16);
-  gfx_rrect(gx - span * 0.26f, y - 5.5f, gl + span * 0.52f, h + 11, (h + 11) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.045f + 0.020f * pulse)); /* wide aura */
-  gfx_rrect(gx, y - 3.5f, gl, h + 7, (h + 7) * 0.5f, col_alpha(ACC2 | 0xff000000u, 0.110f + 0.030f * pulse));
-  gfx_rrect_h(head - span, y, span * 0.72f, h, r, col_alpha(ACC2, 0.0f), col_alpha(ACC2, 0.90f));
-  gfx_rrect_h(head - span * 0.28f, y, span * 0.28f, h + 0.5f, r, ACC2, col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.66f));
-  if (w > 20) gfx_rrect(head - span * 0.92f, y + 1.3f, span * 0.42f, 1.3f, 0.65f, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.55f), 0.45f)); /* thin highlight on the tail */
-  gfx_circle(head - 1.5f, y + h * 0.5f, h * 1.55f + 0.45f * pulse, col_alpha(ACC2 | 0xff000000u, 0.16f + 0.06f * pulse)); /* the head's beat halo */
-  gfx_circle(head - 1.5f, y + h * 0.5f, h * 0.80f + 0.55f * pulse, col_alpha(col_mix(ACC2, 0xffffffffu, 0.80f), 0.86f));
-  { float tw = head - span * 0.42f - span * 0.13f * pulse; gfx_circle(tw, y + h * 0.5f, h * 0.30f, col_alpha(col_mix(ACC2, 0xffffffffu, 0.65f), 0.72f)); } /* trailing spark */
+  float span = w * 0.36f, travel = w + span, head = x - span + travel * p;
+  gfx_clip_push(x, y - 2, w, h + 4);
+  gfx_rrect(head - span, y, span, h, r, WHITE_A(210));
   gfx_clip_pop();
 }
-/* the same rail filled to a fraction, its edge softly lit and a quiet gleam moving through it */
+/* Quiet determinate progress bar (flat crisp fill, zero sweeping glare or pulsing dot) */
 void ui_progress_bar(float x, float y, float w, float frac) {
   if (w <= 2) return;
   if (frac < 0) frac = 0; if (frac > 1) frac = 1;
   float h = 4.0f, r = h * 0.5f, fw = w * frac;
   gfx_rrect(x, y, w, h, r, WHITE_A(34));
-  if (w > 6) gfx_rrect(x + 2, y + 1, w - 4, 1.2f, 0.6f, WHITE_A(16));
-  if (fw > 0.5f) {
-    float ph = (float)fmod(ph_clock() / 1.4, 1.0);
-    gfx_rrect_h(x, y, fw, h, r, ACC, ACC2);
-    if (fw > 14) { gfx_clip_push(x, y - 6, fw, h + 12); float sx = x - 48 + (fw + 96) * ph, sw = fminf(72.0f, fw * 0.55f + 18);
-      gfx_rrect_h(sx, y, sw * 0.5f, h, r, WHITE_A(0), WHITE_A(96)); gfx_rrect_h(sx + sw * 0.5f, y, sw * 0.5f, h, r, WHITE_A(96), WHITE_A(0)); gfx_clip_pop(); }
-    if (frac < 0.999f) {
-      float pul = 0.5f + 0.5f * sinf((float)fmod(ph_clock() / 0.9, 1.0) * 6.2832f);
-      gfx_circle(x + fw - 1.5f, y + h * 0.5f, 6.2f + 1.4f * pul, col_alpha(ACC2 | 0xff000000u, 0.24f + 0.08f * pul));
-      gfx_circle(x + fw - 1.5f, y + h * 0.5f, 2.2f, col_mix(ACC2, 0xffffffffu, 0.70f));
-    }
-  }
+  if (fw > 0.5f) gfx_rrect(x, y, fw, h, r, WHITE_A(235));
 }
 /* a picture in its box, or the waiting look under it until it has faded in (the picture's corners are its own) */
 int ph_picture(GLuint tex, float x, float y, float w, float h, float r, uint32_t tint) {
@@ -480,30 +430,21 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
   int rtl = app_rtl(); if (!wide) card_marks(it, rtl ? x + 12 : x + w - 12 - 42, y + 12, rtl ? 1 : -1);
-  /* Pre-detail poster micro-badge: IMDb rating (and cert if cached) in top-leading corner before clicking into Detail */
+  /* Quiet pre-detail poster rating caption (borderless soft pill, rating only so poster art stays clean) */
   if (!wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
     char sc[16] = ""; extract_imdb_score(it->metaLine, sc, sizeof sc);
     const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
     if (!sc[0] && tl && tl->rating > 0.5f) snprintf(sc, sizeof sc, "%.1f", tl->rating);
-    const char *ct = (tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert;
-    if (sc[0] || (ct && ct[0])) {
-      char bd[32];
-      if (sc[0] && ct && ct[0] && strlen(ct) <= 6) snprintf(bd, sizeof bd, "%s \xc2\xb7 %s", sc, ct);
-      else if (sc[0]) snprintf(bd, sizeof bd, "%s", sc);
-      else snprintf(bd, sizeof bd, "%s", ct);
-      float bh = 30.0f, starW = sc[0] ? 18.0f : 0.0f;
-      float maxW = w - 68.0f;
-      float bw = 18.0f + starW + text_width(bd, 17, 700, 0.1f);
-      if (bw > maxW && sc[0] && ct && ct[0]) {
-        snprintf(bd, sizeof bd, "%s", sc);
-        bw = 18.0f + starW + text_width(bd, 17, 700, 0.1f);
-      }
-      if (bw <= maxW) {
-        float bx = rtl ? x + w - 10.0f - bw : x + 10.0f, by = y + 10.0f;
-        gfx_rrect(bx, by, bw, bh, 9.0f, RGBA(9, 9, 11, 212));
-        gfx_ring(bx, by, bw, bh, 9.0f, 1.0f, WHITE_A(40));
-        if (sc[0]) icon_draw("star", bx + 7.0f, by + 7.0f, 16.0f, RGB(0xf5, 0xc5, 0x18));
-        text_draw(bd, bx + 9.0f + starW, by + (bh - text_line_height(17)) * 0.5f, 17, 700, WHITE_A(245), 0.1f, 0, ALIGN_LEFT);
+    const char *ct = (!sc[0]) ? ((tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert) : "";
+    const char *bd = sc[0] ? sc : ct;
+    if (bd && bd[0]) {
+      float bh = 25.0f, starW = sc[0] ? 15.0f : 0.0f;
+      float bw = 14.0f + starW + text_width(bd, 15, 600, 0.1f);
+      if (bw <= w - 68.0f) {
+        float bx = rtl ? x + w - 9.0f - bw : x + 9.0f, by = y + 9.0f;
+        gfx_rrect(bx, by, bw, bh, 7.0f, BLACK_A(154));
+        if (sc[0]) icon_draw("star", bx + 6.0f, by + 6.0f, 13.0f, RGB(0xe5, 0xba, 0x3a));
+        text_draw(bd, bx + 7.0f + starW, by + (bh - text_line_height(15)) * 0.5f, 15, 600, WHITE_A(235), 0.1f, 0, ALIGN_LEFT);
       }
     }
   }
@@ -583,21 +524,15 @@ float lift_begin_z(unsigned long long key, int focused, float hold, float x, flo
   float hk = hold > 0 ? ease_apply(EASE_IN_OUT, hold) : 0, s = (1 + zoom * k) * (1 - 0.04f * hk); /* held: it sinks a little while the line runs */
   gfx_scale_push(s, s, x + w / 2, y + h / 2);
   if (k * liftDim > 0.002f) {
-    gfx_shadow(x, y + 14, w, h, r, 34, BLACK_A((int)(145 * k * liftDim)));
-    gfx_shadow(x, y + 8, w, h, r, 26, col_alpha(ACC | 0xff000000u, 0.22f * k * liftDim));
+    gfx_shadow(x, y + 14, w, h, r, 34, BLACK_A((int)(155 * k * liftDim)));
   }
   return k;
 }
 void lift_end(unsigned long long key, float x, float y, float w, float h, float r) {
   LiftE *e = lift_find(key, 0);
   if (e && e->k.v * liftDim > 0.002f) { float k = e->k.v * liftDim;
-    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(24 * k)), WHITE_A(0)); /* the glass: light from above, faint, in the shape itself */
-    float p = (float)((app_now() - e->t0) / GLARE_DUR);
-    /* the glare's one pass, then it rests, faint, near the far edge for as long as the focus stays: the focused card is
-       plain to see */
-    if (e->on) { float q = ease_apply(EASE_IN_OUT, p < 0 ? 0 : p > 1 ? 1 : p), pos = -0.2f + 1.0f * q, al = 40 * q + 56 * sinf(3.14159f * q); /* soft as it crosses, settling to its faint rest (half what it was: it glared) */
-      gfx_glare(x, y, w, h, r, pos, WHITE_A((int)(al * k))); }
-    if (e->on) { gfx_ring(x, y, w, h, r, 2, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.5f), 0.9f * k)); gfx_ring(x + 2, y + 2, w - 4, h - 4, r > 2 ? r - 2 : 0, 1, WHITE_A((int)(34 * k))); } } /* the selection's thin glassy edge, in the accent's light, as every selector */
+    gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(16 * k)), WHITE_A(0));
+    if (e->on) { gfx_ring(x, y, w, h, r, 2.2f, WHITE_A((int)(232 * k))); } }
   gfx_scale_pop();
 }
 /* a remote key drawn as on the remote, then what it does: OK, Back and Down round, the colour keys a small rounded block

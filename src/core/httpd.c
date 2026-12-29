@@ -94,50 +94,39 @@ static void js(Buf *b, const char *s) { /* a JavaScript string literal; "<" esca
   b_s(b, "\"");
 }
 
-/* ---- the pages (Phone Companion 2.0 PWA: Obsidian OLED, shared nav, POST JSON secrets) ---- */
+/* ---- the pages (Phone setup & search: clean monochrome dark web utility, POST JSON secrets) ---- */
 static void head(Buf *b, const char *title) {
   b_s(b, "<!doctype html><html lang=\""); hx(b, str.lang); b_s(b, "\" dir=\""); b_s(b, str.rtl ? "rtl" : "ltr"); b_s(b, "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
-    "<meta name=\"theme-color\" content=\"#06070a\"><meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">");
-  /* the page in the app's accent (the colour chosen in Settings) */
-  char acc[8], acc2[8], accR[24]; snprintf(acc, sizeof acc, "#%06x", (unsigned)(ACC & 0xffffff)); snprintf(acc2, sizeof acc2, "#%06x", (unsigned)(ACC2 & 0xffffff));
-  snprintf(accR, sizeof accR, "%u,%u,%u", (unsigned)((ACC >> 16) & 255), (unsigned)((ACC >> 8) & 255), (unsigned)(ACC & 255));
-  b_s(b, "<title>"); hx(b, title); b_s(b, " · Stremio Origin 2.0</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, ";--bg:#06070a;--sf:#111217;--sf2:#1a1c24;--bd:rgba(255,255,255,.14);--t2:#aab0bc}"
-    "body{margin:0;background:var(--bg);color:#eaeaef;font:17px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(20px,env(safe-area-inset-top)) 20px max(44px,env(safe-area-inset-bottom));text-align:center}"
-    ".nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%;max-width:540px;margin:4px 0 18px;padding:6px;border-radius:18px;background:rgba(17,18,23,.86);border:1px solid var(--bd);backdrop-filter:blur(14px)}"
-    ".nav a{flex:1;min-width:96px;padding:10px 12px;border-radius:12px;color:#d4d8e2;text-decoration:none;font:700 14px/1.1 inherit;transition:background .15s}.nav a:hover,.nav a.on{background:var(--a);color:#fff}"
-    ".tabs{display:flex;gap:8px;width:100%;max-width:520px;margin:2px 0 10px}.tabs button{flex:1;margin:0;padding:12px 14px;background:var(--sf);border:1px solid var(--bd);color:#d4d8e2;font-size:15px}.tabs button.on{background:var(--a);border-color:transparent;color:#fff}"
-    ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:520px;margin-top:6px}.card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:16px;background:var(--sf);border:1px solid var(--bd);text-decoration:none;color:#eaeaef;transition:border-color .15s,background .15s}.card:hover{background:var(--sf2);border-color:rgba(var(--ar),.65)}.card b{font-size:16px;margin-bottom:3px}.card span{font-size:13px;color:var(--t2)}"
-    "h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}p{margin:0 0 12px;color:var(--t2);max-width:520px;line-height:1.55}a{color:var(--a2);text-underline-offset:3px}a:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}"
-    "input,select,textarea{width:100%;max-width:520px;min-height:52px;box-sizing:border-box;font:18px/1.35 inherit;padding:14px 18px;border-radius:14px;border:1.5px solid var(--bd);background:var(--sf);color:#fff;transition:border-color .16s ease,box-shadow .16s ease}"
-    "input:focus,select:focus,textarea:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(var(--ar),.26);outline:none}"
-    "input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}"
-    "textarea{min-height:130px;resize:vertical}code{background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;font-size:.92em}"
-    "button{margin-top:6px;min-height:48px;font:700 17px/1 inherit;padding:14px 32px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:var(--a);color:#fff;cursor:pointer;transition:transform .15s ease,opacity .15s ease}"
-    "button:hover{opacity:.92}button:active{transform:scale(.98)}button:focus-visible{outline:2px solid #fff;outline-offset:3px}"
+    "<meta name=\"theme-color\" content=\"#08080a\"><meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">");
+  b_s(b, "<title>"); hx(b, title); b_s(b, " · Stremio Origin</title><style>:root{--bg:#08080a;--sf:#121318;--sf2:#1a1c22;--bd:rgba(255,255,255,.10);--t1:#ececf0;--t2:#989ea9}"
+    "body{margin:0;background:var(--bg);color:var(--t1);font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(20px,env(safe-area-inset-top)) 20px max(44px,env(safe-area-inset-bottom));text-align:center;min-height:100vh;box-sizing:border-box}"
+    ".nav{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%;max-width:520px;margin:4px 0 18px;padding:5px;border-radius:14px;background:var(--sf);border:1px solid var(--bd)}"
+    ".nav a{flex:1;min-width:92px;padding:9px 12px;border-radius:10px;color:var(--t2);text-decoration:none;font:600 14px/1.1 inherit;transition:background .15s,color .15s}.nav a:hover{color:var(--t1)}.nav a.on{background:var(--t1);color:#08080a}"
+    ".tabs{display:flex;gap:8px;width:100%;max-width:520px;margin:2px 0 10px}.tabs button{flex:1;margin:0;padding:11px 14px;background:var(--sf);border:1px solid var(--bd);color:var(--t2);font-size:15px}.tabs button.on{background:var(--t1);border-color:transparent;color:#08080a}"
+    ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:520px;margin-top:6px}.card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:14px;background:var(--sf);border:1px solid var(--bd);text-decoration:none;color:var(--t1);transition:background .15s}.card:hover{background:var(--sf2)}.card b{font-size:15px;margin-bottom:3px}.card span{font-size:13px;color:var(--t2)}"
+    "h1{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}p{margin:0 0 12px;color:var(--t2);max-width:520px;line-height:1.55}a{color:var(--t1);text-underline-offset:3px}a:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}"
+    "input,select,textarea{width:100%;max-width:520px;min-height:50px;box-sizing:border-box;font:17px/1.35 inherit;padding:13px 16px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);color:#fff;transition:border-color .16s ease}"
+    "input:focus,select:focus,textarea:focus{border-color:rgba(255,255,255,.45);outline:none}"
+    "textarea{min-height:124px;resize:vertical}code{background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;font-size:.92em}"
+    "button{margin-top:6px;min-height:46px;font:600 16px/1 inherit;padding:13px 28px;border:0;border-radius:12px;background:var(--t1);color:#08080a;cursor:pointer;transition:opacity .15s ease}"
+    "button:hover{opacity:.9}button:focus-visible{outline:2px solid #fff;outline-offset:3px}"
     "small{margin-top:4px;min-height:22px;color:var(--t2);font-size:14px}"
-    "body{position:relative;overflow-x:hidden;min-height:100vh;box-sizing:border-box}body>*{position:relative;z-index:1}"
-    ".g{position:fixed;z-index:0;width:120vmax;height:95vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--ar),.24),rgba(var(--ar),0));will-change:transform}"
-    "#g1{left:-62vmax;top:-48vmax;animation:o1 70s linear infinite}#g2{right:-62vmax;bottom:-48vmax;opacity:.62;animation:o2 90s linear infinite}"
-    "@keyframes o1{0%{transform:rotate(0) translate(6vmax,0)}100%{transform:rotate(360deg) translate(6vmax,0)}}@keyframes o2{0%{transform:rotate(0) translate(-6vmax,0)}100%{transform:rotate(-360deg) translate(-6vmax,0)}}"
-    "#w{position:fixed;inset:0;z-index:0;pointer-events:none}"
-    ".go #w{animation:up .7s cubic-bezier(.3,.7,.3,1)}@keyframes up{0%{transform:none;opacity:1}45%{transform:translateY(-14vh) scale(1.06);opacity:.55}100%{transform:none;opacity:1}}"
-    "@media(prefers-reduced-motion:reduce){.g,.go #w{animation:none!important}input,select,textarea,button{transition:none!important}}"
-    "</style></head><body><div id=\"w\"><div class=\"g\" id=\"g1\"></div><div class=\"g\" id=\"g2\"></div></div>"
+    "</style></head><body>"
     "<nav class=\"nav\" id=\"sbnav\"></nav><script>(function(){var m=location.pathname.match(/^(\\/t\\/[0-9a-f]{16})/i);if(!m)return;var b=m[1],p=location.pathname.slice(b.length)||\"/\";"
-    "var L=[[b,\"Companion\",\"/\"],[b+\"/sync\",\"Cloud Sync\",\"/sync\"],[b+\"/ai\",\"AI\",\"/ai\"],[b+\"/backup\",\"Backup\",\"/backup\"]];"
+    "var L=[[b,\"Search\",\"/\"],[b+\"/sync\",\"Cloud Sync\",\"/sync\"],[b+\"/ai\",\"AI\",\"/ai\"],[b+\"/backup\",\"Backup\",\"/backup\"]];"
     "var n=document.getElementById(\"sbnav\");L.forEach(function(it){var a=document.createElement(\"a\");a.href=it[0];a.textContent=it[1];if(p===it[2])a.className=\"on\";n.appendChild(a);});})();</script>");
 }
 static void stale_page(Buf *b) { /* an old code (the app started again since), or a mistyped address: say so, not a bare error */
   head(b, pt("Search on TV")); b_s(b, "<h1>"); hx(b, pt("This code has changed. Scan the code on your TV again.")); b_s(b, "</h1></body></html>"); }
 static void search_page(Buf *b) {
   head(b, pt("Search on TV"));
-  b_s(b, "<div class=\"tabs\"><button type=\"button\" id=\"t1\" class=\"on\">TV Search &amp; Play</button><button type=\"button\" id=\"t2\">Setup Hub</button></div>");
+  b_s(b, "<div class=\"tabs\"><button type=\"button\" id=\"t1\" class=\"on\">Search &amp; Play</button><button type=\"button\" id=\"t2\">Setup</button></div>");
   b_s(b, "<section id=\"p1\" style=\"width:100%;display:flex;flex-direction:column;align-items:center;gap:10px\"><h1>"); hx(b, pt("Search on your TV")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
   b_s(b, "<input id=\"q\" autofocus autocomplete=\"off\" placeholder=\""); hx(b, pt("Film or series")); b_s(b, "\"><small id=\"s\" role=\"status\" aria-live=\"polite\"></small>");
   /* a playback link: pasted here, it plays on the TV at once (a stream address or a magnet link) */
   b_s(b, "<p style=\"margin-top:20px\">"); hx(b, pt("Or paste your playback link: it plays on the TV right away.")); b_s(b, "</p>");
   b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\" type=\"button\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\" role=\"status\" aria-live=\"polite\"></small></section>");
-  b_s(b, "<section id=\"p2\" style=\"display:none;width:100%;flex-direction:column;align-items:center;gap:8px\"><h1>TV Setup Hub</h1><p>Configure keys, trackers, AI and cloud sync right from your phone.</p><div class=\"grid\" id=\"hubg\"></div></section><script>"
+  b_s(b, "<section id=\"p2\" style=\"display:none;width:100%;flex-direction:column;align-items:center;gap:8px\"><h1>TV Setup</h1><p>Configure keys, trackers, AI and cloud sync from your phone.</p><div class=\"grid\" id=\"hubg\"></div></section><script>"
     "var base=location.pathname.replace(/\\/$/,\"\");"
     "var items=[[\"/tmdb\",\"TMDB API Key\",\"Localized titles, providers & posters\"],[\"/trakt\",\"Trakt Client ID\",\"Ratings, watchlist & scrobbling\"],[\"/tracker?svc=simkl\",\"SIMKL\",\"Two-way watch history & ratings\"],[\"/tracker?svc=mdblist\",\"MDBList\",\"Custom lists & multi-ratings\"],[\"/tracker?svc=anilist\",\"AniList\",\"Anime library & progress sync\"],[\"/ai\",\"AI Assistant\",\"Gemini, OpenAI or local Ollama\"],[\"/sync\",\"Cloud Sync\",\"Encrypted TV ↔ Phone sync\"],[\"/ts\",\"Torrent Server\",\"External stremio-service URL\"],[\"/backup\",\"Backup & Restore\",\"Export or import TV settings JSON\"],[\"/note\",\"Bug Report Note\",\"Attach a note to TV logs\"]];"
     "var g=document.getElementById(\"hubg\");items.forEach(function(it){var a=document.createElement(\"a\");a.className=\"card\";a.href=base+it[0];a.innerHTML=\"<b>\"+it[1]+\"</b><span>\"+it[2]+\"</span>\";g.appendChild(a);});"

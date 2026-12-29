@@ -174,8 +174,10 @@ static const uint32_t ACCENTS[18][4] = {
   { 0x0ea5e9, 0x7dd3fc, 0xbae6fd, 0x0369a1 },
   { 0x3b82f6, 0x93b4ff, 0xc4d6ff, 0x1d4ed8 },
   { 0x6366f1, 0xa5b4fc, 0xc7d2fe, 0x4338ca },
-  { 0x9aa3b5, 0xd3d8e2, 0xeef0f4, 0x525a6c } }; /* (round the wheel, then graphite: a cool glassy grey; purple, the first, is the dynamic modes' default) */
-#define ACC_DEFAULT ACCENTS[0]
+  { 0x9aa3b5, 0xd3d8e2, 0xeef0f4, 0x525a6c } }; /* (round the wheel, then graphite) */
+/* Restrained neutral alabaster default when no title artwork is active (Apple TV / Infuse cinema focus) */
+static const uint32_t ACC_NEUTRAL[4] = { 0xe6e6ec, 0xf6f6fa, 0xc2c6d0, 0x3b3e47 };
+#define ACC_DEFAULT ACC_NEUTRAL
 const uint32_t *settings_accent_rgb(int i) { return ACCENTS[i < 0 ? 0 : i > 17 ? 17 : i]; }
 static const uint32_t TINT_GREY[4] = { 0x9aa6bd, 0xc1c9d8, 0xe1e5ee, 0x5d6880 };
 static uint32_t accFrom[5], accTo[5]; static Timer1 accFade; static int accSet; static float accDur = 0.75f;
@@ -201,13 +203,13 @@ uint32_t acc_a(float a) { return col_alpha(ACC, a); }
 static const char *accent_mode(void) { const char *a = store_get("accent", "logo"); if (!strcmp(a, "duo")) a = "adaptive"; return a; }
 int accent_dynamic(void) { const char *a = accent_mode(); return !strcmp(a, "adaptive") || !strcmp(a, "logo"); }
 static const uint32_t *fixed_accent(void) { const char *a = accent_mode(); for (int i = 0; i < 18; i++) if (!strcmp(a, ACCENT_KEYS[i])) return ACCENTS[i]; return ACCENTS[0]; }
-/* a swatch made usable as an accent: its own hue and character, lightness/saturation brought into range */
+/* a swatch made usable as an accent: its own hue and character, gently restrained so artwork leads */
 static void accent_of(const Swatch *w, const Swatch *w2, uint32_t out[4]) {
-  float s = clampf(w->s * 1.1f, .38f, .92f), h = w->h, l = clampf(w->l, .48f, .64f);
+  float s = clampf(w->s * 0.85f, .24f, .62f), h = w->h, l = clampf(w->l, .50f, .66f);
   out[0] = hsl2rgb(h, s, l) & 0xffffff;
-  if (w2 && w2->ok && fabsf(fmodf(w2->h - h + 540, 360) - 180) > 20) out[1] = hsl2rgb(w2->h, clampf(w2->s * 1.1f, .38f, .92f), clampf(w2->l, .55f, .72f)) & 0xffffff;
-  else out[1] = hsl2rgb(h, s, fminf(.78f, l + .15f)) & 0xffffff;
-  out[2] = hsl2rgb(h, fminf(.9f, s), .86f) & 0xffffff; out[3] = hsl2rgb(h, s, .38f) & 0xffffff;
+  if (w2 && w2->ok && fabsf(fmodf(w2->h - h + 540, 360) - 180) > 20) out[1] = hsl2rgb(w2->h, clampf(w2->s * 0.85f, .24f, .62f), clampf(w2->l, .56f, .72f)) & 0xffffff;
+  else out[1] = hsl2rgb(h, s, fminf(.78f, l + .14f)) & 0xffffff;
+  out[2] = hsl2rgb(h, fminf(.68f, s), .86f) & 0xffffff; out[3] = hsl2rgb(h, s, .38f) & 0xffffff;
 }
 static const Swatch *first_ok(const Palette *p, int withMuted) {
   if (p->vibrant.ok) return &p->vibrant; if (p->light.ok) return &p->light; if (p->dark.ok) return &p->dark;
@@ -1299,13 +1301,13 @@ static int ambGuide; static Tween ambA; static int ambIn;
 void app_ambient_guide(int mode) { ambGuide = mode; }
 /* the phone's words landed: the glows surge in towards the middle and spring back */
 void app_glow_kick(void) { orbs_pulse(ORB_PHONE, 1); }
-/* Menu background aurora glow intensity — cleanly separated from the player's Cinema Ambient Light (ambientGlow) */
+/* Menu background glow intensity — off by default for a pure quiet dark canvas (separate from player ambient light) */
 static float menu_glow_mul(void) {
-  const char *mg = store_get("menuGlow", "aurora");
+  const char *mg = store_get("menuGlow", "off");
   if (!strcmp(mg, "off")) return 0.0f;
-  if (!strcmp(mg, "subtle")) return 0.68f;
-  if (!strcmp(mg, "vivid")) return 1.28f;
-  return 1.0f;
+  if (!strcmp(mg, "subtle")) return 0.55f;
+  if (!strcmp(mg, "vivid")) return 1.15f;
+  return 0.85f;
 }
 static void ambient_draw(void) {
   float mul = ambGuide ? 1.0f : menu_glow_mul();

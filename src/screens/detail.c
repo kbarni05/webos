@@ -1313,18 +1313,16 @@ static void draw(void) {
           rx += (rtl ? -1.0f : 1.0f) * (itemW + 26.0f); used += itemW + 26.0f;
         }
       }
-      /* User's synced 1..10 rating badge right beside IMDb/RT/Meta/Trakt */
+      /* User's synced 1..10 rating inline (borderless, matches IMDb/RT/Meta row) */
       {
         char imR[32]; int ur = (tracking_in_app_rating() && imdb_of(imR, sizeof imR)[0]) ? tracking_user_rating(imR) : 0;
         if (ur > 0) {
           char ub[24]; snprintf(ub, sizeof ub, "%d/10", ur);
-          float uw = 22.0f + text_width(ub, 22, 700, 0) + 16.0f;
+          float uw = 22.0f + text_width(ub, 23, 600, 0);
           if (used + uw <= PAN_IN) {
-            float ux = rtl ? rx - uw : rx, uy = y + (ratRowH - 30.0f) * 0.5f;
-            gfx_rrect(ux, uy, uw, 30.0f, 15.0f, RGBA(245, 197, 24, 38));
-            gfx_ring(ux, uy, uw, 30.0f, 15.0f, 1.0f, RGBA(245, 197, 24, 140));
-            icon_draw("star", ux + 8.0f, uy + 6.0f, 18.0f, RGB(0xf5, 0xc5, 0x18));
-            text_draw(ub, ux + 29.0f, uy + (30.0f - text_line_height(20)) * 0.5f, 20, 700, RGB(0xf5, 0xc5, 0x18), 0, 0, ALIGN_LEFT);
+            float ux = rtl ? rx - uw : rx;
+            icon_draw("star", ux, y + (ratRowH - 18.0f) * 0.5f, 18.0f, RGB(0xe5, 0xba, 0x3a));
+            text_draw(ub, ux + 24.0f, y + (ratRowH - text_line_height(23)) * 0.5f, 23, 600, WHITE_A(245), 0, 0, ALIGN_LEFT);
           }
         }
       }

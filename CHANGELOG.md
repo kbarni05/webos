@@ -1,5 +1,15 @@
 # Changelog (recent releases)
 
+## v2.0.1 — Restrained Cinema UI Refinement
+- **Monochrome Chrome & Quiet Focus (`src/core/app.c`, `src/ui/glass.c`, `src/screens/home_spatial.c`, `src/ui/widgets.c`):**
+  - Switched the default idle accent from neon purple to crisp alabaster (`#E6E6EC` with dark ink), capped dynamic artwork accent saturation (`<= 0.62`), and defaulted `menuGlow` to `off` for a pure `#06070A` Settings/Search canvas (still user-selectable).
+  - Removed cyan prism bounce, warm caustic washes, trailing spinner sparks, colored drop-shadow glows, and animated glare sweeps from glass panels, switches, sliders, poster focus lifts, and Hero CTAs.
+  - Replaced stacked bordered Hero badges with a single inline editorial metadata line (`16+` hairline tag · status · `★` rating · language) and toned poster corner ratings down to borderless soft capsules.
+- **Readable Streams, Player & Settings (`src/screens/streams.c`, `src/screens/player.c`, `src/screens/xray_tv.c`, `src/screens/detail.c`, `src/screens/settings.c`, `src/core/httpd.c`):**
+  - Replaced multicolored per-row stream badge pills, green card outlines, and gradient CTA banners with a single scannable editorial spec line (quiet status dot + middot specs + right-aligned tabular file size) and borderless matte rows with crisp white focus.
+  - Removed nested bordered value pills, cyan underline bars, and circular icon borders from Player **Quick settings**, Audio, Subtitles, and X-Ray trays; fixed inverted dark text on focused quick-setting chips.
+  - Cleaned up Settings section headers, preset row visibility (`keep_ds`), and understated EN/HU phrasing (`Display`, `Presets`, `Cinema` / `Night` / `Low power`, `Quick settings`, `Phone setup`), and stripped animated aurora blobs from the Phone web UI.
+
 ## v2.0.0 — Stremio Origin 2.0
 - **Core Safety & Media Engine 2.0:**
   - Upgraded `best.c` with DD+/Atmos & uncached scoring fixes, `best_dedup_key()` release fingerprinting, 10-minute failover pool (`FPOOL`), and 3.2s quorum early-exit.
