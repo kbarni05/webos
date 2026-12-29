@@ -61,14 +61,14 @@
 #define DS_R_LG   18.0f
 #define DS_R_PILL 999.0f
 
-/* ---- Typography ramp ---- */
-#define DS_T_DISPLAY 64
-#define DS_T_TITLE   38
-#define DS_T_SECTION 25
-#define DS_T_BODY    22
-#define DS_T_CARD    19
-#define DS_T_META    18
-#define DS_T_MICRO   15
+/* ---- Typography ramp (10-foot couch readability for 55-77" TVs at 3-4m) ---- */
+#define DS_T_DISPLAY 68
+#define DS_T_TITLE   42
+#define DS_T_SECTION 29
+#define DS_T_BODY    25
+#define DS_T_CARD    22
+#define DS_T_META    21
+#define DS_T_MICRO   19
 
 /* ---- Unified Obsidian Optics 2.0 components (implemented in src/ui/ds.c) ---- */
 void  ds_surface(float x, float y, float w, float h, float r, int focused);

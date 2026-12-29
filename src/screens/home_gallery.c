@@ -37,23 +37,23 @@ void home_gallery_wide_card(const HomeHostOps *ops, const Item *it, const CardPr
   if (t) ph_picture(t, x, y, cw, ch, 16, WHITE_A(255));
   else card_standin(it, x, y, cw, ch, 16, 1, 0);
   if (cp && cp->left[0]) {
-    float lw0 = text_width(cp->left, 16, 600, 0.1f) + 22, lh0 = 30, bx = rtl ? x + 12 : x + cw - 12 - lw0;
-    gfx_rrect(bx, y + 12, lw0, lh0, 8.0f, 0xCC09090Bu);
-    gfx_ring(bx, y + 12, lw0, lh0, 8.0f, 1.0f, WHITE_A(44));
-    text_draw(cp->left, bx + lw0 * 0.5f, y + 12 + lh0 * 0.5f - text_line_height(16) * 0.5f, 16, 600, DS_TEXT_1, 0.1f, 0, ALIGN_CENTER);
+    float lw0 = text_width(cp->left, 20, 600, 0.1f) + 26, lh0 = 36, bx = rtl ? x + 12 : x + cw - 12 - lw0;
+    gfx_rrect(bx, y + 12, lw0, lh0, 9.0f, 0xD609090Bu);
+    gfx_ring(bx, y + 12, lw0, lh0, 9.0f, 1.0f, WHITE_A(48));
+    text_draw(cp->left, bx + lw0 * 0.5f, y + 12 + lh0 * 0.5f - text_line_height(20) * 0.5f, 20, 600, DS_TEXT_1, 0.1f, 0, ALIGN_CENTER);
   }
   if (it->progress > 0) {
-    ds_progress(x + 16, y + ch - 18, cw - 32.0f, 4.0f, it->progress, ACC2 | 0xff000000u);
+    ds_progress(x + 16, y + ch - 18, cw - 32.0f, 4.5f, it->progress, ACC2 | 0xff000000u);
   }
   if (bold) {
     char ep[24] = "";
     ops->ep_tag(it, ep, sizeof ep);
     if (ep[0]) {
-      float ew = text_width(ep, 14, 700, 0.6f) + 20;
+      float ew = text_width(ep, 18, 700, 0.5f) + 24;
       float ex = rtl ? x + cw - 12 - ew : x + 12;
-      gfx_rrect(ex, y + 12, ew, 28, 7.0f, 0xCC09090Bu);
-      gfx_ring(ex, y + 12, ew, 28, 7.0f, 1.0f, WHITE_A(44));
-      text_draw(ep, ex + ew * 0.5f, y + 26 - text_line_height(14) * 0.5f, 14, 700, DS_TEXT_1, 0.6f, 0, ALIGN_CENTER);
+      gfx_rrect(ex, y + 12, ew, 34, 8.0f, 0xD609090Bu);
+      gfx_ring(ex, y + 12, ew, 34, 8.0f, 1.0f, WHITE_A(48));
+      text_draw(ep, ex + ew * 0.5f, y + 29 - text_line_height(18) * 0.5f, 18, 700, DS_TEXT_1, 0.5f, 0, ALIGN_CENTER);
     }
   }
 }

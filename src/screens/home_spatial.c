@@ -45,12 +45,12 @@ void home_glass_panel(float x, float y, float w, float h, float r, int glazeAlph
 
 /* Clean cinema 10-foot TV pill CTA (luminous alabaster primary, quiet charcoal secondary; icon-only renders as a crisp circle). */
 float home_cta_button(float x, float y, float h, const char *label, const char *icon, int primary, int focused, int rtl) {
-  int px = h >= 52.0f ? 22 : 20;
-  float ic = h >= 52.0f ? 22.0f : 19.0f;
-  float padX = h >= 52.0f ? 26.0f : 23.0f;
+  int px = h >= 58.0f ? 25 : h >= 52.0f ? 23 : 21;
+  float ic = h >= 58.0f ? 25.0f : h >= 52.0f ? 23.0f : 21.0f;
+  float padX = h >= 58.0f ? 28.0f : h >= 52.0f ? 25.0f : 22.0f;
   int hasLbl = (label && label[0]);
   int hasIc = (icon && icon[0]);
-  float gap = (hasIc && hasLbl) ? 10.0f : 0.0f;
+  float gap = (hasIc && hasLbl) ? (h >= 58.0f ? 11.0f : 10.0f) : 0.0f;
   float lw = hasLbl ? text_width(label, px, primary ? 700 : 600, 0) : 0.0f;
   float w = (!hasLbl && hasIc) ? h : (padX * 2.0f + (hasIc ? ic + gap : 0.0f) + lw);
   float bx = rtl ? x - w : x;

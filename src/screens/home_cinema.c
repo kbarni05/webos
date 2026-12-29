@@ -44,13 +44,13 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   float curY = info.y + padY;
   const char *tag = (all || chan) ? T("LIVE") : (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : "";
   if (tag && tag[0]) {
-    float th = 30.0f, tw = text_width(tag, 15, 700, 1.1f) + 24.0f + ((all || chan) ? 14.0f : 0.0f);
+    float th = 38.0f, tw = text_width(tag, 20, 700, 0.8f) + 28.0f + ((all || chan) ? 16.0f : 0.0f);
     if (tw > maxW) tw = maxW;
     float tx0 = rtl ? ix - tw : ix;
-    gfx_rrect(tx0, curY, tw, th, th * 0.5f, RGBA(11, 12, 16, 206));
-    gfx_ring(tx0, curY, tw, th, th * 0.5f, 1.0f, (all || chan) ? RGBA(229, 57, 53, 96) : WHITE_A(40));
-    if (all || chan) gfx_circle(tx0 + 14.0f, curY + th * 0.5f, 4.0f, RGB(0xe5, 0x39, 0x35));
-    text_draw(tag, tx0 + ((all || chan) ? 24.0f : 12.0f), curY + (th - text_line_height(15)) * 0.5f, 15, 700, WHITE_A(246), 1.1f, tw - 24.0f, ALIGN_LEFT);
+    gfx_rrect(tx0, curY, tw, th, th * 0.5f, RGBA(11, 12, 16, 214));
+    gfx_ring(tx0, curY, tw, th, th * 0.5f, 1.0f, (all || chan) ? RGBA(229, 57, 53, 108) : WHITE_A(44));
+    if (all || chan) gfx_circle(tx0 + 16.0f, curY + th * 0.5f, 4.5f, RGB(0xe5, 0x39, 0x35));
+    text_draw(tag, tx0 + ((all || chan) ? 28.0f : 14.0f), curY + (th - text_line_height(20)) * 0.5f, 20, 700, WHITE_A(248), 0.8f, tw - 28.0f, ALIGN_LEFT);
     curY += th + 14.0f;
   }
 
@@ -83,35 +83,35 @@ void home_cinema_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     ops->chan_mark(h, ix, curY, 1.08f, 0, 0);
     curY += 56.0f;
   } else {
-    float fw = ops->facts_draw(ops->board, h->mpL, ix, curY, 22, WHITE_A(222), resume ? maxW - 210.0f : maxW, 1);
-    if (resume) ds_progress(rtl ? ix - fw - 20.0f - 170.0f : ix + fw + 20.0f, curY + text_line_height(22) * 0.5f - 2.0f, 170.0f, 4.0f, h->it->progress, ACC2 | 0xff000000u);
-    curY += text_line_height(22) + 10.0f;
-    { float bdgH = hero_badges_draw(h->it, ix, curY, al, 15, 0); if (bdgH > 0) curY += bdgH + 12.0f; else curY += 8.0f; }
+    float fw = ops->facts_draw(ops->board, h->mpL, ix, curY, 26, WHITE_A(232), resume ? maxW - 210.0f : maxW, 1);
+    if (resume) ds_progress(rtl ? ix - fw - 20.0f - 170.0f : ix + fw + 20.0f, curY + text_line_height(26) * 0.5f - 2.0f, 170.0f, 4.5f, h->it->progress, ACC2 | 0xff000000u);
+    curY += text_line_height(26) + 10.0f;
+    { float bdgH = hero_badges_draw(h->it, ix, curY, al, 20, 0); if (bdgH > 0) curY += bdgH + 12.0f; else curY += 8.0f; }
 
     gfx_rect(info.x + padX, curY, maxW, 1.0f, WHITE_A(28));
-    curY += 18.0f;
+    curY += 16.0f;
 
     if (h->castLine && h->castLine[0]) {
       char cl[240];
       snprintf(cl, sizeof cl, "%s: %s", T("Starring"), h->castLine);
-      text_draw(cl, ix, curY, 19, 400, WHITE_A(182), 0, maxW, al);
-      curY += text_line_height(19) + 14.0f;
+      text_draw(cl, ix, curY, 23, 500, WHITE_A(204), 0, maxW, al);
+      curY += text_line_height(23) + 12.0f;
     }
 
-    float pH = 54.0f;
-    float availDesc = (info.y + info.h - padY - pH - 22.0f) - curY;
+    float pH = 60.0f;
+    float availDesc = (info.y + info.h - padY - pH - 18.0f) - curY;
     int maxLines = (int)(availDesc / tok->heroDescLh);
-    if (maxLines > 5) maxLines = 5;
+    if (maxLines > 4) maxLines = 4;
     if (maxLines >= 1 && h->desc && h->desc[0]) {
       int dn = 0;
       const char *dd = ops->desc_fit_w(h->desc, maxW, maxLines, (int)tok->heroDescPx, 400, &dn);
-      if (dn > 0) text_draw_wrapped(dd, ix, curY, maxW, dn, (int)tok->heroDescPx, 400, WHITE_A(236), 0, al, tok->heroDescLh);
+      if (dn > 0) text_draw_wrapped(dd, ix, curY, maxW, dn, (int)tok->heroDescPx, 400, WHITE_A(240), 0, al, tok->heroDescLh);
     }
   }
   gfx_opacity_pop();
 
   if (!all) {
-    float pH = 54.0f;
+    float pH = 60.0f;
     float pY = info.y + info.h - padY - pH;
     const char *pLb = T(resume ? "Resume" : "Play");
     float pW = home_cta_button(ix, pY, pH, pLb, "play", 1, h->ctaFocus == 0, rtl);
@@ -143,13 +143,13 @@ void home_cinema_card_words(const HomeHostOps *ops, int shape, int idx, const It
   if (lu[0] && !img_failed(lu) && ops->logo_fit(lu, w * 0.56f, h * 0.30f, &lw, &lh, &lt))
     gfx_image(lt, rtl ? sx - lw : sx, y + h - pad - lh, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1);
   else
-    text_draw(card_loc_name(it), sx, y + h - pad - text_line_height(22), 22, 600, DS_TEXT_1, -0.3f, w - 2 * pad, al);
+    text_draw(card_loc_name(it), sx, y + h - pad - text_line_height(26), 26, 600, DS_TEXT_1, -0.3f, w - 2 * pad, al);
   if (shape && idx >= 0 && idx < 10) {
     char nb[8]; snprintf(nb, sizeof nb, "%d", idx + 1);
-    float bw = text_width(nb, 15, 700, 0) + 18.0f;
+    float bw = text_width(nb, 20, 700, 0) + 22.0f;
     float bx = rtl ? x + w - 10.0f - bw : x + 10.0f;
-    gfx_rrect(bx, y + 10.0f, bw, 28.0f, 7.0f, 0xCC09090Bu);
-    gfx_ring(bx, y + 10.0f, bw, 28.0f, 7.0f, 1.0f, WHITE_A(44));
-    text_draw(nb, bx + bw * 0.5f, y + 24.0f - text_line_height(15) * 0.5f, 15, 700, DS_TEXT_1, 0, 0, ALIGN_CENTER);
+    gfx_rrect(bx, y + 10.0f, bw, 34.0f, 8.0f, 0xCC09090Bu);
+    gfx_ring(bx, y + 10.0f, bw, 34.0f, 8.0f, 1.0f, WHITE_A(48));
+    text_draw(nb, bx + bw * 0.5f, y + 27.0f - text_line_height(20) * 0.5f, 20, 700, DS_TEXT_1, 0, 0, ALIGN_CENTER);
   }
 }

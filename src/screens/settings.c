@@ -59,7 +59,7 @@
 #define KEYS_H 446.0f
 #define ACCT_H 150.0f
 #define TC_COLS 2
-#define TC_H 108.0f
+#define TC_H 122.0f
 #define TC_GAP 14.0f
 static int wnBtn; /* About: What's new, beside the update pill, has the focus (Up from the first row) */
 static Tween supK; static int supWant; /* the support row: which code shows (0 the coffee, 1 GitHub); OK turns it over */
@@ -154,22 +154,22 @@ static Setting playS[40], subS[28], dispS[24], syncS[32], lookS[12], langS[44], 
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
-/* the layout, in the web's pixels: the grid is centred, 1600 wide, 150 from the top */
-#define WX 160.0f            /* the grid's left edge */
-#define WY 150.0f
-#define CATW 500.0f          /* the categories */
-#define COLH 810.0f          /* both columns end 120 above the bottom */
-#define PNX (WX + 560)       /* the panel */
-#define PNW 1040.0f
+/* 10-foot couch layout: wider symmetric 1728px grid (96px side margins) for 3-4m TV viewing */
+#define WX 96.0f             /* the grid's left edge */
+#define WY 132.0f
+#define CATW 540.0f          /* the categories */
+#define COLH 856.0f          /* both columns end 92 above the bottom */
+#define PNX (WX + 576)       /* the panel */
+#define PNW 1152.0f
 #define CLX (PNX + 30)       /* inside its padding */
-#define CLY (WY + 34)
-#define CLW 980.0f
-#define CLH (COLH - 34)
-#define PKY (WY + 98)        /* the choices under their heading */
-#define PKH (COLH - 98)
+#define CLY (WY + 32)
+#define CLW 1092.0f
+#define CLH (COLH - 32)
+#define PKY (WY + 104)       /* the choices under their heading */
+#define PKH (COLH - 104)
 #define ROWGAP 4.0f
-#define HEADH 46.0f          /* the heading of the panel: 38 px on a 46 px line */
-#define PIN_H 88.0f          /* pinned panel header: title (46) + live description (30) + breathing gap */
+#define HEADH 52.0f          /* the heading of the panel: 42 px on a 52 px line */
+#define PIN_H 104.0f         /* pinned panel header: title (52) + live description (34) + breathing gap */
 #define BODY_Y (CLY + PIN_H)
 #define BODY_H (CLH - PIN_H)
 
@@ -782,10 +782,10 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
   if (o->action || o->info) return 0;
   char vb[128]; const char *vt = val_text(o, vb, sizeof vb);
   (void)focused; float dw = o->nopts >= 2 ? (o->nopts <= 7 ? (o->nopts - 1) * 11 + 16 : 96) : 0; /* (the dots under the value: as wide as they need) */
-  return 24 + fmaxf(text_width(vt, 26, font_wt(o, cur_val(o), 600), 0), dw) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
+  return 24 + fmaxf(text_width(vt, 29, font_wt(o, cur_val(o), 600), 0), dw) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
 }
-#define DS_PX 26     /* a setting's description: 26 px on 34 px lines, at most 3 lines */
-#define DS_LH 34.0f
+#define DS_PX 28     /* a setting's description: 28 px on 37 px lines, at most 3 lines */
+#define DS_LH 37.0f
 /* the words under a row: only About's rows and the best stream's (its connection measured) keep them */
 static int keep_ds(const Setting *o) { return (o >= supS && o < supS + sizeof supS / sizeof *supS) || (o >= syncS && o < syncS + sizeof syncS / sizeof *syncS) || (o >= traktS && o < traktS + sizeof traktS / sizeof *traktS && !is_tcard(o)) || !strncmp(o->k, "__pre", 5) || !strcmp(o->k, "autoBest") || !strcmp(o->k, "__tserver") || !strcmp(o->k, "__homeEdit") || !strcmp(o->k, "__pstudio") || (!strncmp(o->k, "adOn_", 5) && !strcmp(store_get(o->k, "true"), "false")); }
 static int ds_lines(const Setting *o) { if (!o->ds[0] || !keep_ds(o)) return 0; int n = text_wrap_count(o->raw ? o->ds : T(o->ds), CLW - 48 - right_w(o, 0), 3, DS_PX, 400, 0); return n < 1 ? 1 : n; }
@@ -800,7 +800,7 @@ static const RowC *row_c(const Setting *o, int i) {
   c->o = o; c->lay = layVer; c->lg = i18n_gen(); c->busy = busy; snprintf(c->v, sizeof c->v, "%s", cur ? cur : "");
   c->rw[0] = right_w(o, 0); c->rw[1] = right_w(o, 1); c->nl = ds_lines(o);
   char vb[128]; snprintf(c->vt, sizeof c->vt, "%s", val_text(o, vb, sizeof vb));
-  c->aw = text_width(" \xe2\x80\xba", 26, 600, 0); c->bw = text_width("\xe2\x80\xb9 ", 26, 600, 0); c->vw = text_width(c->vt, 26, font_wt(o, cur_val(o), 600), 0);
+  c->aw = text_width(" \xe2\x80\xba", 29, 600, 0); c->bw = text_width("\xe2\x80\xb9 ", 29, 600, 0); c->vw = text_width(c->vt, 29, font_wt(o, cur_val(o), 600), 0);
   return c;
 }
 /* ---- a setting's own preview: a small screen on the right of its row ----
@@ -811,20 +811,20 @@ static const RowC *row_c(const Setting *o, int i) {
 static double pvFocusAt, pvKindFocusAt[3]; static int pvFocusRow = -1; /* the focused preview row, since when; each scene's own start (kept while it fades back to its still) */
 static void layout(void) {
   S.dirty = 0; layVer++;
-  /* the categories: a group's name (22 px on 28, 30 above, 10 below), rows of 64 with 4 between; Log out under a line */
+  /* the categories: a group's name (25 px on 32, 30 above, 10 below), rows of 72 with 4 between; Log out under a line */
   float y = 0; const char *g = NULL; int k = 2; /* child 1 is the highlight: the entrance delays count from there */
   for (int i = 0; i < ncat; i++) { S.grpY[i] = -1; S.gap[i] = 0;
     if (!g || strcmp(cats[i].g, g)) { if (g) y += cats[i].g[0] ? 30 - ROWGAP : 22 - ROWGAP; g = cats[i].g;
-      if (g[0]) { S.grpY[i] = y; S.grpK[i] = k++; y += 28 + 10; } else { S.gap[i] = 1; S.grpY[i] = y; S.grpK[i] = k++; y += 1 + 18; } }
-    S.catY[i] = y; S.catK[i] = k++; y += 64 + ROWGAP; }
+      if (g[0]) { S.grpY[i] = y; S.grpK[i] = k++; y += 32 + 10; } else { S.gap[i] = 1; S.grpY[i] = y; S.grpK[i] = k++; y += 1 + 18; } }
+    S.catY[i] = y; S.catK[i] = k++; y += 72 + ROWGAP; }
   S.catsH = y - ROWGAP;
-  /* the shown category's settings: the heading, a preview, then the rows (68 at least, 16 above and below the words) */
+  /* the shown category's settings: the heading, a preview, then the rows (76 at least, 16 above and below the words) */
   const Cat *c = &cats[S.shown]; S.prevH = !c->prev ? 0 : !strcmp(c->prev, "pdemo") || !strcmp(c->prev, "hdemo") ? CLW * 9 / 16 + 14 : !strcmp(c->prev, "about") ? about_h() + 14 : !strcmp(c->prev, "look") ? LOOK_H + 6 : !strcmp(c->prev, "keys") ? KEYS_H + 14 : !strcmp(c->prev, "acct") ? ACCT_H + 14 : 210 + 14; /* (the colour's picture sits right on its row) */
   y = 12 + S.prevH; S.optN = c->n < MAXROWS ? c->n : MAXROWS;
   int same = S.raShown == S.shown;
   static RowA old[MAXROWS]; static float oldY[MAXROWS]; int oldN = S.optN0; memcpy(old, S.ra, sizeof old); memcpy(oldY, S.optY, sizeof oldY);
-  for (int i = 0; i < S.optN; i++) { const Setting *o = &c->opts[i]; int nl = ds_lines(o); float h = 16 + 34 + (nl ? 4 + nl * DS_LH : 0) + 16; if (h < 68) h = 68;
-    if (o->sec && o->sec[0]) { if (i > 0) y += 22; S.optSecY[i] = y; y += 34; } else S.optSecY[i] = -1;
+  for (int i = 0; i < S.optN; i++) { const Setting *o = &c->opts[i]; int nl = ds_lines(o); float h = 16 + 38 + (nl ? 6 + nl * DS_LH : 0) + 16; if (h < 76) h = 76;
+    if (o->sec && o->sec[0]) { if (i > 0) y += 24; S.optSecY[i] = y; y += 38; } else S.optSecY[i] = -1;
     if (pv_kind(o) && h < PVR_H + 16) h = PVR_H + 16; /* (a preview row: room for its window, a little more than a row at most) */
     if (!strcmp(o->k, "__support")) h = SUP_H; /* the support row: brief, first in About */
     if (o->danger) y += 19; /* (under a line, as Log out) */
@@ -1027,7 +1027,7 @@ static Tween pnH; /* the panel's height */
 #define GO_PNH ((CLY - WY) + PIN_H + 12 + CLW * 9 / 16 + 30) /* (the picture, and as much under it as beside it) */
 static void tick(float dt) {
   { float want = ncat && cats[S.shown].go ? GO_PNH : fminf(COLH, (CLY - WY) + PIN_H + S.optTot); if (want < 240) want = 240;
-    if (S.zone == 2 && S.cat < ncat && S.idx < cats[S.cat].n && cats[S.cat].opts) want = fminf(COLH, (PKY - WY) + cats[S.cat].opts[S.idx].nopts * 72.0f - 4 + 30); /* (choices open over it: the panel as tall as they are) */ /* (every page: the panel as tall as what it holds, the column's height at most: a longer page scrolls in it) */ tween_set(&pnH, want); (void)dt; } /* (at once: the panel is the page's size the moment it shows, never growing or shrinking in view) */
+    if (S.zone == 2 && S.cat < ncat && S.idx < cats[S.cat].n && cats[S.cat].opts) want = fminf(COLH, (PKY - WY) + cats[S.cat].opts[S.idx].nopts * 80.0f - 4 + 30); /* (choices open over it: the panel as tall as they are) */ /* (every page: the panel as tall as what it holds, the column's height at most: a longer page scrolls in it) */ tween_set(&pnH, want); (void)dt; } /* (at once: the panel is the page's size the moment it shows, never growing or shrinking in view) */
   { extern int welcome_covers(void); int g = ncat ? cats[S.shown].go : 0; if (!welcome_covers()) { if (g != 1) pstudio_demo_free(); if (g != 2) homeedit_demo_free(); } } /* (a big picture only while its page shows; the guide over Settings may be drawing them) */
   ab_tick();
   { static unsigned ph; static char pa[12]; if (profiles_list_hash() != ph || strcmp(pa, profiles_active())) { ph = profiles_list_hash(); snprintf(pa, sizeof pa, "%s", profiles_active()); set_count(profS, prof_opts()); S.dirty = 1; } } /* a profile made, renamed or gone */
@@ -1054,17 +1054,17 @@ static void tick(float dt) {
   for (int i = 0; i < ncat && i < 32; i++) { tween_to(&catFk[i], S.zone == 0 && i == S.cat ? 1 : 0, 0.18f, EASE_CSS_EASE); tween_to(&catCk[i], S.zone != 0 && i == S.cat ? 1 : 0, 0.18f, EASE_CSS_EASE); tween_tick(&catFk[i], dt); tween_tick(&catCk[i], dt); } /* (the categories' colours too) */
   { int kz = S.zone + (best_speed_busy() ? 10 : 0); if (kz != S.keysZone) { S.keysZone = kz; S.keysAt = app_now(); } } /* each new set of key hints fades in */
   /* the categories scroll only as far as the focus needs; the panel keeps the focused row clear of its bottom edge */
-  float cb = S.catY[S.cat] + 64, cy = cb > COLH - 60 ? cb - COLH + 60 : 0; tween_to(&S.catsY, -cy, 0.22f, EASE_CSS_EASE);
-  hl_to(&S.hc, S.catY[S.cat], 64, 1, S.zone == 0 ? (cats[S.cat].out ? RGB(0xc7, 0x5a, 0x5a) : ACC) : WHITE_A(24)); /* the section you are in: a light glass mark, not a dark one */
+  float cb = S.catY[S.cat] + 72, cy = cb > COLH - 64 ? cb - COLH + 64 : 0; tween_to(&S.catsY, -cy, 0.22f, EASE_CSS_EASE);
+  hl_to(&S.hc, S.catY[S.cat], 72, 1, S.zone == 0 ? (cats[S.cat].out ? RGB(0xc7, 0x5a, 0x5a) : ACC) : WHITE_A(24)); /* the section you are in: a light glass mark, not a dark one */
   tween_to(&S.loA, 1, 0.22f, EASE_CSS_EASE); /* (Log out shows who is signed in, at full strength) */
   int oz = S.zone != 0 && S.cat == S.shown && S.idx < S.optN; float oy = 0;
   if (oz) { float b = S.optY[S.idx] + S.optH[S.idx]; if (b > BODY_H - 64) { oy = b - BODY_H + 64; float mx = S.optTot - BODY_H; if (mx < 0) mx = 0; if (oy > mx) oy = mx; } }
   tween_to(&S.optsY, -oy, 0.22f, EASE_CSS_EASE);
   if (S.zone != 1) wnBtn = 0;
-  hlIn = oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].sub ? SUBIN : 0; hl_to(&S.ho, oz ? S.optY[S.idx] : 0, oz ? S.optH[S.idx] : 68, oz && !wnBtn && !(S.idx < cats[S.cat].n && (is_pcard(&cats[S.cat].opts[S.idx]) || is_tcard(&cats[S.cat].opts[S.idx]))), oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].off ? WHITE_A(34) : oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].danger ? RGB(0xc7, 0x5a, 0x5a) : ACC); /* a greyed row: a quiet glass highlight, not the accent */
-  if (S.zone == 2) { const Setting *o = &cats[S.cat].opts[S.idx]; float pb = S.pick * 72.0f + 68, pt = o->nopts * 72.0f - ROWGAP + 28, py = 0;
-    if (pb > PKH - 72) { py = pb - PKH + 72; float mx = pt - PKH; if (mx < 0) mx = 0; if (py > mx) py = mx; }
-    tween_to(&S.pickY, -py, 0.22f, EASE_SNAP); hl_to(&S.hp, S.pick * 72.0f, 68, 1, ACC); }
+  hlIn = oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].sub ? SUBIN : 0; hl_to(&S.ho, oz ? S.optY[S.idx] : 0, oz ? S.optH[S.idx] : 76, oz && !wnBtn && !(S.idx < cats[S.cat].n && (is_pcard(&cats[S.cat].opts[S.idx]) || is_tcard(&cats[S.cat].opts[S.idx]))), oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].off ? WHITE_A(34) : oz && S.idx < cats[S.cat].n && cats[S.cat].opts[S.idx].danger ? RGB(0xc7, 0x5a, 0x5a) : ACC); /* a greyed row: a quiet glass highlight, not the accent */
+  if (S.zone == 2) { const Setting *o = &cats[S.cat].opts[S.idx]; float pb = S.pick * 80.0f + 76, pt = o->nopts * 80.0f - ROWGAP + 28, py = 0;
+    if (pb > PKH - 76) { py = pb - PKH + 76; float mx = pt - PKH; if (mx < 0) mx = 0; if (py > mx) py = mx; }
+    tween_to(&S.pickY, -py, 0.22f, EASE_SNAP); hl_to(&S.hp, S.pick * 80.0f, 76, 1, ACC); }
 }
 /* ---- drawing ---- */
 static float stag(int k) { return k <= 2 ? 0 : k <= 7 ? (k - 2) * 0.03f : k <= 10 ? 0.18f : 0.21f; } /* the entrance stagger by child */
@@ -1429,25 +1429,25 @@ static void draw_tcard(const Setting *o, int i, float x, float y, float w, float
   /* Focus ring / crisp hairline border */
   if (k > 0.01f) gfx_ring(x, y, w, h, 20, 2.4f, col_mix(WHITE_A(80), WHITE_A(250), k));
   else gfx_ring(x, y, w, h, 20, 1.0f, on ? col_alpha(RGB(0x34, 0xd3, 0x99), 0.65f) : WHITE_A(34));
-  /* Leading brand badge (44x44) */
-  float bsz = 44.0f, bx = rtl ? x + w - 20 - bsz : x + 20, by = y + (h - bsz) * 0.5f;
-  gfx_rrect(bx, by, bsz, bsz, 12, col_alpha(ti->accent, svc == TRK_TRAKT ? 0.30f : 0.24f));
-  gfx_ring(bx, by, bsz, bsz, 12, 1.0f, col_alpha(ti->accent, 0.55f));
-  if (svc == TRK_TRAKT) icon_draw("trakt", bx + 9, by + 9, 26, WHITE_A(255));
-  else text_draw(ti->mono, bx + bsz * 0.5f, by + bsz * 0.5f - text_line_height(18) * 0.5f, 18, 800, WHITE_A(248), -0.4f, bsz - 4, ALIGN_CENTER);
+  /* Leading brand badge (48x48) */
+  float bsz = 48.0f, bx = rtl ? x + w - 20 - bsz : x + 20, by = y + (h - bsz) * 0.5f;
+  gfx_rrect(bx, by, bsz, bsz, 13, col_alpha(ti->accent, svc == TRK_TRAKT ? 0.30f : 0.24f));
+  gfx_ring(bx, by, bsz, bsz, 13, 1.0f, col_alpha(ti->accent, 0.55f));
+  if (svc == TRK_TRAKT) icon_draw("trakt", bx + 10, by + 10, 28, WHITE_A(255));
+  else text_draw(ti->mono, bx + bsz * 0.5f, by + bsz * 0.5f - text_line_height(21) * 0.5f, 21, 800, WHITE_A(250), -0.4f, bsz - 4, ALIGN_CENTER);
   /* Brand title + connection status */
   float tx = rtl ? bx - 16 : bx + bsz + 16;
   float tw = w - 20 - bsz - 16 - 48;
-  float lh1 = text_line_height(26), lh2 = text_line_height(19);
+  float lh1 = text_line_height(29), lh2 = text_line_height(22);
   float ty = y + (h - (lh1 + 4 + lh2)) * 0.5f;
-  text_draw(ti->name, tx, ty, 26, 800, WHITE_A(255), -0.4f, tw, al);
+  text_draw(ti->name, tx, ty, 29, 800, WHITE_A(255), -0.4f, tw, al);
   float sy = ty + lh1 + 4;
   if (on) {
     float dotX = rtl ? tx - 5 : tx + 5;
-    gfx_circle(dotX, sy + lh2 * 0.5f, 4.5f, RGB(0x34, 0xd3, 0x99));
-    text_draw(o->ds, rtl ? tx - 16 : tx + 16, sy, 19, 600, WHITE_A(232), 0, tw - 16, al);
+    gfx_circle(dotX, sy + lh2 * 0.5f, 5.0f, RGB(0x34, 0xd3, 0x99));
+    text_draw(o->ds, rtl ? tx - 17 : tx + 17, sy, 22, 600, WHITE_A(238), 0, tw - 17, al);
   } else {
-    text_draw(o->ds, tx, sy, 19, 500, WHITE_A(176), 0, tw, al);
+    text_draw(o->ds, tx, sy, 22, 500, WHITE_A(190), 0, tw, al);
   }
   /* Trailing chevron */
   float chx = rtl ? x + 22 : x + w - 22;
@@ -1495,14 +1495,14 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
   /* the words: changed ones fade in where they stand */
   float tk = since(r->txAt) < 0.3f ? ease_apply(EASE_SNAP, since(r->txAt) / 0.3f) : 1; if (tk < 1) { gfx_opacity_push(tk); gfx_offset_push(0, 5 * (1 - tk)); }
   if (o->sub) { /* joined to the row above: a thin line down from it that turns in towards the words */
-    float d = rtl ? -1 : 1, gx = L + d * 12, ey = y + 16 + 17, rr = 12, top = y - 2, ex = L + d * (SUBIN - 10); uint32_t jc = col_mix(WHITE_A(92), col_alpha(ACC, 0.95f), fk);
+    float d = rtl ? -1 : 1, gx = L + d * 12, ey = y + 16 + 19, rr = 12, top = y - 2, ex = L + d * (SUBIN - 10); uint32_t jc = col_mix(WHITE_A(92), col_alpha(ACC, 0.95f), fk);
     gfx_rrect(gx - 1, top, 2, ey - rr - top, 1, jc);
     for (int k = 0; k <= 14; k++) { float t = k * 1.5708f / 14; gfx_circle(gx + d * (rr - rr * cosf(t)), ey - rr + rr * sinf(t), 1, jc); } /* the turn */
     gfx_rrect(rtl ? ex : gx + rr, ey - 1, fabsf(ex - (gx + d * rr)), 2, 1, jc);
     L += rtl ? -SUBIN : SUBIN; tw -= SUBIN; }
   if (!strcmp(o->k, "__discord")) { disc_badge(rtl ? L - DISC_B : L, y + h / 2 - DISC_B / 2, f); L += rtl ? -(DISC_B + 16) : DISC_B + 16; tw -= DISC_B + 16; } /* Discord's mark before its words */
-  line(o->raw ? o->lb : T(o->lb), L, y + 16, 34, o->sub ? 26 : 28, 600, lc, -0.2f, tw, al);
-  if (o->ds[0] && keep_ds(o)) { text_draw_wrapped(o->raw ? o->ds : T(o->ds), L, y + 16 + 34 + 4 + (DS_LH - text_line_height(DS_PX)) / 2, tw, 3, DS_PX, 400, dc, 0, al, DS_LH); }
+  line(o->raw ? o->lb : T(o->lb), L, y + 16, 38, o->sub ? 28 : 31, 600, lc, -0.2f, tw, al);
+  if (o->ds[0] && keep_ds(o)) { text_draw_wrapped(o->raw ? o->ds : T(o->ds), L, y + 16 + 38 + 6 + (DS_LH - text_line_height(DS_PX)) / 2, tw, 3, DS_PX, 400, dc, 0, al, DS_LH); }
   if (tk < 1) { gfx_offset_pop(); gfx_opacity_pop(); }
   if (busy) { /* testing: the speed so far, large, counting as it comes, and a ring filling over the ~7.6 s with a bright head */
     static float shown; float live = (float)best_speed_live(), k = clampf((float)best_speed_since() / 7.6f, 0, 1); if (live <= 0) shown = 0; else shown += (live - shown) * fminf(1, app_dt() * 5);
@@ -1510,33 +1510,33 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
     for (int d = 0; d < 48; d++) { float an = -1.5708f + d * 6.2832f / 48; gfx_circle(cx + cosf(an) * r, cy + sinf(an) * r, 2.2f, dim); } /* the track */
     float ke = ease_apply(EASE_IN_OUT, k); int nd = (int)(ke * 96); for (int d = 0; d <= nd; d++) { float an = -1.5708f + d * 6.2832f / 96; gfx_circle(cx + cosf(an) * r, cy + sinf(an) * r, 2.6f, ac); }
     { float an = -1.5708f + ke * 6.2832f, pu = 0.5f + 0.5f * sinf((float)app_now() * 7); gfx_circle(cx + cosf(an) * r, cy + sinf(an) * r, 4.5f + 1.5f * pu, ac); } /* its head, breathing */
-    float ux = rtl ? cx + r + 18 : cx - r - 18; const char *un = T("Mbps"); float uw = text_width(un, 22, 600, 0);
-    text_draw(un, ux, cy + 4, 22, 600, f ? col_alpha(ACC_FG, 0.75f) : WHITE_A(160), 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+    float ux = rtl ? cx + r + 18 : cx - r - 18; const char *un = T("Mbps"); float uw = text_width(un, 24, 600, 0);
+    text_draw(un, ux, cy + 4, 24, 600, f ? col_alpha(ACC_FG, 0.75f) : WHITE_A(170), 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
     char nb[16]; if (shown > 0) snprintf(nb, sizeof nb, shown < 10 ? "%.1f" : "%.0f", shown); else snprintf(nb, sizeof nb, "%s", (int)(app_now() * 3) % 3 == 0 ? "\xc2\xb7" : (int)(app_now() * 3) % 3 == 1 ? "\xc2\xb7\xc2\xb7" : "\xc2\xb7\xc2\xb7\xc2\xb7");
-    float nx2 = rtl ? ux + uw + 8 : ux - uw - 8; text_draw(nb, nx2, cy - text_line_height(44) / 2 - 2, 44, 800, f ? ACC_FG : WHITE_A(255), -0.5f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT); }
+    float nx2 = rtl ? ux + uw + 8 : ux - uw - 8; text_draw(nb, nx2, cy - text_line_height(46) / 2 - 2, 46, 800, f ? ACC_FG : WHITE_A(255), -0.5f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT); }
   else if (sw) { /* a glass switch: on a focused (accent) row the track turns white glass and the knob takes the accent */
     float sx = rtl ? R : R - 64, sy = y + h / 2 - 18, kk = r->swK.v, kc = r->swC.v; /* the knob goes right when on, in either direction (as the page) */
     lglass_switch(sx, sy, 64, 36, kk, kc, f); /* glass, as the bar and the player */
     if (!strcmp(o->k, "seekPreviews")) { /* the previews' hint, in front of the switch: where they come from (debrid links, never a torrent on a TV) */
-      const char *hn = T("Debrid only"); float used = text_width(o->raw ? o->lb : T(o->lb), 28, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? R + 64 + 22 : R - 64 - 22;
-      if (room > 120) line(hn, hx, y + h / 2 - 17, 34, 22, 500, col_mix(WHITE_A(150), col_alpha(ACC_FG, 0.8f), fk), 0, room, rtl ? ALIGN_LEFT : ALIGN_RIGHT); } }
+      const char *hn = T("Debrid only"); float used = text_width(o->raw ? o->lb : T(o->lb), 31, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? R + 64 + 22 : R - 64 - 22;
+      if (room > 120) line(hn, hx, y + h / 2 - 19, 38, 25, 500, col_mix(WHITE_A(162), col_alpha(ACC_FG, 0.8f), fk), 0, room, rtl ? ALIGN_LEFT : ALIGN_RIGHT); } }
   else if (!o->action && !o->info) { /* the value, and under it where it stands among its choices: a dot each, the chosen one long (a short track for a long list); one changed with Left / Right slides in from that side and the long dot glides to it */
     const char *vt = rc->vt; int n = o->nopts, ci = -1; for (int j = 0; j < n && ci < 0; j++) if (o->opts && o->opts[j].v && !strcmp(o->opts[j].v, cur_val(o))) ci = j;
-    int dots = !o->off && n >= 2 && ci >= 0; float vy = y + h / 2 - 17 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
-    uint32_t vc = o->off ? col_mix(WHITE_A(87), WHITE_A(200), fk) : col_mix(WHITE_A(182), ACC_FG, fk);
+    int dots = !o->off && n >= 2 && ci >= 0; float vy = y + h / 2 - 19 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
+    uint32_t vc = o->off ? col_mix(WHITE_A(96), WHITE_A(205), fk) : col_mix(WHITE_A(196), ACC_FG, fk);
     float vx = R; float va = 1, vd = 0;
     if (r->vDir && ve < 0.18f) { float e = ease_apply(EASE_SNAP, ve / 0.18f); va = e; vd = 16 * r->vDir * (1 - e) * (rtl ? -1 : 1); } else if (!r->vDir && ve < 0.2f) va = ease_apply(EASE_CSS_EASE, ve / 0.2f);
-    if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 34, 26, font_wt(o, cur_val(o), 600), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
+    if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 38, 29, font_wt(o, cur_val(o), 600), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
     if (dots) { if (!r->dotOn) { r->dotOn = 1; r->dotP = (float)ci; } r->dotP += (ci - r->dotP) * fminf(1, app_dt() * 16); if (fabsf(ci - r->dotP) < 0.002f) r->dotP = (float)ci;
-      uint32_t on = col_mix(ACC3, ACC_FG, fk), offc = col_mix(WHITE_A(56), col_alpha(ACC_FG, 0.3f), fk); float dy = y + h / 2 + 13;
+      uint32_t on = col_mix(ACC3, ACC_FG, fk), offc = col_mix(WHITE_A(56), col_alpha(ACC_FG, 0.3f), fk); float dy = y + h / 2 + 15;
       if (n <= 7) { float dw = 6, lw = 16, g = 5, tot = (n - 1) * (dw + g) + lw, x0 = rtl ? R : R - tot, xx = 0;
         for (int j = 0; j < n; j++) { float k = fmaxf(0, 1 - fabsf(j - r->dotP)), w = dw + (lw - dw) * k, dx = rtl ? x0 + tot - xx - w : x0 + xx; gfx_rrect(dx, dy, w, 6, 3, col_mix(offc, on, k)); xx += w + g; } } /* (right to left: the first choice on the right) */
       else { float tw2 = 96, x0 = rtl ? R : R - tw2, th = fmaxf(14, tw2 / n), k = r->dotP / (n - 1), tx = rtl ? x0 + (tw2 - th) * (1 - k) : x0 + (tw2 - th) * k;
         gfx_rrect(x0, dy + 1.5f, tw2, 3, 1.5f, offc); gfx_rrect(tx, dy + 0.5f, th, 5, 2.5f, on); } } /* (a long list: a short track, its place on it) */
     { /* a brief hint in front of the value: Audio's Original (what it does) */
       const char *hn = !strcmp(o->k, "defaultAudioTrack") && !strcmp(cur_val(o), "orig") ? T("Each film in its own language") : NULL;
-      if (hn) { float used = text_width(o->raw ? o->lb : T(o->lb), 28, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? vx + vw + 22 : vx - vw - 22;
-      if (room > 120) { if (va < 1) gfx_opacity_push(va); line(hn, hx, vy, 34, 22, 500, col_mix(WHITE_A(150), col_alpha(ACC_FG, 0.8f), fk), 0, room, ar); if (va < 1) gfx_opacity_pop(); } } } /* (it comes and goes with the value) */
+      if (hn) { float used = text_width(o->raw ? o->lb : T(o->lb), 31, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? vx + vw + 22 : vx - vw - 22;
+      if (room > 120) { if (va < 1) gfx_opacity_push(va); line(hn, hx, vy, 38, 25, 500, col_mix(WHITE_A(162), col_alpha(ACC_FG, 0.8f), fk), 0, room, ar); if (va < 1) gfx_opacity_pop(); } } } /* (it comes and goes with the value) */
     }
 }
 static void draw(void) {
@@ -1550,20 +1550,20 @@ static void draw(void) {
   for (int i = 0; i < ncat; i++) { const Cat *c = &cats[i];
     if (S.grpY[i] >= 0) { float d = et - stag(S.grpK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e > 0.001f) { gfx_opacity_push(e);
       if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(34));
-      else line(T(c->g), rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 28, 22, 700, WHITE_A(182), 0.3f, CATW - 40, al);
+      else line(T(c->g), rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 32, 25, 700, WHITE_A(194), 0.3f, CATW - 40, al);
       gfx_opacity_pop(); } }
     float d = et - stag(S.catK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e <= 0.001f) continue;
     int f = S.zone == 0 && i == S.cat, cur = i == S.cat && !f; float y = S.catY[i] + 10 * (1 - e), nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
-    if (S.zone != 2) hit_add(cx, S.catY[i], CATW, 64, cat_focus, NULL, i, 0);
+    if (S.zone != 2) hit_add(cx, S.catY[i], CATW, 72, cat_focus, NULL, i, 0);
     float cf = i < 32 ? catFk[i].v : f, cc2 = i < 32 ? catCk[i].v : cur; (void)cur; /* (eased: the colours turn as the highlight moves) */
-    uint32_t tc = c->out ? col_mix(RGB(0xef, 0x8f, 0x8a), WHITE_A(255), cf) : col_mix(col_mix(WHITE_A(204), WHITE_A(255), cc2), ACC_FG, cf);
-    uint32_t ic = c->out ? tc : col_mix(col_mix(WHITE_A(140), ACC3, cc2), ACC_FG, cf);
+    uint32_t tc = c->out ? col_mix(RGB(0xef, 0x8f, 0x8a), WHITE_A(255), cf) : col_mix(col_mix(WHITE_A(212), WHITE_A(255), cc2), ACC_FG, cf);
+    uint32_t ic = c->out ? tc : col_mix(col_mix(WHITE_A(152), ACC3, cc2), ACC_FG, cf);
     gfx_opacity_push(e);
-    icon_draw(c->ic, (rtl ? cx + CATW - 20 - 30 : cx + 20) + nx, y + 17 + ny, 30, ic);
+    icon_draw(c->ic, (rtl ? cx + CATW - 20 - 34 : cx + 20) + nx, y + 19 + ny, 34, ic);
     int hasDot = (c->opts == supS && update_avail()) || (c->opts == syncS && setsync_configured());
-    line(T(c->lb), (rtl ? cx + CATW - 70 : cx + 70) + nx, y + ny, 64, 27, 600, tc, -0.2f, CATW - 90 - (hasDot ? 30 : 0), al);
-    if (c->opts == supS && update_avail()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 32 + ny, 5, f ? ACC_FG : ACC2); /* an update is waiting */
-    else if (c->opts == syncS && setsync_configured()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 32 + ny, 5, f ? ACC_FG : RGB(0x34, 0xd3, 0x99)); /* cloud sync active */
+    line(T(c->lb), (rtl ? cx + CATW - 74 : cx + 74) + nx, y + ny, 72, 31, 600, tc, -0.2f, CATW - 96 - (hasDot ? 30 : 0), al);
+    if (c->opts == supS && update_avail()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 36 + ny, 5, f ? ACC_FG : ACC2); /* an update is waiting */
+    else if (c->opts == syncS && setsync_configured()) gfx_circle((rtl ? cx + 22 + 5 : cx + CATW - 22 - 5) + nx, y + 36 + ny, 5, f ? ACC_FG : RGB(0x34, 0xd3, 0x99)); /* cloud sync active */
     gfx_opacity_pop(); }
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop();
   /* ---- the panel: calm neutral obsidian surface aligned with MASTER.md & Detail ---- */
@@ -1575,14 +1575,14 @@ static void draw(void) {
   if (oa > 0.001f) { const Cat *c = &cats[S.shown]; int inZ = S.zone != 0 && S.cat == S.shown;
     gfx_offset_push(ox, fy); gfx_opacity_push(oa);
     /* Pinned panel header: category title + live contextual hint (WCAG AA >= 4.5:1) */
-    { line(T(c->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
+    { line(T(c->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 42, 700, WHITE_A(255), -0.5f, CLW - 48, al);
       const char *hint = (c->ds && c->ds[0]) ? T(c->ds) : "";
       int isFocusHint = 0;
       if (inZ && !wnBtn && S.idx >= 0 && S.idx < S.optN) {
         const Setting *fo = &c->opts[S.idx];
         if (fo->ds[0] && !keep_ds(fo)) { hint = fo->raw ? fo->ds : T(fo->ds); isFocusHint = 1; }
       }
-      if (hint[0]) line(hint, rtl ? clx + CLW - 24 : clx + 24, CLY + HEADH + 2, 28, 22, isFocusHint ? 600 : 400, isFocusHint ? WHITE_A(222) : WHITE_A(182), 0, CLW - 48, al);
+      if (hint[0]) line(hint, rtl ? clx + CLW - 24 : clx + 24, CLY + HEADH + 4, 34, 26, isFocusHint ? 600 : 400, isFocusHint ? WHITE_A(232) : WHITE_A(192), 0, CLW - 48, al);
       gfx_rect(clx + 24, BODY_Y - 2, CLW - 48, 1, WHITE_A(32)); }
     gfx_clip_push(clx, BODY_Y, CLW, BODY_H);
     float ot = since(S.optsAt), oe = ot < 0.24f ? ease_apply(EASE_SNAP, ot / 0.24f) : 1; /* the settings come in from the side the focus moved to */
@@ -1594,13 +1594,13 @@ static void draw(void) {
       else if (c->prev) { if (!strcmp(c->prev, "about")) preview_about(clx, y, CLW); else if (!strcmp(c->prev, "acct")) preview_acct(clx, y, CLW); else if (!strcmp(c->prev, "keys")) preview_keys(clx, y, CLW, KEYS_H); else preview_look(clx, y, CLW, LOOK_H); } }
     float vis0 = -S.optsY.v - 120, vis1 = -S.optsY.v + BODY_H + 20;
     for (int i = 0; i < S.optN; i++) {
-      if (S.optSecY[i] >= 0 && S.optSecY[i] + 34 >= vis0 && S.optSecY[i] <= vis1) {
+      if (S.optSecY[i] >= 0 && S.optSecY[i] + 38 >= vis0 && S.optSecY[i] <= vis1) {
         const char *st = T(c->opts[i].sec);
         float sy = S.optSecY[i], sx = rtl ? clx + CLW - 24 : clx + 24;
-        float sw = text_width(st, 18, 600, 0.6f);
-        line(st, sx, sy, 28, 18, 600, WHITE_A(136), 0.6f, CLW - 48, al);
+        float sw = text_width(st, 22, 600, 0.5f);
+        line(st, sx, sy, 32, 22, 600, WHITE_A(154), 0.5f, CLW - 48, al);
         float lx = rtl ? clx + 24 : clx + 24 + sw + 16, lw = CLW - 48 - sw - 16;
-        if (lw > 32) gfx_rect(lx, sy + 14, lw, 1, WHITE_A(16));
+        if (lw > 32) gfx_rect(lx, sy + 16, lw, 1, WHITE_A(20));
       }
       if (S.optY[i] + S.optH[i] < vis0 || S.optY[i] > vis1) continue; /* only what can be seen */
       float ry = S.optY[i] + S.ra[i].dy.v; int f = inZ && i == S.idx && !wnBtn; /* (What's new holding the focus: no row drawn focused, its highlight hidden, so none drawn in its colours) */
@@ -1617,27 +1617,27 @@ static void draw(void) {
     gfx_clip_pop(); gfx_opacity_pop(); gfx_offset_pop(); }
   /* ---- the choices of one setting: drilled into, in the panel's place ---- */
   if (S.pkA.v > 0.001f && S.idx < cats[S.cat].n) { const Setting *o = &cats[S.cat].opts[S.idx]; float a = S.pkA.v, dx = 56 * (1 - S.pkX.v) * (rtl ? -1 : 1);
-    float pkh = fminf(COLH, (PKY - WY) + o->nopts * 72.0f - 4 + 30); /* (the choices: as tall as they are, a long list scrolls) */
+    float pkh = fminf(COLH, (PKY - WY) + o->nopts * 80.0f - 4 + 30); /* (the choices: as tall as they are, a long list scrolls) */
     if (S.zone == 2) { hit_act(0, 0, SB_W, SB_H, pick_outside, 0, 0); hit_shield(px, WY, PNW, pkh); }
     gfx_opacity_push(a * fa); gfx_offset_push(dx, 0);
     gfx_shadow(px, WY + 14, PNW, pkh, 24, 48, BLACK_A(115));
     gfx_rrect(px, WY, PNW, pkh, 24, RGBA(14, 15, 20, 234));
     gfx_ring(px, WY, PNW, pkh, 24, 1.2f, WHITE_A(38));
-    line(o->raw ? o->lb : T(o->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 38, 700, WHITE_A(255), -0.5f, CLW - 48, al);
+    line(o->raw ? o->lb : T(o->lb), rtl ? clx + CLW - 24 : clx + 24, CLY, HEADH, 42, 700, WHITE_A(255), -0.5f, CLW - 48, al);
     gfx_clip_push(clx, PKY, CLW, PKH); gfx_offset_push(0, PKY + S.pickY.v);
     hl_draw(&S.hp, clx, CLW, 0);
     const char *cur = cur_val(o); float pt = since(S.pickAt);
-    for (int j = 0; j < o->nopts; j++) { float y = j * 72.0f; if (y + 68 < -S.pickY.v - 10 || y > -S.pickY.v + PKH + 10) continue;
+    for (int j = 0; j < o->nopts; j++) { float y = j * 80.0f; if (y + 76 < -S.pickY.v - 10 || y > -S.pickY.v + PKH + 10) continue;
       float d = pt - stag(j + 2), e = d < 0.26f ? ease_apply(EASE_SNAP, d / 0.26f) : 1; if (e <= 0.001f) continue; /* each opening: they come in from the right, one after another */
       int f = j == S.pick, on = !strcmp(o->opts[j].v, cur); float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0, ex = 18 * (1 - e) * (rtl ? -1 : 1);
-      if (S.zone == 2) hit_add(clx, y, CLW, 68, pick_focus, NULL, j, 0);
+      if (S.zone == 2) hit_add(clx, y, CLW, 76, pick_focus, NULL, j, 0);
       gfx_opacity_push(e);
       const char *lb = !strcmp(o->k, "uiLang") ? o->opts[j].lb : T(o->opts[j].lb); char lbb[128]; if (!strcmp(o->k, "subsFontAr")) { snprintf(lbb, sizeof lbb, "%s  \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7", lb); lb = lbb; } /* (an Arabic font: its sample beside its name) */
-      line(lb, (rtl ? clx + CLW - 24 : clx + 24) + nx + ex, y + ny, 68, 28, font_wt(o, o->opts[j].v, on ? 600 : 400), f ? ACC_FG : on ? WHITE_A(255) : WHITE_A(209), 0, CLW - 48 - 40, al);
-      if (on) icon_draw("check", (rtl ? clx + 24 + 2 : clx + CLW - 24 - 2 - 28) + nx + ex, y + 20 + ny, 28, f ? ACC_FG : ACC3);
+      line(lb, (rtl ? clx + CLW - 24 : clx + 24) + nx + ex, y + ny, 76, 31, font_wt(o, o->opts[j].v, on ? 600 : 400), f ? ACC_FG : on ? WHITE_A(255) : WHITE_A(216), 0, CLW - 48 - 44, al);
+      if (on) icon_draw("check", (rtl ? clx + 24 + 2 : clx + CLW - 24 - 2 - 30) + nx + ex, y + 23 + ny, 30, f ? ACC_FG : ACC3);
       gfx_opacity_pop(); }
     gfx_offset_pop();
-    edge_fades(clx, PKY, CLW, PKH, S.pickY.v < -0.5f, o->nopts * 72.0f - ROWGAP + 28 + S.pickY.v > PKH + 2);
+    edge_fades(clx, PKY, CLW, PKH, S.pickY.v < -0.5f, o->nopts * 80.0f - ROWGAP + 28 + S.pickY.v > PKH + 2);
     gfx_clip_pop(); gfx_offset_pop(); gfx_opacity_pop(); }
   /* ---- the key hints: each new set fades in ---- */
   { struct { int k, k2; const char *l; } ks[3]; int n = 0; /* the remote's keys, as everywhere */

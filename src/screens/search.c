@@ -35,8 +35,8 @@ static const char *const SKEYS_ACC_UP[9] = { "\xc3\x81", "\xc3\x89", "\xc3\x8d",
 #define SMAX 64
 #define NCAT 16
 #define SGC 4
-#define SROWH 456.0f   /* the scroll step per row (the web's; its rows lie 420 apart) */
-#define SPITCH 420.0f  /* a poster (354) and the space under it (66) */
+#define SROWH 468.0f   /* the scroll step per row */
+#define SPITCH 434.0f  /* a poster (354) and generous 10-foot title space under it (80) */
 #define LEFT_X 72.0f
 #define TOP_Y 132.0f
 #define RIGHT_X (72.0f + 620)
@@ -536,11 +536,11 @@ static void draw(void) {
   { float bx = rtl ? SB_W - LEFT_X - 552 : LEFT_X + QW + 12; int bf = act && S.zone == 0 && S.kr < 0 && !S.typing;
     if (bf) gfx_rrect(bx, qy, 76, 76, 20, ACC); else { gfx_rrect(bx, qy, 76, 76, 20, WHITE_A(S.typing ? 30 : 18)); gfx_ring(bx, qy, 76, 76, 20, 1, WHITE_A(26)); }
     icon_draw("kbd", bx + 76 / 2 - 18, qy + 76 / 2 - 18, 36, bf ? ACC_FG : WHITE_A(S.typing ? 255 : 200)); hit_add(bx, qy, 76, 76, kbd_tap, NULL, 0, 0); }
-  float tx = rtl ? qx + QW - 24 - 32 - 16 : qx + 24 + 32 + 16, th = text_line_height(32);
+  float tx = rtl ? qx + QW - 24 - 32 - 16 : qx + 24 + 32 + 16, th = text_line_height(36);
   /* the text cursor: rounded, gliding to where the next letter goes, solid while typing, else a soft slow breath */
   float cw = 0;
-  if (S.q[0]) cw = text_draw(S.q, tx, qy + (76 - th) / 2, 32, 600, WHITE_A(255), 0, QW - 120, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
-  else text_draw(T("Search films and series"), rtl ? tx - 14 : tx + 14, qy + (76 - th) / 2, 32, 500, WHITE_A(133), 0, QW - 120, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  if (S.q[0]) cw = text_draw(S.q, tx, qy + (76 - th) / 2, 36, 600, WHITE_A(255), 0, QW - 120, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  else text_draw(T("Search films and series"), rtl ? tx - 14 : tx + 14, qy + (76 - th) / 2, 36, 500, WHITE_A(148), 0, QW - 120, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   { float want = S.q[0] ? cw + 4 : 0; if (S.caretX.to != want) { if (!S.caretSeen) tween_set(&S.caretX, want); else tween_to(&S.caretX, want, 0.12f, EASE_OUT); S.caretAt = app_now(); } S.caretSeen = 1;
     double since = app_now() - S.caretAt; float ca = S.typing || since < 0.6 ? 1 : 0.35f + 0.65f * (0.5f + 0.5f * cosf((float)((since - 0.6) * 6.2832 / 1.1)));
     float cx = rtl ? tx - S.caretX.v - 3 : tx + S.caretX.v; gfx_rrect(cx, qy + 20, 3, 36, 1.5f, col_alpha(ACC2 | 0xff000000u, ca)); }
@@ -549,22 +549,22 @@ static void draw(void) {
   if (act && S.zone == 0 && S.kr >= 0 && !S.typing) { gfx_offset_push(nudge_x(&S.nudge), nudge_y(&S.nudge)); gfx_rrect(S.kfx.v, S.kfy.v, S.kfw.v, 66, 14, ACC); gfx_offset_pop(); } /* (not while the bar's button or the system keyboard has it) */
   for (int i = 0; i < NK + 3; i++) { float x, y, w; key_rect(i, &x, &y, &w); int f = act && S.zone == 0 && key_at(S.kr, S.kc) == i;
     float nx = f ? nudge_x(&S.nudge) : 0, ny = f ? nudge_y(&S.nudge) : 0;
-    uint32_t fg = f ? ACC_FG : WHITE_A(219);
+    uint32_t fg = f ? ACC_FG : WHITE_A(232);
     if (i < NK) {
-      if (S.accMode && i < 9) text_draw(SKEYS_ACC_UP[i], x + w / 2 + nx, y + (66 - text_line_height(28)) / 2 + ny, 28, 700, fg, 0, 0, ALIGN_CENTER);
-      else { char s[2] = { (char)(SKEYS[i] >= 'a' ? SKEYS[i] - 32 : SKEYS[i]), 0 }; text_draw(s, x + w / 2 + nx, y + (66 - text_line_height(28)) / 2 + ny, 28, 700, fg, 0, 0, ALIGN_CENTER); }
+      if (S.accMode && i < 9) text_draw(SKEYS_ACC_UP[i], x + w / 2 + nx, y + (66 - text_line_height(32)) / 2 + ny, 32, 700, fg, 0, 0, ALIGN_CENTER);
+      else { char s[2] = { (char)(SKEYS[i] >= 'a' ? SKEYS[i] - 32 : SKEYS[i]), 0 }; text_draw(s, x + w / 2 + nx, y + (66 - text_line_height(32)) / 2 + ny, 32, 700, fg, 0, 0, ALIGN_CENTER); }
     }
-    else if (i == NK + 2) text_draw(T("Clear"), x + w / 2 + nx, y + (66 - text_line_height(24)) / 2 + ny, 24, 700, fg, 0.4f, w - 16, ALIGN_CENTER);
-    else if (i == NK) text_draw(T("Space"), x + w / 2 + nx, y + (66 - text_line_height(24)) / 2 + ny, 24, 700, fg, 0.4f, w - 16, ALIGN_CENTER);
-    else icon_draw("backspace", x + w / 2 - 15 + nx, y + 18 + ny, 30, fg); }
+    else if (i == NK + 2) text_draw(T("Clear"), x + w / 2 + nx, y + (66 - text_line_height(27)) / 2 + ny, 27, 700, fg, 0.3f, w - 16, ALIGN_CENTER);
+    else if (i == NK) text_draw(T("Space"), x + w / 2 + nx, y + (66 - text_line_height(27)) / 2 + ny, 27, 700, fg, 0.3f, w - 16, ALIGN_CENTER);
+    else icon_draw("backspace", x + w / 2 - 16 + nx, y + 17 + ny, 32, fg); }
   /* the QR for typing on the phone, under the keyboard (the code only where the TV has a network address) */
   if (S.qrOk) { float qy = TOP_Y + 76 + 18 + (rows_of() + 1) * 74 + 30, qx = rtl ? SB_W - LEFT_X - 150 : LEFT_X;
     if (!qr_draw(S.qrUrl, qx, qy, 150, 14, 8)) gfx_rrect(qx, qy, 150, 150, 14, WHITE_A(20));
-    const char *t1 = T("Type on your phone"), *t2 = T("Scan with your phone's camera, then type there"); float tw = 552 - 150 - 22, lh2 = 31;
-    static int n2; static unsigned n2Lg; if (n2Lg != i18n_gen()) { n2Lg = i18n_gen(); n2 = text_wrap_count(t2, tw, 3, 23, 400, 0); } /* once per language */
-    float th = text_line_height(24) + 6 + n2 * lh2, ty = qy + 75 - th / 2, tx = rtl ? qx - 22 : qx + 150 + 22;
-    text_draw(t1, tx, ty, 24, 700, WHITE_A(255), 0, tw, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
-    text_draw_wrapped(t2, tx, ty + text_line_height(24) + 6 + (lh2 - text_line_height(23)) / 2, tw, 3, 23, 400, WHITE_A(191), 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT, lh2); }
+    const char *t1 = T("Type on your phone"), *t2 = T("Scan with your phone's camera, then type there"); float tw = 552 - 150 - 22, lh2 = 34;
+    static int n2; static unsigned n2Lg; if (n2Lg != i18n_gen()) { n2Lg = i18n_gen(); n2 = text_wrap_count(t2, tw, 3, 25, 400, 0); } /* once per language */
+    float th = text_line_height(27) + 6 + n2 * lh2, ty = qy + 75 - th / 2, tx = rtl ? qx - 22 : qx + 150 + 22;
+    text_draw(t1, tx, ty, 27, 700, WHITE_A(255), 0, tw, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+    text_draw_wrapped(t2, tx, ty + text_line_height(27) + 6 + (lh2 - text_line_height(25)) / 2, tw, 3, 25, 400, WHITE_A(204), 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT, lh2); }
   /* the right side: hint, suggestions, the grid */
   float rx = rtl ? SB_W - RIGHT_X : RIGHT_X, ry = TOP_Y; int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   if (S.q[0] && (S.staged || (!S.items.n && !S.final))) { /* the loading line (a new query gathering: the results shown stay under it) */
@@ -576,20 +576,20 @@ static void draw(void) {
     if (hLg != i18n_gen() || hn != hs || hhm != S.histMode || strcmp(hq, S.shownQ)) { hLg = i18n_gen(); hn = hs; hhm = S.histMode; snprintf(hq, sizeof hq, "%s", S.shownQ);
       if (!S.q[0]) snprintf(h, sizeof h, "%s", S.histMode == 1 ? T("Recent searches") : S.histMode == 2 ? T("Explore studios & genres") : T("Type to search films and series")); else if (hs == 2) snprintf(h, sizeof h, "%s", T("Search is unavailable right now. Try again in a moment"));
       else snprintf(h, sizeof h, "%s", T1(S.items.n ? "Results for “{q}”" : "No results for “{q}”", "q", S.shownQ)); }
-    text_draw(h, rx, ry, 24, 600, WHITE_A(191), 0, GRID_W, al); }
-  ry += text_line_height(24) + 18;
+    text_draw(h, rx, ry, 28, 600, WHITE_A(208), 0, GRID_W, al); }
+  ry += text_line_height(28) + 16;
   if (S.nsug) { float cx = 0, xs[10], ws[10]; static char sw[10][128]; static float swW[10]; /* each suggestion/filter measured once */
-    for (int i = 0; i < S.nsug && i < 10; i++) { if (strcmp(sw[i], S.sug[i])) { snprintf(sw[i], sizeof sw[i], "%s", S.sug[i]); swW[i] = text_width(S.sug[i], 24, 600, 0); } ws[i] = swW[i] + 40; if (ws[i] > 340) ws[i] = 340; xs[i] = cx; cx += ws[i] + 12; }
+    for (int i = 0; i < S.nsug && i < 10; i++) { if (strcmp(sw[i], S.sug[i])) { snprintf(sw[i], sizeof sw[i], "%s", S.sug[i]); swW[i] = text_width(S.sug[i], 27, 600, 0); } ws[i] = swW[i] + 44; if (ws[i] > 380) ws[i] = 380; xs[i] = cx; cx += ws[i] + 12; }
     float want = S.sugX.v; if (S.zone == 1 && S.si < S.nsug) { float L = xs[S.si] + want; if (L < 0) want -= L; else if (L + ws[S.si] > GRID_W) want -= L + ws[S.si] - GRID_W; } tween_to(&S.sugX, want, 0.25f, EASE_OUT); /* the focused one whole */
-    gfx_clip_push(rtl ? rx - GRID_W : rx, ry, GRID_W, 60);
-    for (int i = 0; i < S.nsug && i < 10; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 4 && i == S.typeFilter; int isClr = S.histMode == 1 && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(24);
+    gfx_clip_push(rtl ? rx - GRID_W : rx, ry, GRID_W, 68);
+    for (int i = 0; i < S.nsug && i < 10; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 4 && i == S.typeFilter; int isClr = S.histMode == 1 && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(27);
       float nx = f ? nudge_x(&S.nudge) : 0; hit_add(x, ry, ws[i], h, sug_focus, sug_act, i, 0);
       uint32_t bg = f ? WHITE_A(255) : isActF ? acc_a(0.85f) : isClr ? RGBA(230, 75, 75, 42) : WHITE_A(18);
-      uint32_t fg = f ? RGB(17, 17, 17) : isActF ? ACC_FG : isClr ? RGBA(255, 160, 160, 235) : WHITE_A(209);
-      gfx_rrect(x + nx, ry, ws[i], h, 24, bg);
-      if (isActF && !f) gfx_ring(x + nx, ry, ws[i], h, 24, 1.2f, acc_a(0.95f));
-      text_draw(S.sug[i], x + 20 + nx, ry + 10, 24, 600, fg, 0, ws[i] - 40, ALIGN_LEFT); }
-    gfx_clip_pop(); ry += 60; }
+      uint32_t fg = f ? RGB(17, 17, 17) : isActF ? ACC_FG : isClr ? RGBA(255, 160, 160, 235) : WHITE_A(220);
+      gfx_rrect(x + nx, ry, ws[i], h, h * 0.5f, bg);
+      if (isActF && !f) gfx_ring(x + nx, ry, ws[i], h, h * 0.5f, 1.2f, acc_a(0.95f));
+      text_draw(S.sug[i], x + 22 + nx, ry + 10, 27, 600, fg, 0, ws[i] - 44, ALIGN_LEFT); }
+    gfx_clip_pop(); ry += 68; }
   gfx_offset_pop(); gfx_offset_push(0, 0); /* the grid: no rise, it only fades in with the screen */
   float gy = ry + 10; gfx_clip_push(rtl ? rx - GRID_W - 22 : rx - 22, gy - 8, GRID_W + 44, 828); /* (room for the focused poster to grow) */
   gfx_opacity_push(1); gfx_offset_push(nudge_x(&S.nudge) * (S.zone == 2), nudge_y(&S.nudge) * (S.zone == 2) + gy + 12 + S.gridY.v);
@@ -606,7 +606,7 @@ static void draw(void) {
     if (!S.cs[i].revealAt && in) { double prev = i ? S.cs[i - 1].revealAt : 0; if (!i || prev > 0 || now - S.swapAt > 1.2) S.cs[i].revealAt = fmax(fmax(now, S.born[i]), prev + 0.05); } }
   for (int g = 0; g < S.ngh; g++) { float ga = 1 - (float)((now - S.gh[g].goneAt) / 0.18); if (ga <= 0) continue; /* (leaving: a short fade where it was) */
     gfx_opacity_push(ga); GLuint t = S.gh[g].pu[0] ? img_get_shaped(S.gh[g].pu, 236, 354, 16, 0) : 0; if (t) ph_picture(t, S.gh[g].x, S.gh[g].y, 236, 354, 16, WHITE_A(255)); else ph_wait(S.gh[g].x, S.gh[g].y, 236, 354, 16);
-    text_draw(S.gh[g].it.name, rtl ? S.gh[g].x + 236 - 2 : S.gh[g].x + 2, S.gh[g].y + 354 + 12, 25, 600, WHITE_A(217), 0, 232, al); gfx_opacity_pop(); }
+    text_draw(S.gh[g].it.name, rtl ? S.gh[g].x + 236 - 2 : S.gh[g].x + 2, S.gh[g].y + 354 + 12, 28, 600, WHITE_A(225), 0, 232, al); gfx_opacity_pop(); }
   for (int pass = 0; pass < 2; pass++) for (int i = 0; i < S.items.n && i < SMAX; i++) { if ((i == fi) != pass) continue; /* the focused poster last, over its neighbours as it grows */
     float x, y; card_xy(i, &x, &y); const Item *it = &S.items.items[i]; int keepAddon = S.fromAddon[i] && preferAddon;
     const char *dispNm = (is_coll(it) || is_person_it(it) || is_lnk(it) || keepAddon) ? it->name : card_loc_name(it);
@@ -618,15 +618,15 @@ static void draw(void) {
     if (is_lnk(it)) { char nm[200]; link_label(nm, sizeof nm); /* a link: the play mark on the app's glass, what it is under it */
       gfx_rrect(x, y, 236, 354, 16, WHITE_A(pass ? 40 : 24)); gfx_ring(x, y, 236, 354, 16, 1.2f, WHITE_A(40));
       gfx_circle(x + 118, y + 140, 50, pass ? WHITE_A(245) : WHITE_A(60)); icon_draw("play", x + 118 - 22 + 4, y + 140 - 22, 44, pass ? RGBA(18, 17, 26, 255) : WHITE_A(240));
-      text_draw_wrapped(nm, x + 118, y + 224, 196, 3, 22, 600, WHITE_A(220), 0, ALIGN_CENTER, 28); }
+      text_draw_wrapped(nm, x + 118, y + 224, 196, 3, 25, 600, WHITE_A(232), 0, ALIGN_CENTER, 32); }
     else if (gone && ra > 0) card_standin(it, x, y, 236, 354, 16, 0, is_coll(it) ? 44 : 0); /* (a collection: its tag stays clear) */
     else if (ra < 1 && !is_lnk(it)) { if (gone) ph_surface(x, y, 236, 354, 16); else ph_picture(0, x, y, 236, 354, 16, WHITE_A(255)); } /* (its turn not come: the waiting surface) */
     if (ra > 0 && tex[i]) { if (ra < 1) gfx_opacity_push(ra); ph_picture(tex[i], x, y, 236, 354, 16, WHITE_A(255)); if (ra < 1) gfx_opacity_pop(); }
-    if (is_coll(it) || is_person_it(it)) { const char *tg = T(is_person_it(it) ? "Person" : "Collection"); float fs = 18, tw = text_width(tg, fs, 700, 0.2f), h = 32, w = 12 + 8 + 8 + tw + 12, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 354 - 12 - h;
-      gfx_rrect(px, py, w, h, h / 2, BLACK_A(165)); gfx_ring(px, py, w, h, h / 2, 1.2f, WHITE_A(44)); gfx_circle(px + 12 + 4, py + h / 2, 4, ACC2 | 0xff000000u); text_draw(tg, px + 12 + 8 + 8, py + (h - text_line_height(fs)) / 2, fs, 700, WHITE_A(240), 0.2f, 0, ALIGN_LEFT); }
+    if (is_coll(it) || is_person_it(it)) { const char *tg = T(is_person_it(it) ? "Person" : "Collection"); float fs = 22, tw = text_width(tg, fs, 700, 0.2f), h = 38, w = 14 + 9 + 8 + tw + 14, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 354 - 12 - h;
+      gfx_rrect(px, py, w, h, h / 2, BLACK_A(185)); gfx_ring(px, py, w, h, h / 2, 1.2f, WHITE_A(48)); gfx_circle(px + 14 + 4.5f, py + h / 2, 4.5f, ACC2 | 0xff000000u); text_draw(tg, px + 14 + 9 + 8, py + (h - text_line_height(fs)) / 2, fs, 700, WHITE_A(248), 0.2f, 0, ALIGN_LEFT); }
     if (pass && hp > 0 && !is_coll(it)) hold_trace_draw(x, y, 236, 354, 16, ease_apply(EASE_IN_OUT, hp));
     lift_end(lk, x, y, 236, 354, 16);
-    hit_add(x, y, 236, 354 + 12 + 32, res_focus, NULL, i, 0); text_draw(dispNm && dispNm[0] ? dispNm : it->name, rtl ? x + 236 - 2 : x + 2, y + 354 + 12, 25, 600, pass ? WHITE_A(255) : WHITE_A(217), 0, 232, al); if (ba < 1) gfx_opacity_pop(); }
+    hit_add(x, y, 236, 354 + 12 + 38, res_focus, NULL, i, 0); text_draw(dispNm && dispNm[0] ? dispNm : it->name, rtl ? x + 236 - 2 : x + 2, y + 354 + 12, 28, 600, pass ? WHITE_A(255) : WHITE_A(228), 0, 232, al); if (ba < 1) gfx_opacity_pop(); }
 
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop();
   gfx_offset_pop(); gfx_opacity_pop();

@@ -165,9 +165,13 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   if (!cert[0] && (!stTxt || !stTxt[0]) && !imdb[0] && !olUp[0]) return 0.0f;
 
   float lh = text_line_height(px);
-  float bh = lh + 10.0f; if (bh < 30.0f) bh = 30.0f;
-  float chipGap = 8.0f;
-  float rad = 8.0f;
+  float minBh = px >= 20 ? 38.0f : 30.0f;
+  float bh = lh + 12.0f; if (bh < minBh) bh = minBh;
+  float chipGap = px >= 20 ? 10.0f : 8.0f;
+  float rad = px >= 20 ? 10.0f : 8.0f;
+  float starSz = px >= 20 ? 17.0f : 14.0f;
+  float dotR = px >= 20 ? 4.5f : 3.5f;
+  float hPad = px >= 20 ? 14.0f : 12.0f;
 
   static char hbKey[256]; static int hbPx; static unsigned hbIg;
   static float hbWCert, hbWStat, hbWImdb, hbWLang;
@@ -175,10 +179,10 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   snprintf(keyNow, sizeof keyNow, "%s|%s|%s|%s", cert, stTxt ? stTxt : "", imdb, olUp);
   if (hbPx != px || hbIg != i18n_gen() || strcmp(hbKey, keyNow)) {
     snprintf(hbKey, sizeof hbKey, "%s", keyNow); hbPx = px; hbIg = i18n_gen();
-    hbWCert = cert[0] ? text_width(cert, px - 1, 700, 0.3f) + 18.0f : 0;
-    hbWStat = (stTxt && stTxt[0]) ? (12.0f + 7.0f + 8.0f + text_width(stTxt, px, 600, 0.1f) + 13.0f) : 0;
-    hbWImdb = imdb[0] ? (11.0f + 14.0f + 6.0f + text_width(imdb, px, 700, 0) + 12.0f) : 0;
-    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.6f) + 18.0f : 0;
+    hbWCert = cert[0] ? text_width(cert, px - 1, 700, 0.3f) + (px >= 20 ? 22.0f : 18.0f) : 0;
+    hbWStat = (stTxt && stTxt[0]) ? (hPad + dotR * 2.0f + 9.0f + text_width(stTxt, px, 600, 0.1f) + (hPad + 2.0f)) : 0;
+    hbWImdb = imdb[0] ? (hPad + starSz + 7.0f + text_width(imdb, px, 700, 0) + hPad) : 0;
+    hbWLang = olUp[0] ? text_width(olUp, px - 1, 600, 0.6f) + (px >= 20 ? 22.0f : 18.0f) : 0;
   }
 
   float tot = 0; int cnt = 0;
@@ -194,38 +198,38 @@ float hero_badges_draw(const Item *it, float x, float y, int align, int px, int 
   float cy = y + bh * 0.5f;
   float ty = cy - lh * 0.5f;
   float tySm = cy - text_line_height(px - 1) * 0.5f;
-  uint32_t bgChip = RGBA(11, 12, 16, 214);
+  uint32_t bgChip = RGBA(11, 12, 16, 222);
   int drawn = 0;
   #define HB_GAP() do { if (drawn) cx += chipGap; drawn = 1; } while (0)
 
   if (hbWCert > 0) {
     HB_GAP();
     gfx_rrect(cx, y, hbWCert, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWCert, bh, rad, 1.0f, WHITE_A(62));
-    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 700, WHITE_A(246), 0.3f, 0, ALIGN_CENTER);
+    gfx_ring(cx, y, hbWCert, bh, rad, 1.2f, WHITE_A(68));
+    text_draw(cert, cx + hbWCert * 0.5f, tySm, px - 1, 700, WHITE_A(250), 0.3f, 0, ALIGN_CENTER);
     cx += hbWCert;
   }
   if (hbWStat > 0) {
     HB_GAP();
     gfx_rrect(cx, y, hbWStat, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWStat, bh, rad, 1.0f, stRing);
-    gfx_circle(cx + 12.0f + 3.5f, cy, 3.5f, stDot);
-    text_draw(stTxt, cx + 12.0f + 7.0f + 8.0f, ty, px, 600, WHITE_A(246), 0.1f, 0, ALIGN_LEFT);
+    gfx_ring(cx, y, hbWStat, bh, rad, 1.2f, stRing);
+    gfx_circle(cx + hPad + dotR, cy, dotR, stDot);
+    text_draw(stTxt, cx + hPad + dotR * 2.0f + 9.0f, ty, px, 600, WHITE_A(250), 0.1f, 0, ALIGN_LEFT);
     cx += hbWStat;
   }
   if (hbWImdb > 0) {
     HB_GAP();
     gfx_rrect(cx, y, hbWImdb, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWImdb, bh, rad, 1.0f, WHITE_A(38));
-    icon_draw("star", cx + 11.0f, cy - 7.0f, 14.0f, RGB(0xe5, 0xba, 0x3a));
-    text_draw(imdb, cx + 11.0f + 14.0f + 6.0f, ty, px, 700, WHITE_A(248), 0, 0, ALIGN_LEFT);
+    gfx_ring(cx, y, hbWImdb, bh, rad, 1.2f, WHITE_A(44));
+    icon_draw("star", cx + hPad, cy - starSz * 0.5f, starSz, RGB(0xe5, 0xba, 0x3a));
+    text_draw(imdb, cx + hPad + starSz + 7.0f, ty, px, 700, WHITE_A(252), 0, 0, ALIGN_LEFT);
     cx += hbWImdb;
   }
   if (hbWLang > 0) {
     HB_GAP();
     gfx_rrect(cx, y, hbWLang, bh, rad, bgChip);
-    gfx_ring(cx, y, hbWLang, bh, rad, 1.0f, WHITE_A(36));
-    text_draw(olUp, cx + hbWLang * 0.5f, tySm, px - 1, 600, WHITE_A(212), 0.6f, 0, ALIGN_CENTER);
+    gfx_ring(cx, y, hbWLang, bh, rad, 1.2f, WHITE_A(42));
+    text_draw(olUp, cx + hbWLang * 0.5f, tySm, px - 1, 600, WHITE_A(222), 0.6f, 0, ALIGN_CENTER);
   }
   #undef HB_GAP
   return bh;
@@ -379,13 +383,13 @@ void card_prep(CardPrep *cp, const Item *it, int wide, const char *artOverride) 
   if (c) { ep = atoi(c + 1); const char *p = c - 1; while (p > it->videoId && *p != ':') p--; if (*p == ':') se = atoi(p + 1); }
   if (c && anime && ep > 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  E%d", nm, ep); else if (c && !anime && se >= 0) snprintf(cp->lbl, sizeof cp->lbl, "%s  S%d E%d", nm, se, ep); else snprintf(cp->lbl, sizeof cp->lbl, "%s", nm);
   if (it->left > 0) { if (it->left < 1) snprintf(cp->left, sizeof cp->left, "%s", T("Less than a minute left")); else { char r[32]; sb_fmt_runtime((int)(it->left + 0.5f) < 1 ? 1 : (int)(it->left + 0.5f), r, sizeof r); snprintf(cp->left, sizeof cp->left, "%s", T1("{t} left", "t", r)); }
-    cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; }
-  else if (it->cw && it->newEp) { char nn[12]; snprintf(nn, sizeof nn, "%d", it->newEp); snprintf(cp->left, sizeof cp->left, "%s", it->newEp > 1 ? T1("{n} new episodes", "n", nn) : T("New episode")); cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; }
-  else if (it->cw && c && it->progress <= 0) { snprintf(cp->left, sizeof cp->left, "%s", T("Next episode")); cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; } /* a series waiting at its next episode (part watched with no length known, Trakt's pause: its bar alone) */
+    cp->leftW = text_width(cp->left, 24, 700, 0.2f) + 28; }
+  else if (it->cw && it->newEp) { char nn[12]; snprintf(nn, sizeof nn, "%d", it->newEp); snprintf(cp->left, sizeof cp->left, "%s", it->newEp > 1 ? T1("{n} new episodes", "n", nn) : T("New episode")); cp->leftW = text_width(cp->left, 24, 700, 0.2f) + 28; }
+  else if (it->cw && c && it->progress <= 0) { snprintf(cp->left, sizeof cp->left, "%s", T("Next episode")); cp->leftW = text_width(cp->left, 24, 700, 0.2f) + 28; } /* a series waiting at its next episode (part watched with no length known, Trakt's pause: its bar alone) */
   else if (it->airAt > 0) { /* Upcoming: when it airs, by the TV's own day */
     time_t now = time(NULL), at = (time_t)it->airAt; struct tm a, b; localtime_r(&now, &a); localtime_r(&at, &b);
     a.tm_hour = b.tm_hour = 12; a.tm_min = b.tm_min = a.tm_sec = b.tm_sec = 0; int days = (int)((mktime(&b) - mktime(&a) + 43200) / 86400); char nd[12]; snprintf(nd, sizeof nd, "%d", days);
-    snprintf(cp->left, sizeof cp->left, "%s", days <= 0 ? T("Today") : days == 1 ? T("Tomorrow") : T1("In {n} days", "n", nd)); cp->leftW = text_width(cp->left, 22, 700, 0.2f) + 26; }
+    snprintf(cp->left, sizeof cp->left, "%s", days <= 0 ? T("Today") : days == 1 ? T("Tomorrow") : T1("In {n} days", "n", nd)); cp->leftW = text_width(cp->left, 24, 700, 0.2f) + 28; }
 }
 /* Home's live row: each channel a round badge (its logo on a deep gradient of its own colours), All channels the one
    marked LIVE (the accent's gradient, the live mark, a red LIVE chip), so a live row reads at a glance */
@@ -455,12 +459,12 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
   gfx_clip_push(x, y, w, h);
   if (shown < 0) { gfx_clip_pop(); card_standin(it, x, y, w, h, CARD_R, wide, 0); gfx_clip_push(x, y, w, h); } /* the art failed: its stand-in, never an empty card */
   int cat = wide && cp->cat; if (cat) wide = 0; /* (#116: a landscape catalog's card: 16:9, otherwise a poster's, its marks and no name over it) */
-  if (label && !wide) { float lh = text_line_height(25), gh = 48 + lh + 16; gfx_rrect_v(x, y + h - gh, w, gh * 0.45f, 0, BLACK_A(0), BLACK_A(135)); gfx_rrect_v(x, y + h - gh * 0.55f, w, gh * 0.55f, 0, BLACK_A(135), BLACK_A(245)); text_draw(card_loc_name(it), app_rtl() ? x + w - 15 : x + 15, y + h - 14 - lh, 25, 600, WHITE_A(255), 0, w - 30, ALIGN_START); }
+  if (label && !wide) { float lh = text_line_height(27), gh = 52 + lh + 18; gfx_rrect_v(x, y + h - gh, w, gh * 0.45f, 0, BLACK_A(0), BLACK_A(142)); gfx_rrect_v(x, y + h - gh * 0.55f, w, gh * 0.55f, 0, BLACK_A(142), BLACK_A(248)); text_draw(card_loc_name(it), app_rtl() ? x + w - 16 : x + 16, y + h - 14 - lh, 27, 600, WHITE_A(255), 0, w - 32, ALIGN_START); }
   /* on a poster: watched, a disc with a check, always in the top corner; saved to the Library (not on the Library's own
      page) a disc of the same make with a bookmark, beside it: the accent lit from above, a fine light edge, a soft
      shadow, the marks in the accent's own contrast colour */
   int rtl = app_rtl(); if (!wide) card_marks(it, rtl ? x + 12 : x + w - 12 - 42, y + 12, rtl ? 1 : -1);
-  /* Quiet pre-detail poster rating caption (borderless soft pill, rating only so poster art stays clean) */
+  /* Crisp 10-foot pre-detail poster rating badge (matte obsidian pill, readable at 3-4m) */
   if (strcmp(store_get("cardRatings", "true"), "false") != 0 && !wide && !live_type(it->type) && strcmp(it->type, "collection") && w >= 180.0f) {
     char sc[16] = ""; extract_imdb_score(it->metaLine, sc, sizeof sc);
     const TmdbLoc *tl = tmdb_wanted(it->id) ? tmdb_loc(it->type, it->id, 1) : NULL;
@@ -468,25 +472,26 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
     const char *ct = (!sc[0]) ? ((tl && tl->cert && tl->cert[0]) ? tl->cert : it->cert) : "";
     const char *bd = sc[0] ? sc : ct;
     if (bd && bd[0]) {
-      float bh = 25.0f, starW = sc[0] ? 15.0f : 0.0f;
-      float bw = 14.0f + starW + text_width(bd, 15, 600, 0.1f);
-      if (bw <= w - 68.0f) {
-        float bx = rtl ? x + w - 9.0f - bw : x + 9.0f, by = y + 9.0f;
-        gfx_rrect(bx, by, bw, bh, 7.0f, BLACK_A(154));
-        if (sc[0]) icon_draw("star", bx + 6.0f, by + 6.0f, 13.0f, RGB(0xe5, 0xba, 0x3a));
-        text_draw(bd, bx + 7.0f + starW, by + (bh - text_line_height(15)) * 0.5f, 15, 600, WHITE_A(235), 0.1f, 0, ALIGN_LEFT);
+      float bh = 34.0f, starW = sc[0] ? 21.0f : 0.0f;
+      float bw = 18.0f + starW + text_width(bd, 20, 700, 0.1f);
+      if (bw <= w - 64.0f) {
+        float bx = rtl ? x + w - 10.0f - bw : x + 10.0f, by = y + 10.0f;
+        gfx_rrect(bx, by, bw, bh, 9.0f, RGBA(11, 12, 16, 210));
+        gfx_ring(bx, by, bw, bh, 9.0f, 1.0f, WHITE_A(38));
+        if (sc[0]) icon_draw("star", bx + 8.0f, by + (bh - 16.0f) * 0.5f, 16.0f, RGB(0xe5, 0xba, 0x3a));
+        text_draw(bd, bx + 9.0f + starW, by + (bh - text_line_height(20)) * 0.5f, 20, 700, WHITE_A(248), 0.1f, 0, ALIGN_LEFT);
       }
     }
   }
-  if (live_type(it->type)) { /* a channel: LIVE, small, on dark glass in the top corner */
-    static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 20, 800, 1.2f); }
-    float cw = 12 + 10 + 8 + lw + 13, ch = 8 + text_line_height(20), cx = rtl ? x + w - 12 - cw : x + 12;
-    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(9, 9, 11, 214)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
+  if (live_type(it->type)) { /* a channel: LIVE, clear on dark glass in the top corner */
+    static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 23, 800, 1.2f); }
+    float cw = 14 + 10 + 9 + lw + 15, ch = 10 + text_line_height(23), cx = rtl ? x + w - 12 - cw : x + 12;
+    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(9, 9, 11, 222)); gfx_circle(cx + 14 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 14 + 10 + 9, y + 12 + 5, 23, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
   if (wide) {
     /* the name over a stronger two-step fade so bright cartoons never wash out titles (12 15 26 padding: inset progress line sits under it) */
-    float lh = text_line_height(26), gh = 54 + lh + 30;
-    gfx_rrect_v(x, y + h - gh, w, gh * 0.46f, 0, BLACK_A(0), BLACK_A(148));
-    gfx_rrect_v(x, y + h - gh * 0.54f, w, gh * 0.54f, 0, BLACK_A(148), BLACK_A(245));
+    float lh = text_line_height(28), gh = 58 + lh + 32;
+    gfx_rrect_v(x, y + h - gh, w, gh * 0.46f, 0, BLACK_A(0), BLACK_A(154));
+    gfx_rrect_v(x, y + h - gh * 0.54f, w, gh * 0.54f, 0, BLACK_A(154), BLACK_A(248));
     const char *wLbl = cp->lbl;
     char wLocLbl[320];
     if (tmdb_wanted(it->id) && !live_type(it->type)) {
@@ -498,14 +503,14 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
         wLbl = wLocLbl;
       }
     }
-    text_draw(wLbl, app_rtl() ? x + w - 15 : x + 15, y + h - 26 - lh, 26, 600, WHITE_A(255), 0, w - 30, ALIGN_START);
+    text_draw(wLbl, app_rtl() ? x + w - 16 : x + 16, y + h - 26 - lh, 28, 600, WHITE_A(255), 0, w - 32, ALIGN_START);
     if (cp->left[0]) {
       int isNew = it->progress <= 0.001f;
-      float tw = cp->leftW + (isNew ? 14 : 0), th = 10 + text_line_height(22), bx = app_rtl() ? x + 12 : x + w - 12 - tw;
-      gfx_rrect(bx, y + 12, tw, th, th / 2, isNew ? RGBA(16, 46, 36, 222) : RGBA(9, 9, 11, 216));
-      gfx_ring(bx, y + 12, tw, th, th / 2, 1.0f, isNew ? RGBA(52, 211, 153, 170) : WHITE_A(36));
-      if (isNew) gfx_circle(bx + 14, y + 12 + th / 2, 4.5f, RGB(0x34, 0xd3, 0x99));
-      text_draw(cp->left, bx + (isNew ? 25 : 13), y + 12 + 5, 22, 700, WHITE_A(250), 0.2f, 0, ALIGN_LEFT);
+      float tw = cp->leftW + (isNew ? 16 : 0), th = 12 + text_line_height(24), bx = app_rtl() ? x + 12 : x + w - 12 - tw;
+      gfx_rrect(bx, y + 12, tw, th, th / 2, isNew ? RGBA(16, 46, 36, 226) : RGBA(9, 9, 11, 224));
+      gfx_ring(bx, y + 12, tw, th, th / 2, 1.0f, isNew ? RGBA(52, 211, 153, 175) : WHITE_A(42));
+      if (isNew) gfx_circle(bx + 15, y + 12 + th / 2, 5.0f, RGB(0x34, 0xd3, 0x99));
+      text_draw(cp->left, bx + (isNew ? 27 : 14), y + 12 + 6, 24, 700, WHITE_A(252), 0.2f, 0, ALIGN_LEFT);
     }
     if (it->progress > 0) { float bw = w - 28, pw = bw * (it->progress > 1 ? 1 : it->progress); /* inset and rounded, never edge to edge; the accent a touch lighter */
       gfx_rrect(x + 14, y + h - 13 - 6, bw, 6, 3, WHITE_A(61)); if (pw >= 1) gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + h - 13 - 6, pw, 6, 3, col_mix(ACC, 0xffffffffu, 0.2f)); }

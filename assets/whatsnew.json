@@ -1,20 +1,20 @@
 {
-  "version": "2.0.3",
+  "version": "2.0.4",
   "items": [
     {
-      "icon": "pf_shuffle",
-      "title": "Grounded Hero HUD & Surprise Pick",
-      "text": "The Home greeting, finish time, and release status (Released / Continuing / Upcoming) now sit inside crisp dark-matte containers for effortless 10-foot legibility, paired with a 1-click Surprise Pick button."
+      "icon": "ps_picture",
+      "title": "True 10-Foot Living-Room Scale",
+      "text": "Every screen — Home, Detail, Streams, Settings, Search, and Player — now uses larger 10-foot typography, wider panels, and taller pills tuned for effortless readability from 3–4 meters on big OLED TVs."
     },
     {
-      "icon": "nav_search",
-      "title": "Addon-Language Search & Covers",
-      "text": "Search now prioritizes your installed addons’ native language titles and localized posters (plus multilingual TMDB search) instead of letting English IMDb suggestions overwrite them."
+      "icon": "star",
+      "title": "Clearer Badges, Ratings & Controls",
+      "text": "Home eyebrow capsules, status chips, poster corner ratings, cast roles, stream specs, and Player HUD timers/chips are significantly larger with matching container spacing and zero text clipping."
     },
     {
       "icon": "set_play",
-      "title": "11 Real Stream & TV Power Controls",
-      "text": "Set max stream resolution, max file size cap (4–60 GB), HDR/Dolby Vision priority, instant/cached-only filtering, CAM/TS hiding, localized covers, launch start tab, and HUD toggles."
+      "title": "Wider Settings & Stream Picker",
+      "text": "Settings expands to a symmetric 1728px 10-foot grid with 31px labels and 76px rows, while the Stream Picker widens to 1060px with 28px titles, 24px sizes, and 56px filter bars."
     },
     "And much more."
   ],

@@ -16,8 +16,8 @@
 #include <string.h>
 #include <time.h>
 
-#define CL_HERO_Y 142.0f
-#define CL_META_PX 24
+#define CL_HERO_Y 156.0f
+#define CL_META_PX 29
 
 void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOffset) {
   const LayoutTokens *tok = home_tokens(LY_CLASSIC);
@@ -25,7 +25,7 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   float x = rtl ? SB_W - tok->heroPadX : tok->heroPadX;
   float y = CL_HERO_Y;
   float nameW = tok->heroMaxW;
-  int namePx = 66, nameN = 2;
+  int namePx = 68, nameN = 2;
   float lw, lh; GLuint lt;
 
   gfx_opacity_push(h->alpha);
@@ -57,9 +57,9 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   }
 
   int chan = live_type(h->type);
-  float metaH = text_line_height(CL_META_PX) > 34 ? text_line_height(CL_META_PX) : 34;
+  float metaH = text_line_height(CL_META_PX) > 36 ? text_line_height(CL_META_PX) : 36;
   float artH = tok->heroMaxLogoH, artTop = y;
-  if (!chan && h->homeName > 1) namePx = 56;
+  if (!chan && h->homeName > 1) namePx = 58;
 
   /* Grounded cinema eyebrow capsule: readable over any bright or dark artwork (zero floating raw text) */
   if (!chan) {
@@ -102,42 +102,42 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
     }
     int hasProg = isRes && h->it && h->it->progress > 0.01f && h->it->progress < 0.99f;
     if (leftS[0] || endS[0]) {
-      float ey = 96.0f, ch = 34.0f, cy = ey + ch * 0.5f, pad = 14.0f;
-      float elh = text_line_height(16);
-      float dotW = isRes ? 15.0f : 0.0f;
-      float lw0 = leftS[0] ? text_width(leftS, 16, 600, 0.2f) : 0.0f;
-      float progW = hasProg ? (12.0f + 56.0f) : 0.0f;
-      float divW = (leftS[0] && endS[0]) ? 23.0f : 0.0f;
-      float ew0 = endS[0] ? (15.0f + 7.0f + text_width(endS, 16, 500, 0.2f)) : 0.0f;
+      float ey = 104.0f, ch = 44.0f, cy = ey + ch * 0.5f, pad = 18.0f;
+      float elh = text_line_height(22);
+      float dotW = isRes ? 18.0f : 0.0f;
+      float lw0 = leftS[0] ? text_width(leftS, 22, 600, 0.2f) : 0.0f;
+      float progW = hasProg ? (14.0f + 72.0f) : 0.0f;
+      float divW = (leftS[0] && endS[0]) ? 27.0f : 0.0f;
+      float ew0 = endS[0] ? (20.0f + 8.0f + text_width(endS, 22, 500, 0.2f)) : 0.0f;
       float cw = pad * 2.0f + dotW + lw0 + progW + divW + ew0;
       if (cw > nameW) cw = nameW;
       float bx = rtl ? x - cw : x;
-      gfx_shadow(bx, ey + 3.0f, cw, ch, ch * 0.5f, 12.0f, BLACK_A(96));
-      gfx_rrect(bx, ey, cw, ch, ch * 0.5f, RGBA(11, 12, 16, 214));
-      gfx_ring(bx, ey, cw, ch, ch * 0.5f, 1.0f, isRes ? WHITE_A(62) : WHITE_A(40));
+      gfx_shadow(bx, ey + 4.0f, cw, ch, ch * 0.5f, 14.0f, BLACK_A(104));
+      gfx_rrect(bx, ey, cw, ch, ch * 0.5f, RGBA(11, 12, 16, 222));
+      gfx_ring(bx, ey, cw, ch, ch * 0.5f, 1.2f, isRes ? WHITE_A(68) : WHITE_A(44));
       float cx0 = bx + pad;
       if (isRes) {
-        gfx_circle(cx0 + 4.0f, cy, 4.0f, ACC2 | 0xff000000u);
+        gfx_circle(cx0 + 5.0f, cy, 5.0f, ACC2 | 0xff000000u);
         cx0 += dotW;
       }
       if (leftS[0]) {
-        text_draw(leftS, cx0, cy - elh * 0.5f, 16, 600, WHITE_A(248), 0.2f, 0, ALIGN_LEFT);
+        text_draw(leftS, cx0, cy - elh * 0.5f, 22, 600, WHITE_A(250), 0.2f, 0, ALIGN_LEFT);
         cx0 += lw0;
       }
       if (hasProg) {
-        cx0 += 12.0f;
-        gfx_rrect(cx0, cy - 2.0f, 56.0f, 4.0f, 2.0f, WHITE_A(44));
-        float fw = 56.0f * h->it->progress;
-        if (fw > 2.0f) gfx_rrect(cx0, cy - 2.0f, fw, 4.0f, 2.0f, WHITE_A(236));
-        cx0 += 56.0f;
+        cx0 += 14.0f;
+        gfx_rrect(cx0, cy - 2.5f, 72.0f, 5.0f, 2.5f, WHITE_A(48));
+        float fw = 72.0f * h->it->progress;
+        if (fw > 2.5f) gfx_rrect(cx0, cy - 2.5f, fw, 5.0f, 2.5f, WHITE_A(240));
+        cx0 += 72.0f;
       }
       if (leftS[0] && endS[0]) {
-        gfx_rect(cx0 + 11.0f, cy - 7.0f, 1.0f, 14.0f, WHITE_A(44));
+        gfx_rect(cx0 + 13.0f, cy - 9.0f, 1.5f, 18.0f, WHITE_A(48));
         cx0 += divW;
       }
       if (endS[0]) {
-        icon_draw("st_clock", cx0, cy - 7.5f, 15.0f, WHITE_A(196));
-        text_draw(endS, cx0 + 22.0f, cy - elh * 0.5f, 16, 500, WHITE_A(232), 0.2f, 0, ALIGN_LEFT);
+        icon_draw("st_clock", cx0, cy - 10.0f, 20.0f, WHITE_A(212));
+        text_draw(endS, cx0 + 28.0f, cy - elh * 0.5f, 22, 500, WHITE_A(238), 0.2f, 0, ALIGN_LEFT);
       }
     }
   }
@@ -170,54 +170,54 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   }
 
   int pl = ops->play_pill(ops->board);
-  float pTop = ops->rows_top(ops->board) - 22 - ops->play_h(24);
-  y += 14;
-  meta_draw_p(h->mp, x, y, WHITE_A(234), align);
+  float pH = 60.0f;
+  float pTop = ops->rows_top(ops->board) - 16.0f - pH;
+  y += 12.0f;
+  meta_draw_p(h->mp, x, y, WHITE_A(242), align);
   y += metaH;
-  { float bdgH = hero_badges_draw(h->it, x, y + 3.0f, align, 16, (!h->mp || !h->mp->imdb[0]) ? 1 : 0); if (bdgH > 0) y += bdgH + 10.0f; }
+  { float bdgH = hero_badges_draw(h->it, x, y + 4.0f, align, 21, (!h->mp || !h->mp->imdb[0]) ? 1 : 0); if (bdgH > 0) y += bdgH + 10.0f; }
   float castH = 0;
   if (h->castLine && h->castLine[0]) {
     const char *sl = T("Starring");
     char sp[48]; snprintf(sp, sizeof sp, "%s:", sl);
-    float spW = text_width(sp, 19, 600, 0.2f);
+    float spW = text_width(sp, 24, 600, 0.2f);
     if (!rtl && spW + 24.0f < nameW) {
-      text_draw(sp, x, y + 2.0f, 19, 600, WHITE_A(154), 0.2f, 0, ALIGN_LEFT);
-      text_draw(h->castLine, x + spW + 9.0f, y + 2.0f, 19, 500, WHITE_A(226), 0, nameW - spW - 9.0f, ALIGN_LEFT);
+      text_draw(sp, x, y + 2.0f, 24, 600, WHITE_A(170), 0.2f, 0, ALIGN_LEFT);
+      text_draw(h->castLine, x + spW + 10.0f, y + 2.0f, 24, 500, WHITE_A(236), 0, nameW - spW - 10.0f, ALIGN_LEFT);
     } else {
       char cl[240]; snprintf(cl, sizeof cl, "%s: %s", sl, h->castLine);
-      text_draw(cl, x, y + 2.0f, 19, 500, WHITE_A(212), 0, nameW, align);
+      text_draw(cl, x, y + 2.0f, 24, 500, WHITE_A(226), 0, nameW, align);
     }
-    castH = text_line_height(19) + 9.0f;
+    castH = text_line_height(24) + 7.0f;
     y += castH;
   }
-  y += 4;
+  y += 4.0f;
   {
     int px, n; float lh2; const char *dt;
-    float room = (pTop - 18.0f) - y;
+    float room = (pTop - 10.0f) - y;
     if (room < 0.0f) room = 0.0f;
     ops->cl_desc_fit(h->desc, room, &px, &lh2, &n, &dt);
-    if (px > 24) px = 24;
-    if (lh2 > 34.0f) lh2 = 34.0f;
+    if (px > 27) px = 27;
+    if (lh2 > 37.0f) lh2 = 37.0f;
     int maxFit = (int)(room / lh2);
     if (n > maxFit) n = maxFit;
     if (n > 2 && castH > 0.0f) n = 2; /* Keep generous breathing gap between Cast, Synopsis & Play pill */
-    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(236), 0, align, lh2);
+    if (n > 0) text_draw_wrapped(dt, x, y, nameW, n, px, 400, WHITE_A(240), 0, align, lh2);
   }
   if (pl || h->ctaFocus >= 0) {
     gfx_opacity_pop();
     int res = h->it && h->it->cw && h->it->progress > 0;
-    float pH = 52.0f;
     const char *pLb = T(res ? "Resume" : "Play");
     float pW = home_cta_button(x, pTop, pH, pLb, "play", 1, h->ctaFocus == 0, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? x - pW : x, pTop, pW, pH, 0);
-    float dX = rtl ? x - pW - 12.0f : x + pW + 12.0f;
+    float dX = rtl ? x - pW - 14.0f : x + pW + 14.0f;
     float dW = home_cta_button(dX, pTop, pH, T("Details"), NULL, 0, h->ctaFocus == 1, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? dX - dW : dX, pTop, dW, pH, 1);
-    float lX = rtl ? dX - dW - 12.0f : dX + dW + 12.0f;
+    float lX = rtl ? dX - dW - 14.0f : dX + dW + 14.0f;
     int inLib = h->it && lib_has(h->it->id);
     float lW = home_cta_button(lX, pTop, pH, T(inLib ? "In Library" : "Library"), inLib ? "check" : "plus", 0, h->ctaFocus == 2, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? lX - lW : lX, pTop, lW, pH, 3);
-    float sX = rtl ? lX - lW - 12.0f : lX + lW + 12.0f;
+    float sX = rtl ? lX - lW - 14.0f : lX + lW + 14.0f;
     float sW = home_cta_button(sX, pTop, pH, NULL, "pf_shuffle", 0, h->ctaFocus == 3, rtl);
     if (ops->hit_cta) ops->hit_cta(rtl ? sX - sW : sX, pTop, sW, pH, 4);
     gfx_opacity_push(h->metaA);

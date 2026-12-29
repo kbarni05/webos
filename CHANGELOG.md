@@ -1,5 +1,18 @@
 # Changelog (recent releases)
 
+## v2.0.4 — True 10-Foot Couch-Distance Readability Pass (LG OLED TV Scale)
+- **Home & Cards (`src/screens/home_tokens.c`, `src/screens/home_classic.c`, `src/screens/home_spatial.c`, `src/screens/home_cinema.c`, `src/screens/home_marquee.c`, `src/screens/home_gallery.c`, `src/screens/board.c`, `src/ui/widgets.c`, `src/ui/ds.h`):**
+  - Scaled every Home HUD and card element for effortless 3–4 m couch legibility without clipping: eyebrow capsule `16px/34px → 22px/44px` (`st_clock` 20px), hero metadata `24–25px → 29px`, status/cert/rating/lang chips `15–16px/30px → 21px/38px`, cast line `19px → 24px`, synopsis `22–24px → 27px/37px lh`, hero CTAs `52px/22px → 60px/25px`, shelf headers `30–31px → 34px`, poster corner rating pills `15px/25px → 20px/34px`, and card labels/badges (`25–26px → 27–28px`, remaining-time pills `22px → 24px`).
+  - Tuned Classic vertical layout (`rowsTop = 562`, `276×414` posters) so the full enlarged hero and poster shelf fit cleanly inside `1920×1080` with 30px bottom clearance, and raised typography across Split, Spatial, Compact, and Editorial presets.
+- **Detail Screen (`src/screens/detail.c`):**
+  - Expanded left frosted panel from `944px → 1020px` (`PAN_IN = 944px`, 5× `168px` cast columns) and scaled age tag (`18 → 22px`), metadata (`24 → 27px`), provider sub-card (`14/20/15px → 18/24/19px`, `44px` official icons), ratings (`24–25px → 27–28px`, `66×32` IMDb badge), synopsis (`26/37 → 29/41`), content advisory pill (`19px/44h → 23px/50h`), facts (`21 → 24px`), action pills (`24/21px → 26/24px`, `BD = 68px`), cast names/roles (`20/17px → 23/20px`), and episode cards (`31/24/28px → 33/26/29px`).
+- **Stream Picker (`src/screens/streams.c`):**
+  - Widened drawer from `980px → 1060px` with larger eyebrow/title/subtitle (`22/34/22px → 26/38/25px`), `56px` addon chips (`25px`), `90px` Play Best CTA (`27px/22px`), `56px` sort/filter pills (`23px`), `20px` count strip, `24px` group headers, `22px` spec line + `24px` tabular file size, and `28px/24px` stream titles/descriptions.
+- **Settings (`src/screens/settings.c`), Search (`src/screens/search.c`) & Player (`src/screens/player.c`):**
+  - Widened Settings to a symmetric `1728px` grid (`WX = 96`, `CATW = 540`, `PNW = 1152`) with `25px` group labels, `31px / 72px` category rows, `42px` panel title, `26px` live description, `22px` section headers, `31px / 29px / 76px` setting rows, `122px` tracker cards (`29/22px`), and `31px / 76px` choice picker rows.
+  - Scaled Search query text (`32 → 36px`), OSK keys (`28 → 32px`), hint/chips (`24 → 28/27px`), and result card titles (`25 → 28px`, `SPITCH = 434`).
+  - Scaled Player seekbar timestamps (`25 → 28px`), top-right `Ends at` / Sleep / A-B / Private Viewing lines (`18–20px → 23–25px`), info chips (`24px/46h → 26px/52h`), metadata (`25 → 28px`), transport tooltips (`24 → 27px`), buffering/post-credits pills, and Quick Settings / Audio / Episode tray items (`25/21px → 28/24px`).
+
 ## v2.0.3 — Grounded Hero Containers, Localized Addon Search, Surprise Pick & Stream Power Controls
 - **Grounded Hero Eyebrow & Status Containers (`src/screens/home_classic.c`, `src/screens/home_cinema.c`, `src/ui/widgets.c`):**
   - Replaced floating low-contrast greeting and bare status text with crisp dark-matte containers: a top eyebrow capsule pairing optional greeting (`Good evening`) or live Continue Watching progress bar with a clock icon and `Ends at HH:MM`, and uniform matte chips for age rating (`16+`), optical status dot (`Released` / emerald `Continuing` / amber `Upcoming` / `Ended`), IMDb rating, and original language.

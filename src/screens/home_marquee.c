@@ -32,13 +32,13 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   float maxW = tok->heroMaxW;
   int chan = live_type(h->type), all = !strcmp(h->id, LIVE_ALL_ID);
   int resume = h->it->cw && h->it->progress > 0 && !chan && !all;
-  float pH = 54.0f;
-  float curBot = sg.stage.y + sg.stage.h - 14.0f;
+  float pH = 60.0f;
+  float curBot = sg.stage.y + sg.stage.h - 12.0f;
   float ctaY = curBot - pH;
-  curBot = ctaY - 20.0f;
+  curBot = ctaY - 18.0f;
 
   int dn = 0;
-  const char *dd = (!chan && !all) ? ops->desc_fit_w(h->desc, 920.0f, 2, (int)tok->heroDescPx, 400, &dn) : "";
+  const char *dd = (!chan && !all) ? ops->desc_fit_w(h->desc, 960.0f, 2, (int)tok->heroDescPx, 400, &dn) : "";
   float descH = dn ? dn * tok->heroDescLh : 0.0f;
   float descY = curBot - descH;
   if (descH > 0) curBot = descY - 12.0f;
@@ -47,9 +47,9 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
   float progY = curBot - progH + 4.0f;
   if (resume) curBot = progY - 12.0f;
 
-  float metaH = text_line_height(23);
-  float metaY = curBot - metaH;
-  curBot = metaY - 16.0f;
+  float metaH = text_line_height(27);
+  float metaY = curBot - metaH - 42.0f;
+  curBot = metaY - 14.0f;
   float titleBot = curBot;
 
   gfx_opacity_push(h->alpha);
@@ -78,28 +78,28 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     }
   }
 
-  /* Crisp centered micro-eyebrow */
+  /* Crisp centered eyebrow */
   if (chan || all) {
-    text_draw(T("LIVE"), cx, titleTop - 34.0f, 15, 700, RGB(0xe5, 0x39, 0x35), 2.8f, 0, ALIGN_CENTER);
+    text_draw(T("LIVE"), cx, titleTop - 40.0f, 20, 700, RGB(0xe5, 0x39, 0x35), 2.4f, 0, ALIGN_CENTER);
   } else {
     const char *eyebrow = (h->vEp && h->vEp[0]) ? h->vEp : (h->kick && h->kick[0]) ? h->kick : "";
     if (eyebrow && eyebrow[0]) {
-      text_draw(eyebrow, cx, titleTop - 34.0f, 15, 600, WHITE_A(205), 1.6f, 560.0f, ALIGN_CENTER);
+      text_draw(eyebrow, cx, titleTop - 40.0f, 20, 600, WHITE_A(222), 1.4f, 680.0f, ALIGN_CENTER);
     }
   }
   gfx_opacity_pop();
 
   gfx_opacity_push(h->metaA);
   if (h->mpL && (h->mpL->w > 0 || (h->metaLine && h->metaLine[0]))) {
-    meta_draw_p(h->mpL, cx, metaY - 6.0f, WHITE_A(226), ALIGN_CENTER);
+    meta_draw_p(h->mpL, cx, metaY - 4.0f, WHITE_A(236), ALIGN_CENTER);
   }
-  float bdgH = hero_badges_draw(h->it, cx, metaY + text_line_height(22) + 2.0f, ALIGN_CENTER, 15, 0);
-  float bdgOff = bdgH > 0 ? bdgH + 6.0f : 0.0f;
+  float bdgH = hero_badges_draw(h->it, cx, metaY + metaH + 4.0f, ALIGN_CENTER, 20, 0);
+  (void)bdgH;
   if (resume) {
-    ds_progress(cx - 130.0f, progY + bdgOff, 260.0f, 4.0f, h->it->progress, ACC2 | 0xff000000u);
+    ds_progress(cx - 140.0f, progY, 280.0f, 4.5f, h->it->progress, ACC2 | 0xff000000u);
   }
   if (dn > 0) {
-    text_draw_wrapped(dd, cx, descY + bdgOff, 920.0f, dn, (int)tok->heroDescPx, 400, WHITE_A(236), 0, ALIGN_CENTER, tok->heroDescLh);
+    text_draw_wrapped(dd, cx, descY, 960.0f, dn, (int)tok->heroDescPx, 400, WHITE_A(240), 0, ALIGN_CENTER, tok->heroDescLh);
   }
   gfx_opacity_pop();
 
@@ -108,21 +108,21 @@ void home_marquee_hero(const HomeHostOps *ops, const HomeHeroData *h) {
     const char *sLb = T("Details");
     int inLib = h->it && lib_has(h->it->id);
     const char *lLb = T(inLib ? "In Library" : "Library");
-    float pW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(pLb, 22, 700, 0);
-    float sW = 26.0f * 2.0f + text_width(sLb, 22, 600, 0);
-    float lW = 26.0f * 2.0f + 22.0f + 10.0f + text_width(lLb, 22, 600, 0);
+    float pW = 28.0f * 2.0f + 25.0f + 11.0f + text_width(pLb, 25, 700, 0);
+    float sW = 28.0f * 2.0f + text_width(sLb, 25, 600, 0);
+    float lW = 28.0f * 2.0f + 25.0f + 11.0f + text_width(lLb, 25, 600, 0);
     float shW = pH;
-    float sx = cx - (pW + 12.0f + sW + 12.0f + lW + 12.0f + shW) * 0.5f;
+    float sx = cx - (pW + 14.0f + sW + 14.0f + lW + 14.0f + shW) * 0.5f;
     gfx_opacity_push(h->titleA);
     if (ops->hit_cta) ops->hit_cta(sx, ctaY, pW, pH, 0);
     home_cta_button(sx, ctaY, pH, pLb, "play", 1, h->ctaFocus == 0, 0);
-    float dx = sx + pW + 12.0f;
+    float dx = sx + pW + 14.0f;
     if (ops->hit_cta) ops->hit_cta(dx, ctaY, sW, pH, 1);
     home_cta_button(dx, ctaY, pH, sLb, NULL, 0, h->ctaFocus == 1, 0);
-    float lx = dx + sW + 12.0f;
+    float lx = dx + sW + 14.0f;
     if (ops->hit_cta) ops->hit_cta(lx, ctaY, lW, pH, 3);
     home_cta_button(lx, ctaY, pH, lLb, inLib ? "check" : "plus", 0, h->ctaFocus == 2, 0);
-    float shx = lx + lW + 12.0f;
+    float shx = lx + lW + 14.0f;
     if (ops->hit_cta) ops->hit_cta(shx, ctaY, shW, pH, 4);
     home_cta_button(shx, ctaY, pH, NULL, "pf_shuffle", 0, h->ctaFocus == 3, 0);
     gfx_opacity_pop();
@@ -138,11 +138,11 @@ void home_marquee_row_title(const char *title, int shape, float y, float gScale,
   if (shape) {
     const char *t10 = T("TOP 10");
     float maxTw = SB_W - 460.0f;
-    float bw = text_width(t10, 14, 700, 1.4f) + 18.0f;
+    float bw = text_width(t10, 18, 700, 1.2f) + 22.0f;
     float bx = rtl ? x - bw : x;
-    gfx_rrect(bx, y + 4.0f, bw, 26.0f, 7.0f, WHITE_A(22));
-    gfx_ring(bx, y + 4.0f, bw, 26.0f, 7.0f, 1.0f, WHITE_A(36));
-    text_draw(t10, bx + bw * 0.5f, y + 17.0f - text_line_height(14) * 0.5f, 14, 700, WHITE_A(242), 1.2f, 0, ALIGN_CENTER);
+    gfx_rrect(bx, y + 3.0f, bw, 32.0f, 8.0f, WHITE_A(22));
+    gfx_ring(bx, y + 3.0f, bw, 32.0f, 8.0f, 1.0f, WHITE_A(40));
+    text_draw(t10, bx + bw * 0.5f, y + 19.0f - text_line_height(18) * 0.5f, 18, 700, WHITE_A(246), 1.0f, 0, ALIGN_CENTER);
     text_draw(title, rtl ? bx - 14.0f : bx + bw + 14.0f, y, titlePx, 600, DS_TEXT_1, -0.3f, maxTw, al);
   } else {
     text_draw(title, x, y, titlePx, 600, DS_TEXT_1, -0.3f, SB_W - 400.0f, al);
@@ -154,10 +154,10 @@ void home_marquee_top10_num(int idx, float x, float y, float cw, float ch, uint3
   if (idx < 0 || idx >= 10) return;
   char nb[8];
   snprintf(nb, sizeof nb, "%d", idx + 1);
-  float bw = text_width(nb, 16, 700, 0) + 20.0f, bh = 28.0f;
+  float bw = text_width(nb, 20, 700, 0) + 22.0f, bh = 34.0f;
   float bx = rtl ? x + cw - 10.0f - bw : x + 10.0f;
   float by = y + 10.0f;
-  gfx_rrect(bx, by, bw, bh, 7.0f, 0xCC09090Bu);
-  gfx_ring(bx, by, bw, bh, 7.0f, 1.0f, WHITE_A(44));
-  text_draw(nb, bx + bw * 0.5f, by + bh * 0.5f - text_line_height(16) * 0.5f, 16, 700, DS_TEXT_1, 0, 0, ALIGN_CENTER);
+  gfx_rrect(bx, by, bw, bh, 8.0f, 0xCC09090Bu);
+  gfx_ring(bx, by, bw, bh, 8.0f, 1.0f, WHITE_A(48));
+  text_draw(nb, bx + bw * 0.5f, by + bh * 0.5f - text_line_height(20) * 0.5f, 20, 700, DS_TEXT_1, 0, 0, ALIGN_CENTER);
 }

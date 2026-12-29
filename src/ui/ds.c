@@ -40,8 +40,8 @@ void ds_progress(float x, float y, float w, float h, float frac, uint32_t fillCo
 
 float ds_button(float x, float y, float h, const char *label, const char *icon,
                 int primary, int focused, int rtl) {
-  float padX = 24.0f, ic = 18.0f, gap = icon && icon[0] ? 10.0f : 0.0f;
-  int px = 20;
+  float padX = 28.0f, ic = 22.0f, gap = icon && icon[0] ? 11.0f : 0.0f;
+  int px = 24;
   float lw = label && label[0] ? text_width(label, px, primary ? 700 : 600, 0) : 0.0f;
   float w = padX * 2.0f + (icon && icon[0] ? ic + gap : 0.0f) + lw;
   float bx = rtl ? x - w : x;
