@@ -1,20 +1,20 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "items": [
     {
       "icon": "g_spark",
-      "title": "Obsidian Optics 2.0 & Indexed GLES2 Engine",
-      "text": "True OLED #06070A canvas with ABL-safe contrast, 1-pass frosted glass, Dual-Kawase blur, 0-FBO ambient cinema light, spring motion physics, and Clay layout powering Bento 2.0."
+      "title": "Quieter, cleaner cinema UI",
+      "text": "Neutral monochrome chrome with crisp white focus, pure dark Settings canvas by default, clean inline metadata instead of stacked badge boxes, and stripped glass glare and prism effects."
     },
     {
       "icon": "set_play",
-      "title": "Unified StreamPicker 2.0 & Player 2.0",
-      "text": "Combinable multi-select stream filters (4K + HDR/DV + Instant + HUN), cross-addon deduplication (+N mirrors), MP4/MKV header peek, instant in-player hot-swap, Quick Comfort & Tools dock, and subtitle-grounded AI X-Ray."
+      "title": "Readable streams & player controls",
+      "text": "Single-line typographic stream specs with right-aligned file sizes, borderless Quick settings and subtitle trays without nested value pills, and instant in-player stream switching."
     },
     {
       "icon": "set_trakt",
-      "title": "Bidirectional Trackers, Cloud Sync 2.0 & Entity Hubs",
-      "text": "Offline retry queue, in-app 1–10 ratings, two-way SIMKL/Trakt/AniList/MDBList sync, LWW deletion tombstones, Hero CTAs, interactive Collection/Person/Studio Hubs, 1-click TV Presets, and a tabbed Phone Companion PWA."
+      "title": "Trackers, sync & phone setup",
+      "text": "Offline retry queue, 1–10 ratings, two-way SIMKL/Trakt/AniList/MDBList sync, interactive Collection/Person/Studio views, display presets, and a clean monochrome phone setup page."
     },
     "And much more."
   ],
