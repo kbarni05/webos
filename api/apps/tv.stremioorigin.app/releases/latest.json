@@ -1,14 +1,14 @@
 {
   "id": "tv.stremioorigin.app",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "type": "native",
   "title": "Stremio Origin",
-  "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.4 delivers a full 10-foot couch-distance readability pass across Home, Detail, Streams, Settings, Search, and Player — larger IBM Plex Sans typography, wider 1060px Stream Picker & 1728px Settings grid, taller chips/CTAs, grounded Hero HUD containers, Surprise Pick, addon-language localized search & covers, and 11 wired stream/TV power controls.",
+  "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.5 delivers a flagship living-room visual craft and cohesion pass: unified Home hero metadata capsule, Apple TV+ double-depth focus halo & physical poster rims, seamless full-width Cast & Crew footer on Detail (zero box-in-box nesting), refined Stream Picker with leading cached bars & tabular size pills, and uppercase tracked Settings hierarchy with OLED depth.",
   "iconUri": "https://kbarni05.github.io/webos/icon.png",
   "sourceUrl": "https://github.com/kbarni05/webos",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.4/tv.stremioorigin.app_2.0.4_arm.ipk",
+  "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.5/tv.stremioorigin.app_2.0.5_arm.ipk",
   "ipkHash": {
-    "sha256": "c31acd28be603a56fbded1d1d9a90df6fef9d31eb28e243fbc483ccd6baf0623"
+    "sha256": "d499d34168a7b78ba5e3cbf08af5999c0b6474a8f7f56adf0bc551196875064e"
   }
 }
