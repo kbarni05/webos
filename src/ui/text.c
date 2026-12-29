@@ -35,7 +35,7 @@
    fonts slow). Sizes are set per line with FT_Set_Pixel_Sizes. */
 #define TEXT_UIFONTS 4
 enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_SUB = 2, FAM_ARABIC_FULL = FAM_SUB + TEXT_SUBFONTS, FAM_UI_ALT = FAM_ARABIC_FULL + 1, FAM_FB = FAM_UI_ALT + TEXT_UIFONTS }; /* fam >= FAM_FB: fallback files; FAM_UI_ALT + i: selectable editorial UI typefaces */
-static const char *const UIFONT_FILE[TEXT_UIFONTS] = { "OpenSans.ttf", "IBMPlexSans.ttf", "SourceSans3.ttf", "InterVariable.ttf" };
+static const char *const UIFONT_FILE[TEXT_UIFONTS] = { "IBMPlexSans.ttf", "SourceSans3.ttf", "InterVariable.ttf", "OpenSans.ttf" };
 static int activeUiFont = 0; static unsigned uiFontGen = 1;
 static _Thread_local int shapeUiFont;
 /* the subtitle fonts (assets/fonts/subs, one weight each), read on first use; a weight carries the choice: bits 12-16
@@ -268,7 +268,7 @@ int text_init(const char *assetDir, float surfaceScale) {
     if (ed) { while ((ee = readdir(ed)) && nEmojiCps < EMOJI_MAX) { const char *nm = ee->d_name; char *end = NULL; unsigned long cp = strtoul(nm, &end, 16); if (cp > 0x7f && end && !strcmp(end, ".png")) emojiCps[nEmojiCps++] = (uint32_t)cp; } closedir(ed); }
     if (nEmojiCps > 1) qsort(emojiCps, (size_t)nEmojiCps, sizeof emojiCps[0], cmp_u32);
     fprintf(stderr, "[text] %d colour emoji pictures\n", nEmojiCps); }
-  snprintf(p, sizeof p, "%s/fonts/OpenSans.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
+  snprintf(p, sizeof p, "%s/fonts/IBMPlexSans.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
   if (!fontLen[0]) { snprintf(p, sizeof p, "%s/fonts/InterVariable.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]); }
   snprintf(p, sizeof p, "%s/fonts/Cairo.ttf", assetDir); fontLen[FAM_ARABIC] = read_file(p, &fontData[FAM_ARABIC]); /* the Arabic face: Cairo, read better on a TV than Noto Sans Arabic */
   snprintf(p, sizeof p, "%s/fonts/NotoSansArabic.ttf", assetDir); fontLen[FAM_ARABIC_FULL] = read_file(p, &fontData[FAM_ARABIC_FULL]); /* (what Cairo lacks: presentation forms some old subtitle files carry, Kurdish, Pashto, Sindhi letters) */
@@ -283,9 +283,9 @@ int text_rtl(void) { return uiRtl; }
 void text_trim(void);
 void text_set_ui_font(const char *id) {
   int nf = 0;
-  if (id && !strcmp(id, "plex")) nf = 1;
-  else if (id && !strcmp(id, "sourcesans")) nf = 2;
-  else if (id && !strcmp(id, "inter")) nf = 3;
+  if (id && !strcmp(id, "sourcesans")) nf = 1;
+  else if (id && !strcmp(id, "inter")) nf = 2;
+  else if (id && !strcmp(id, "opensans")) nf = 3;
   if (nf == activeUiFont && shapeUiFont == nf) return;
   activeUiFont = nf; shapeUiFont = nf; uiFontGen++;
   text_trim();
@@ -419,9 +419,10 @@ static float shape_run(Shaped *out, Font *f, const uint32_t *cps, int a, int b, 
   if (f->fam >= FAM_FB) { hb_buffer_set_script(buf, sc ? sc : HB_SCRIPT_COMMON); hb_buffer_set_flags(buf, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES); }
   else hb_buffer_set_script(buf, f->fam == FAM_ARABIC || f->fam >= FAM_SUB + 10 ? HB_SCRIPT_ARABIC : HB_SCRIPT_LATIN);
   hb_buffer_set_language(buf, hb_language_get_default());
-  hb_feature_t feats[2] = { { HB_TAG('c','v','1','1'), 1, 0, (unsigned)-1 }, { HB_TAG('s','s','0','1'), 1, 0, (unsigned)-1 } }; /* Inter stylistic sets only */
-  int isInter = (f->fam == FAM_UI_ALT + 3);
-  hb_shape(f->hb, buf, isInter ? feats : NULL, isInter ? 2 : 0);
+  hb_feature_t feats[3] = { { HB_TAG('t','n','u','m'), 1, 0, (unsigned)-1 }, { HB_TAG('c','v','1','1'), 1, 0, (unsigned)-1 }, { HB_TAG('s','s','0','1'), 1, 0, (unsigned)-1 } };
+  int isUi = (f->fam == FAM_LATIN) || (f->fam >= FAM_UI_ALT && f->fam < FAM_UI_ALT + TEXT_UIFONTS);
+  int isInter = (f->fam == FAM_UI_ALT + 2);
+  hb_shape(f->hb, buf, isUi ? feats : NULL, isInter ? 3 : isUi ? 1 : 0);
   unsigned n = hb_buffer_get_length(buf);
   hb_glyph_info_t *gi = hb_buffer_get_glyph_infos(buf, NULL); hb_glyph_position_t *gp = hb_buffer_get_glyph_positions(buf, NULL);
   float x = penX;

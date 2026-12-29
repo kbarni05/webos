@@ -97,14 +97,14 @@ static const Opt TRDL[] = { { "2", "2s" }, { "3", "3s" }, { "5", "5s" }, { "8", 
 static const Opt TRAF[] = { { "off", "Off" }, { "10", "10s" }, { "15", "15s" }, { "20", "20s" }, { "30", "30s" } };
 static const Opt TRQ[] = { { "auto", "Auto" }, { "1080p", "1080p" }, { "720p", "720p" }, { "480p", "480p" } };
 /* Appearance's keys, their choices and defaults: the one list Settings and the Appearance studio on Home (screens/board.c) both read */
-static const Opt LK_FONT[] = { { "opensans", "Open Sans" }, { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" } };
+static const Opt LK_FONT[] = { { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" }, { "opensans", "Open Sans" } };
 static const Opt LK_MOTION[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
 static const Opt LK_GLASS[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
 static const Opt LK_GLOW[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
 static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[] = { { "accent", ACCENT_OPTS, 20, "logo" }, { "ssDelay", SS_OPTS, 5, "5" }, { "clockFormat", CLOCKO, 2, "24" },
   { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" },
   { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" },
-  { "uiFont", LK_FONT, 4, "opensans" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "off" } };
+  { "uiFont", LK_FONT, 4, "plex" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "off" } };
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
@@ -592,8 +592,8 @@ static void build(void) {
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
   set_s(&lookB[0], "ssDelay", "Screensaver", "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, look_def("ssDelay"));
   /* Display base (merged with 1-click TV Presets in Display & Presets) */
-  { static const Opt UF[] = { { "opensans", "Open Sans" }, { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" } };
-    set_s(&dispBase[0], "uiFont", "UI font", "Editorial typeface used across menus, details and cards", UF, 4, "opensans"); dispBase[0].sec = "Typography & glass"; }
+  { static const Opt UF[] = { { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" }, { "opensans", "Open Sans" } };
+    set_s(&dispBase[0], "uiFont", "UI font", "Typeface used across menus, details and cards", UF, 4, "plex"); dispBase[0].sec = "Typography & glass"; }
   { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
     set_s(&dispBase[1], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
@@ -1011,7 +1011,7 @@ static void tick(float dt) {
       if (cJSON_IsObject(obj)) { int applied = 0; const cJSON *it; cJSON_ArrayForEach(it, obj) {
           if (!it->string || !strcmp(it->string, "user") || !strcmp(it->string, "authKey")) continue;
           if (cJSON_IsString(it) && it->valuestring) { store_set(it->string, it->valuestring); applied++; } }
-        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_set_ui_font(store_get("uiFont", "opensans")); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
+        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_set_ui_font(store_get("uiFont", "plex")); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
       cJSON_Delete(obj); } }
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }

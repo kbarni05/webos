@@ -1,5 +1,12 @@
 # Changelog (recent releases)
 
+## v2.0.2 — Unified Vector Icon System & IBM Plex Sans Typography
+- **Single Cohesive Icon Language (`assets/icons*.json`):**
+  - Replaced mixed Material filled, Phosphor 256×256, and uneven stroke icons across Top Bar (`nav_set`, `nav_search`), Player OSD (`p_eps`, `info`, `p_src`, `p_subs`, `p_aud`, `p_asp`, `pf_edit`, `restart`), Settings sidebar (`set_play`, `set_subs`, `set_lang`, `set_trakt`, `set_addon`, `set_out`, `ps_picture`, `st_clock`), and Library (`lib_*`) with one uniform `24×24`, `stroke-width="2"` rounded-cap vector set (keeping clean optical fills only for core playback transport triangles & rating stars).
+- **IBM Plex Sans Default & Tabular Numerals (`src/ui/text.c`, `src/main.c`, `src/screens/settings.c`):**
+  - Promoted `IBM Plex Sans` (`IBMPlexSans.ttf`) to the default UI typeface for crisp 10-foot legibility and balanced Hungarian diacritics (`ő`, `ű`, `á`, `é`), keeping `Source Sans 3`, `Inter`, and `Open Sans` selectable live.
+  - Enabled HarfBuzz `tnum` (tabular numerals) across UI fonts so clocks (`21:40`), seek timers (`44:12`, `-1:24:08`), and stream sizes (`8.42 GB`) align cleanly without horizontal jitter.
+
 ## v2.0.1 — Restrained Cinema UI Refinement
 - **Monochrome Chrome & Quiet Focus (`src/core/app.c`, `src/ui/glass.c`, `src/screens/home_spatial.c`, `src/ui/widgets.c`):**
   - Switched the default idle accent from neon purple to crisp alabaster (`#E6E6EC` with dark ink), capped dynamic artwork accent saturation (`<= 0.62`), and defaulted `menuGlow` to `off` for a pure `#06070A` Settings/Search canvas (still user-selectable).
