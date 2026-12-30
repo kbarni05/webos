@@ -97,14 +97,14 @@ static const Opt TRDL[] = { { "2", "2s" }, { "3", "3s" }, { "5", "5s" }, { "8", 
 static const Opt TRAF[] = { { "off", "Off" }, { "10", "10s" }, { "15", "15s" }, { "20", "20s" }, { "30", "30s" } };
 static const Opt TRQ[] = { { "auto", "Auto" }, { "1080p", "1080p" }, { "720p", "720p" }, { "480p", "480p" } };
 /* Appearance's keys, their choices and defaults: the one list Settings and the Appearance studio on Home (screens/board.c) both read */
-static const Opt LK_FONT[] = { { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" }, { "opensans", "Open Sans" } };
+static const Opt LK_FONT[] = { { "albert", "Albert Sans" }, { "golos", "Golos Text" }, { "sourcesans", "Source Sans 3" }, { "opensans", "Open Sans" }, { "plex", "IBM Plex Sans" } };
 static const Opt LK_MOTION[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
 static const Opt LK_GLASS[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
 static const Opt LK_GLOW[] = { { "off", "Off" }, { "subtle", "Subtle" }, { "aurora", "Aurora" }, { "vivid", "Vivid" } };
 static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[] = { { "accent", ACCENT_OPTS, 20, "logo" }, { "ssDelay", SS_OPTS, 5, "5" }, { "clockFormat", CLOCKO, 2, "24" },
   { "spoilers", SPOILO, 3, "off" }, { "bgTrailer", OO, 2, "true" }, { "trailerPlace", TRP, 2, "bg" }, { "bgTrailerVol", SVOL, 10, "70" },
   { "bgTrailerDelay", TRDL, 5, "5" }, { "bgTrailerAutoFull", TRAF, 5, "off" }, { "trailerQuality", TRQ, 4, "auto" },
-  { "uiFont", LK_FONT, 4, "plex" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "off" } };
+  { "uiFont", LK_FONT, 5, "albert" }, { "uiMotion", LK_MOTION, 4, "full" }, { "uiGlass", LK_GLASS, 2, "glass" }, { "menuGlow", LK_GLOW, 4, "off" } };
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
@@ -609,8 +609,8 @@ static void build(void) {
   set_s(&lookB[2], "spoilers", "Spoilers", "", SPOILO, 3, look_def("spoilers")); /* the episodes not watched yet: their stills blurred, and their descriptions too if asked */
   set_s(&lookB[0], "ssDelay", "Screensaver", "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, look_def("ssDelay"));
   /* Display base (merged with 1-click TV Presets in Display & Presets) */
-  { static const Opt UF[] = { { "plex", "IBM Plex Sans" }, { "sourcesans", "Source Sans 3" }, { "inter", "Inter" }, { "opensans", "Open Sans" } };
-    set_s(&dispBase[0], "uiFont", "UI font", "Typeface used across menus, details and cards", UF, 4, "plex"); dispBase[0].sec = "Typography & glass"; }
+  { static const Opt UF[] = { { "albert", "Albert Sans" }, { "golos", "Golos Text" }, { "sourcesans", "Source Sans 3" }, { "opensans", "Open Sans" }, { "plex", "IBM Plex Sans" } };
+    set_s(&dispBase[0], "uiFont", "UI font", "Typeface used across menus, details and cards", UF, 5, "albert"); dispBase[0].sec = "Typography & glass"; }
   { static const Opt MO[] = { { "full", "Full" }, { "calm", "Calm" }, { "fast", "Fast" }, { "off", "Off" } };
     set_s(&dispBase[1], "uiMotion", "Animations", "Full, a calmer pace, faster, or off (everything lands at once)", MO, 4, "full"); }
   { static const Opt GL[] = { { "glass", "Liquid glass" }, { "solid", "Solid panes" } };
@@ -624,7 +624,7 @@ static void build(void) {
   dispBase[6] = lookB[1]; dispBase[6].sec = "Clock & screensaver"; dispBase[7] = lookB[0];
   { static const Opt SSO[] = { { "home", "Home" }, { "disc", "Discover" }, { "lib", "Library" }, { "search", "Search" } };
     set_s(&dispBase[8], "startScreen", "Start screen on launch", "Which tab opens first when you launch the app", SSO, 4, "home"); dispBase[8].sec = "Home & HUD"; }
-  set_s(&dispBase[9], "heroGreeting", "Hero greeting", "Show the time-of-day greeting inside the Home hero bar", OO, 2, "true");
+  set_s(&dispBase[9], "heroGreeting", "Hero greeting", "Show the time-of-day greeting inside the Home hero bar", OO, 2, "false");
   { static const Opt EAO[] = { { "all", "Everywhere" }, { "player", "Player only" }, { "off", "Off" } };
     set_s(&dispBase[10], "showEndsAt", "Show finish time (‘Ends at’)", "Show when a film or episode will finish on Home, Details and Player", EAO, 3, "all"); }
   set_s(&dispBase[11], "playerTechHud", "Stream quality badges in player", "Show resolution, HDR, audio and subtitle pills in the player overlay", OO, 2, "true");
@@ -781,9 +781,9 @@ static float right_w(const Setting *o, int focused) { /* what sits right of the 
   if (!strcmp(o->k, "__homeEdit") && !home_rows_only()) return 24 + yh_w(); /* Press [yellow] on Home, at its far end (not on a rows-only face: its remotes often have no colour keys) */
   if (o->action || o->info) return 0;
   char vb[128]; const char *vt = val_text(o, vb, sizeof vb);
-  (void)focused; float dw = o->nopts >= 2 ? (o->nopts <= 7 ? (o->nopts - 1) * 11 + 16 : 96) : 0; /* (the dots under the value: as wide as they need) */
+  (void)focused;
   float chevW = (!o->off && o->nopts >= 2) ? 22.0f : 0.0f;
-  return 24 + chevW + fmaxf(text_width(vt, 29, font_wt(o, cur_val(o), 600), 0), dw) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
+  return 24 + chevW + text_width(vt, 29, font_wt(o, cur_val(o), 600), 0) + (pv_kind(o) ? PVR_W + 24 : 0); /* (a preview row: its window on the far side) */
 }
 #define DS_PX 28     /* a setting's description: 28 px on 37 px lines, at most 3 lines */
 #define DS_LH 37.0f
@@ -859,8 +859,8 @@ static void hl_draw(const Hl *p, float x, float w, float oy) {
   if (p->a.v <= 0.001f) return;
   float s = 1; if (p->pr.on) { float t = p->pr.t; s = t < 0.09f ? 1 - 0.03f * ease_apply(EASE_SNAP, t / 0.09f) : 0.97f + 0.03f * ease_apply(EASE_SNAP, (t - 0.09f) / 0.16f); }
   float y = oy + p->y.v, h = p->h.v; if (s != 1) gfx_scale_push(s, s, x + w / 2, y + h / 2);
-  uint32_t c = hl_col(p); if ((c >> 24) > 160) lglass_tint(x, y, w, h, 16, c, p->a.v); /* the lit one: glass, corner to corner, a thin glassy edge */
-  else { gfx_rrect(x, y, w, h, 16, col_alpha(c, p->a.v)); gfx_ring(x, y, w, h, 16, 1, WHITE_A((int)(38 * p->a.v))); } /* (the section you are in: a faint glass mark) */
+  uint32_t c = hl_col(p); if ((c >> 24) > 160) lglass_tint(x, y, w, h, 16, c, p->a.v);
+  else gfx_rrect(x, y, w, h, 16, col_alpha(c, p->a.v)); /* quiet borderless resting highlight */
   if (s != 1) gfx_scale_pop();
 }
 
@@ -1038,7 +1038,7 @@ static void tick(float dt) {
       if (cJSON_IsObject(obj)) { int applied = 0; const cJSON *it; cJSON_ArrayForEach(it, obj) {
           if (!it->string || !strcmp(it->string, "user") || !strcmp(it->string, "authKey")) continue;
           if (cJSON_IsString(it) && it->valuestring) { store_set(it->string, it->valuestring); applied++; } }
-        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_set_ui_font(store_get("uiFont", "plex")); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
+        store_flush(); accent_apply(); i18n_init(plat_asset_dir(), store_get("uiLang", "auto")); text_set_rtl(i18n_rtl()); text_set_ui_font(store_get("uiFont", "albert")); text_gc(); board_invalidate(); play_layout(); relang(); S.dirty = 1; toast(applied ? T("Settings restored from backup") : T("No settings found in backup"), 2600, NULL); }
       cJSON_Delete(obj); } }
   { char su[320], sc[160]; if (httpd_take_sync_cfg(su, sizeof su, sc, sizeof sc)) {
       if (setsync_set_config(su, sc)) { qrcard_close(); setsync_now(); }
@@ -1232,7 +1232,7 @@ static void preview_keys(float x, float y, float w, float h) {
   float ph = fmodf(t, 5.0f) / 5.0f, k = ph < 0.18f ? 0 : ph < 0.42f ? ease_apply(EASE_IN_OUT, (ph - 0.18f) / 0.24f) : ph < 0.92f ? 1 : 1 - ease_apply(EASE_IN_OUT, (ph - 0.92f) / 0.08f), ch = 192;
   if (k < 1) { gfx_clip_push(rtl ? lx : lx + cw * k, by, cw * (1 - k), ch); tmdb_card(lx, by, cw, ch, T("Without a key"), EN_T, EN_D, 0, ph > 0.92f ? 1 - (ph - 0.92f) / 0.08f : 1); gfx_clip_pop(); }
   if (k > 0) { gfx_clip_push(rtl ? lx + cw * (1 - k) : lx, by, cw * k, ch); tmdb_card(lx, by, cw, ch, T("With your key"), LT, LD, 1, 1); gfx_clip_pop(); }
-  if (k > 0.01f && k < 0.99f) { float sx = rtl ? lx + cw * (1 - k) : lx + cw * k; gfx_rrect(sx - 1.5f, by + 10, 3, ch - 20, 1.5f, ACC); gfx_glow_round(sx - 40, by, 80, ch, col_alpha(ACC, 0.5f), lx, by, cw, ch, 16); } /* the line running ahead */
+  if (k > 0.01f && k < 0.99f) { float sx = rtl ? lx + cw * (1 - k) : lx + cw * k; gfx_rrect(sx - 1.0f, by + 10, 2, ch - 20, 1, WHITE_A(160)); }
   revpanel_draw_comment(lx, by + ch + 12, cw, revpanel_sample(1), 0, revpanel_comment_lines(revpanel_sample(1), cw, 2), 1);
   /* Trakt: the score with its spread, a comment; the bars grow in as the loop starts */
   float g = ease_apply(EASE_OUT, fmodf(t, 5.0f) / 0.9f); int d[10]; const int *sd = revpanel_sample_dist(); for (int i = 0; i < 10; i++) d[i] = (int)(sd[i] * (0.05f + 0.95f * g) + 0.5f);
@@ -1259,8 +1259,6 @@ static void preview_look(float x, float y, float w, float h) {
     float e = ease_apply(EASE_IN_OUT, (float)(app_now() - lookAt - 0.6f) / 0.8f); c1 = col_mix(lookFrom[0], lookTo[0], e); c2 = col_mix(lookFrom[1], lookTo[1], e); }
   prev_frame(x, y, w, h, 0.72f);
   gfx_clip_push(x, y, w, h);
-  gfx_glow_round(x - w * 0.35f + 30 * sinf(t * 0.6f), y - h * 0.9f, w * 0.9f, h * 2.2f, col_alpha(col_mix(c1, 0xffffffffu, 0.1f), 0.42f), x, y, w, h, 18); /* (inside the corners) */
-  gfx_glow_round(x + w * 0.45f - 30 * cosf(t * 0.5f), y - h * 0.2f, w * 0.9f, h * 2.2f, col_alpha(c1, 0.3f), x, y, w, h, 18);
   float sh = 64, sy = y + h - 16 - sh, mid = y + (sy - y) / 2, rh = 56, top = mid - rh / 2, artW = 100, ah = artW * 1.5f;
   tween_to(&lookShift, ti >= 0 ? 1.0f : 0.0f, 0.4f, GLIDE_EASE); tween_tick(&lookShift, app_dt());
   float mx = x + 28 + (artW + 30) * lookShift.v * (rtl ? 0 : 1);
@@ -1339,7 +1337,7 @@ static void preview_about(float x, float y, float w) {
   gfx_rrect(x, y, w, h, 18, RGB(0x1c, 0x1a, 0x24));
   static char icon[1100]; if (!icon[0]) snprintf(icon, sizeof icon, "file://%s/icon.png", plat_asset_dir());
   float ix = rtl ? x + w - 30 - AB_ICO : x + 30, iy = y + 28 + (about_hd() - AB_ICO) / 2, asp;
-  gfx_shadow(ix + 10, iy + 14, AB_ICO - 20, AB_ICO - 20, (AB_ICO - 20) * 0.5f, 26, RGBA(0x7c, 0x5c, 0xf8, 72));
+  gfx_shadow(ix + 10, iy + 14, AB_ICO - 20, AB_ICO - 20, (AB_ICO - 20) * 0.5f, 22, BLACK_A(90));
   GLuint t = img_get(icon, 256, 256, &asp); if (t) gfx_image(t, ix, iy, AB_ICO, AB_ICO, 0, WHITE_A(255), 0, 0, 1, 1);
   const char *stt = av ? T1("Version {v} is available", "v", av) : st == UPD_CHECKING ? T("Checking for updates…") : st == UPD_ERROR ? T("Could not check for updates") : T("Up to date");
   float sh = 16 + text_line_height(26), bh = text_line_height(46) + 4 + text_line_height(28) + 14 + sh, hd = about_hd(), ty = y + 28 + hd / 2 - bh / 2, tx = rtl ? ix - 30 : ix + AB_ICO + 30;
@@ -1412,24 +1410,23 @@ static void draw_tcard(const Setting *o, int i, float x, float y, float w, float
   if (svc == TRK_TRAKT && on) scrobble_profile_ask();
   float sc = 1.0f + 0.025f * k;
   gfx_scale_push(sc, sc, x + w * 0.5f, y + h * 0.5f);
-  if (k > 0.02f) gfx_shadow(x, y + 6, w, h, 20, 26, col_alpha(ti->accent, 0.32f * k));
-  /* Branded gradient surface + specular sheen */
+  if (k > 0.02f) gfx_shadow(x, y + 6, w, h, 20, 22, BLACK_A((int)(88 * k)));
+  /* Calm matte branded surface (no neon borders or top plastic sheen) */
   gfx_rrect_v(x, y, w, h, 20, ti->bgTop, ti->bgBot);
-  gfx_rrect_v(x, y, w, h * 0.52f, 20, WHITE_A(18 + (int)(18 * k)), WHITE_A(0));
   /* Subtle watermark monogram on the trailing side (clear of trailing chevron) */
   gfx_clip_push(x, y, w, h);
   if (svc == TRK_TRAKT) {
     float wx = rtl ? x + 36 : x + w - 110;
-    icon_draw("trakt", wx, y + h * 0.5f - 36, 72, WHITE_A(26 + (int)(16 * k)));
+    icon_draw("trakt", wx, y + h * 0.5f - 36, 72, WHITE_A(20 + (int)(12 * k)));
   } else {
     float wx = rtl ? x + 42 : x + w - 42;
     text_draw(ti->mono, wx, y + h * 0.5f - text_line_height(52) * 0.5f + 2, 52, 800,
-              col_alpha(ti->accent, 0.18f + 0.10f * k), -1.0f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+              WHITE_A(16 + (int)(12 * k)), -1.0f, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
   }
   gfx_clip_pop();
-  /* Focus ring / crisp hairline border */
-  if (k > 0.01f) gfx_ring(x, y, w, h, 20, 2.4f, col_mix(WHITE_A(80), WHITE_A(250), k));
-  else gfx_ring(x, y, w, h, 20, 1.0f, on ? col_alpha(RGB(0x34, 0xd3, 0x99), 0.65f) : WHITE_A(34));
+  /* Focus ring / quiet hairline border */
+  if (k > 0.01f) gfx_ring(x, y, w, h, 20, 2.2f, WHITE_A((int)(242 * k)));
+  else gfx_ring(x, y, w, h, 20, 1.0f, WHITE_A(28));
   /* Leading brand badge (48x48) */
   float bsz = 48.0f, bx = rtl ? x + w - 20 - bsz : x + 20, by = y + (h - bsz) * 0.5f;
   gfx_rrect(bx, by, bsz, bsz, 13, col_alpha(ti->accent, svc == TRK_TRAKT ? 0.30f : 0.24f));
@@ -1521,24 +1518,18 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
     if (!strcmp(o->k, "seekPreviews")) { /* the previews' hint, in front of the switch: where they come from (debrid links, never a torrent on a TV) */
       const char *hn = T("Debrid only"); float used = text_width(o->raw ? o->lb : T(o->lb), 31, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? R + 64 + 22 : R - 64 - 22;
       if (room > 120) line(hn, hx, y + h / 2 - 19, 38, 25, 500, col_mix(WHITE_A(162), col_alpha(ACC_FG, 0.8f), fk), 0, room, rtl ? ALIGN_LEFT : ALIGN_RIGHT); } }
-  else if (!o->action && !o->info) { /* the value, and under it where it stands among its choices: a dot each, the chosen one long (a short track for a long list); one changed with Left / Right slides in from that side and the long dot glides to it */
-    const char *vt = rc->vt; int n = o->nopts, ci = -1; for (int j = 0; j < n && ci < 0; j++) if (o->opts && o->opts[j].v && !strcmp(o->opts[j].v, cur_val(o))) ci = j;
-    int hasPick = !o->off && n >= 2;
-    int dots = hasPick && ci >= 0; float vy = y + h / 2 - 19 - (dots ? 8 : 0), ve = since(r->vAt), vw = rc->vw;
-    uint32_t vc = o->off ? col_mix(WHITE_A(96), WHITE_A(205), fk) : col_mix(WHITE_A(196), ACC_FG, fk);
+  else if (!o->action && !o->info) { /* Clean vertically centered right-aligned value + quiet trailing chevron (zero dot-paginator clutter) */
+    const char *vt = rc->vt;
+    int hasPick = !o->off && o->nopts >= 2;
+    float vy = y + h / 2 - 19, ve = since(r->vAt), vw = rc->vw;
+    uint32_t vc = o->off ? col_mix(WHITE_A(96), WHITE_A(205), fk) : col_mix(WHITE_A(188), ACC_FG, fk);
     float vr = hasPick ? (rtl ? R + 22.0f : R - 22.0f) : R;
     if (hasPick) {
-      line(rtl ? "\xe2\x80\xb9" : "\xe2\x80\xba", R, y + h / 2 - 19, 38, 28, 600, col_mix(WHITE_A(108), col_alpha(ACC_FG, 0.72f), fk), 0, 0, ar);
+      line(rtl ? "\xe2\x80\xb9" : "\xe2\x80\xba", R, vy, 38, 28, 500, col_mix(WHITE_A(96), col_alpha(ACC_FG, 0.68f), fk), 0, 0, ar);
     }
     float vx = vr; float va = 1, vd = 0;
     if (r->vDir && ve < 0.18f) { float e = ease_apply(EASE_SNAP, ve / 0.18f); va = e; vd = 16 * r->vDir * (1 - e) * (rtl ? -1 : 1); } else if (!r->vDir && ve < 0.2f) va = ease_apply(EASE_CSS_EASE, ve / 0.2f);
-    if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 38, 29, font_wt(o, cur_val(o), 600), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
-    if (dots) { if (!r->dotOn) { r->dotOn = 1; r->dotP = (float)ci; } r->dotP += (ci - r->dotP) * fminf(1, app_dt() * 16); if (fabsf(ci - r->dotP) < 0.002f) r->dotP = (float)ci;
-      uint32_t on = col_mix(ACC3, ACC_FG, fk), offc = col_mix(WHITE_A(56), col_alpha(ACC_FG, 0.3f), fk); float dy = y + h / 2 + 15;
-      if (n <= 7) { float dw = 6, lw = 16, g = 5, tot = (n - 1) * (dw + g) + lw, x0 = rtl ? vr : vr - tot, xx = 0;
-        for (int j = 0; j < n; j++) { float k = fmaxf(0, 1 - fabsf(j - r->dotP)), w = dw + (lw - dw) * k, dx = rtl ? x0 + tot - xx - w : x0 + xx; gfx_rrect(dx, dy, w, 6, 3, col_mix(offc, on, k)); xx += w + g; } } /* (right to left: the first choice on the right) */
-      else { float tw2 = 96, x0 = rtl ? vr : vr - tw2, th = fmaxf(14, tw2 / n), k = r->dotP / (n - 1), tx = rtl ? x0 + (tw2 - th) * (1 - k) : x0 + (tw2 - th) * k;
-        gfx_rrect(x0, dy + 1.5f, tw2, 3, 1.5f, offc); gfx_rrect(tx, dy + 0.5f, th, 5, 2.5f, on); } } /* (a long list: a short track, its place on it) */
+    if (va < 1) gfx_opacity_push(va); line(vt, vx + vd, vy, 38, 29, font_wt(o, cur_val(o), 500), vc, 0, 0, ar); if (va < 1) gfx_opacity_pop();
     { /* a brief hint in front of the value: Audio's Original (what it does) */
       const char *hn = !strcmp(o->k, "defaultAudioTrack") && !strcmp(cur_val(o), "orig") ? T("Each film in its own language") : NULL;
       if (hn) { float used = text_width(o->raw ? o->lb : T(o->lb), 31, 600, -0.2f), room = CLW - 48 - rw - used - 32, hx = rtl ? vx + vw + 22 : vx - vw - 22;
@@ -1553,16 +1544,12 @@ static void draw(void) {
   float cx = MX(WX, CATW);
   gfx_offset_push(0, fy); gfx_clip_push(cx, WY, CATW, COLH); gfx_opacity_push(fa); gfx_offset_push(0, WY + S.catsY.v);
   hl_draw(&S.hc, cx, CATW, 0);
-  if (S.zone != 0 && S.hc.a.v > 0.01f) {
-    float bxBar = rtl ? cx + CATW - 11.0f : cx + 7.0f;
-    gfx_rrect(bxBar, S.hc.y.v + (S.hc.h.v - 32.0f) * 0.5f, 4.0f, 32.0f, 2.0f, col_alpha(ACC2 | 0xff000000u, S.hc.a.v));
-  }
   for (int i = 0; i < ncat; i++) { const Cat *c = &cats[i];
     if (S.grpY[i] >= 0) { float d = et - stag(S.grpK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e > 0.001f) { gfx_opacity_push(e);
-      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(30));
+      if (S.gap[i]) gfx_rect(cx + 20, S.grpY[i] + 10 * (1 - e), CATW - 40, 1, WHITE_A(26));
       else {
         char gu[96]; snprintf(gu, sizeof gu, "%s", T(c->g)); text_upper(gu, sizeof gu);
-        line(gu, rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 32, 19, 700, WHITE_A(126), 1.6f, CATW - 40, al);
+        line(gu, rtl ? cx + CATW - 20 : cx + 20, S.grpY[i] + 10 * (1 - e), 32, 18, 600, WHITE_A(115), 1.4f, CATW - 40, al);
       }
       gfx_opacity_pop(); } }
     float d = et - stag(S.catK[i]), e = d < 0.3f ? ease_apply(EASE_SNAP, d / 0.3f) : 1; if (e <= 0.001f) continue;
@@ -1582,14 +1569,9 @@ static void draw(void) {
   /* ---- the panel: calm neutral obsidian surface aligned with MASTER.md & Detail ---- */
   float px = MX(PNX, PNW), clx = MX(CLX, CLW);
   float pnh = pnH.v > 1 ? pnH.v : COLH; /* (a tab whose page is one big picture: the panel hugs it) */
-  gfx_shadow(px, WY + 14, PNW, pnh, 24, 44, BLACK_A(96));
-  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(14, 15, 20, 214)); gfx_rrect_v(px, WY, PNW, pnh * 0.25f, 24, WHITE_A(10), WHITE_A(0));
-  if (S.pkA.v < 0.95f && BODY_Y - WY > 24.0f) {
-    gfx_clip_push(px, WY, PNW, BODY_Y - WY - 2.0f);
-    gfx_rrect(px, WY, PNW, pnh, 24, WHITE_A((int)(7 * (1.0f - S.pkA.v))));
-    gfx_clip_pop();
-  }
-  gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(32));
+  gfx_shadow(px, WY + 14, PNW, pnh, 24, 40, BLACK_A(86));
+  gfx_rrect(px, WY, PNW, pnh, 24, RGBA(14, 15, 19, 224));
+  gfx_ring(px, WY, PNW, pnh, 24, 1, WHITE_A(22));
   float oa = fa * S.loA.v * (1 - S.pkA.v), ox = -56 * S.pkX.v * (rtl ? -1 : 1);
   if (oa > 0.001f) { const Cat *c = &cats[S.shown]; int inZ = S.zone != 0 && S.cat == S.shown;
     gfx_offset_push(ox, fy); gfx_opacity_push(oa);
@@ -1628,9 +1610,6 @@ static void draw(void) {
       if (is_tcard(&c->opts[i])) { float cx0 = tc_x(clx, i); if (S.zone != 2 && S.cat == S.shown) hit_add(cx0, ry, tc_w(), S.optH[i], opt_focus, NULL, i, 0);
         draw_tcard(&c->opts[i], i, cx0, ry, tc_w(), S.optH[i], f, f && S.zone == 1 ? nudge_x(&S.nudge) : 0, f && S.zone == 1 ? nudge_y(&S.nudge) : 0); continue; }
       if (S.zone != 2 && S.cat == S.shown) hit_add(clx, ry, CLW, S.optH[i], opt_focus, NULL, i, 0);
-      if (i > 0 && !c->opts[i].sub && !is_pcard(&c->opts[i - 1]) && !is_tcard(&c->opts[i - 1]) && S.optSecY[i] < 0 && !c->opts[i].danger && !f && !(inZ && (i - 1) == S.idx && !wnBtn)) {
-        gfx_rect(clx + 24, ry - ROWGAP * 0.5f, CLW - 48, 1, WHITE_A(12));
-      }
       float nx = f && S.zone == 1 ? nudge_x(&S.nudge) : 0, ny = f && S.zone == 1 ? nudge_y(&S.nudge) : 0;
       draw_row(&c->opts[i], i, clx, ry, S.optH[i], f, nx, ny); }
     if (oe < 1) { gfx_offset_pop(); gfx_opacity_pop(); }

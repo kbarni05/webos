@@ -61,12 +61,14 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   float artH = tok->heroMaxLogoH, artTop = y;
   if (!chan && h->homeName > 1) namePx = 58;
 
-  /* Grounded cinema eyebrow capsule: readable over any bright or dark artwork (zero floating raw text) */
+  /* Quiet bare inline status (Continue Watching progress, or optional time-of-day greeting if enabled in Settings) */
+  char endS[48] = "";
+  int drewEyebrow = 0;
   if (!chan) {
     int isRes = (h->vEp && h->vEp[0]);
-    int showGreet = strcmp(store_get("heroGreeting", "true"), "false") != 0;
+    int showGreet = !strcmp(store_get("heroGreeting", "false"), "true");
     int showEnd = !strcmp(store_get("showEndsAt", "all"), "all");
-    char leftS[120] = "", endS[48] = "";
+    char leftS[120] = "";
     if (showEnd && h->it && h->it->metaLine[0]) {
       int rtMin = sb_runtime_min(h->it->metaLine);
       if (rtMin > 0 && rtMin < 600) {
@@ -101,44 +103,26 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
       snprintf(leftS, sizeof leftS, "%s", T(gk));
     }
     int hasProg = isRes && h->it && h->it->progress > 0.01f && h->it->progress < 0.99f;
-    if (leftS[0] || endS[0]) {
-      float ey = 104.0f, ch = 44.0f, cy = ey + ch * 0.5f, pad = 18.0f;
-      float elh = text_line_height(22);
-      float dotW = isRes ? 18.0f : 0.0f;
-      float lw0 = leftS[0] ? text_width(leftS, 22, 600, 0.2f) : 0.0f;
-      float progW = hasProg ? (14.0f + 72.0f) : 0.0f;
-      float divW = (leftS[0] && endS[0]) ? 27.0f : 0.0f;
-      float ew0 = endS[0] ? (20.0f + 8.0f + text_width(endS, 22, 500, 0.2f)) : 0.0f;
-      float cw = pad * 2.0f + dotW + lw0 + progW + divW + ew0;
-      if (cw > nameW) cw = nameW;
-      float bx = rtl ? x - cw : x;
-      gfx_shadow(bx, ey + 4.0f, cw, ch, ch * 0.5f, 14.0f, BLACK_A(96));
-      gfx_rrect(bx, ey, cw, ch, ch * 0.5f, RGBA(11, 12, 16, 216));
-      gfx_rrect_v(bx, ey, cw, ch * 0.50f, ch * 0.5f, WHITE_A(12), WHITE_A(0));
-      gfx_ring(bx, ey, cw, ch, ch * 0.5f, 1.0f, isRes ? WHITE_A(62) : WHITE_A(38));
-      float cx0 = bx + pad;
-      if (isRes) {
-        gfx_circle(cx0 + 5.0f, cy, 5.0f, ACC2 | 0xff000000u);
-        cx0 += dotW;
-      }
-      if (leftS[0]) {
-        text_draw(leftS, cx0, cy - elh * 0.5f, 22, 600, WHITE_A(250), 0.2f, 0, ALIGN_LEFT);
-        cx0 += lw0;
-      }
+    if (leftS[0]) {
+      drewEyebrow = 1;
+      float ey = 114.0f, elh = text_line_height(22), cy = ey + elh * 0.5f;
+      float lw0 = text_width(leftS, 22, 600, 0.2f);
+      float progW = hasProg ? (14.0f + 84.0f) : 0.0f;
+      float ew0 = endS[0] ? text_width(endS, 22, 400, 0) + 26.0f : 0.0f;
+      float totW = lw0 + progW + ew0; if (totW > nameW) totW = nameW;
+      float cx0 = rtl ? x - totW : x;
+      text_draw(leftS, cx0, ey, 22, 600, WHITE_A(232), 0.2f, nameW, ALIGN_LEFT);
+      cx0 += lw0;
       if (hasProg) {
         cx0 += 14.0f;
-        gfx_rrect(cx0, cy - 2.5f, 72.0f, 5.0f, 2.5f, WHITE_A(48));
-        float fw = 72.0f * h->it->progress;
-        if (fw > 2.5f) gfx_rrect(cx0, cy - 2.5f, fw, 5.0f, 2.5f, WHITE_A(240));
-        cx0 += 72.0f;
-      }
-      if (leftS[0] && endS[0]) {
-        gfx_rect(cx0 + 13.0f, cy - 9.0f, 1.5f, 18.0f, WHITE_A(48));
-        cx0 += divW;
+        gfx_rrect(cx0, cy - 2.0f, 84.0f, 4.0f, 2.0f, WHITE_A(48));
+        float fw = 84.0f * h->it->progress;
+        if (fw > 2.0f) gfx_rrect(cx0, cy - 2.0f, fw, 4.0f, 2.0f, WHITE_A(236));
+        cx0 += 84.0f;
       }
       if (endS[0]) {
-        icon_draw("st_clock", cx0, cy - 10.0f, 20.0f, WHITE_A(212));
-        text_draw(endS, cx0 + 28.0f, cy - elh * 0.5f, 22, 500, WHITE_A(238), 0.2f, 0, ALIGN_LEFT);
+        char ebuf[64]; snprintf(ebuf, sizeof ebuf, "  \xc2\xb7  %s", endS);
+        text_draw(ebuf, cx0, ey, 22, 400, WHITE_A(182), 0, 0, ALIGN_LEFT);
       }
     }
   }
@@ -174,9 +158,16 @@ void home_classic_hero(const HomeHostOps *ops, const HomeHeroData *h, float yOff
   float pH = 60.0f;
   float pTop = ops->rows_top(ops->board) - 16.0f - pH;
   y += 12.0f;
-  meta_draw_p(h->mp, x, y, WHITE_A(242), align);
+  {
+    float mw = meta_draw_p(h->mp, x, y, WHITE_A(242), align);
+    if (!drewEyebrow && endS[0]) {
+      char ebuf[64]; snprintf(ebuf, sizeof ebuf, "  \xc2\xb7  %s", endS);
+      float ew = text_width(ebuf, CL_META_PX, 400, 0);
+      if (mw + ew <= nameW) text_draw(ebuf, rtl ? x - mw : x + mw, y, CL_META_PX, 400, WHITE_A(176), 0, 0, align);
+    }
+  }
   y += metaH;
-  { float bdgH = hero_badges_draw(h->it, x, y + 4.0f, align, 21, (!h->mp || !h->mp->imdb[0]) ? 1 : 0); if (bdgH > 0) y += bdgH + 10.0f; }
+  { float bdgH = hero_badges_draw(h->it, x, y + 2.0f, align, 21, (!h->mp || !h->mp->imdb[0]) ? 1 : 0); if (bdgH > 0) y += bdgH + 8.0f; }
   float castH = 0;
   if (h->castLine && h->castLine[0]) {
     const char *sl = T("Starring");

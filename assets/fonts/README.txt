@@ -1,6 +1,8 @@
 Bundled UI fonts and their licences
 ===================================
 
+AlbertSans.ttf      Albert Sans     Andreas Rasmussen SIL Open Font License 1.1
+GolosText.ttf       Golos Text      Paratype       SIL Open Font License 1.1
 SourceSans3.ttf     Source Sans 3   Adobe          SIL Open Font License 1.1
 IBMPlexSans.ttf     IBM Plex Sans   IBM            SIL Open Font License 1.1
 OpenSans.ttf        Open Sans       Google         SIL Open Font License 1.1

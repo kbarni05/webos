@@ -1,5 +1,19 @@
 # Changelog (recent releases)
 
+## v2.0.6 — Native TV Typography & Zero-Slop Subtractive Refinement
+- **Living-Room Typefaces (`assets/fonts/AlbertSans.ttf`, `assets/fonts/GolosText.ttf`, `src/ui/text.c`, `src/main.c`, `src/screens/settings.c`, `src/screens/board.c`):**
+  - Replaced `IBM Plex Sans` with **Albert Sans** (`AlbertSans.ttf`, variable OFL `wght 100–900`) as the default UI font — clean geometric-humanist streaming-OS proportions with razor-sharp Hungarian diacritics (`ő`, `ű`, `á`, `é`) and automatic pan-European (`SourceSans3`) glyph fallback for Cyrillic & Greek.
+  - Added **Golos Text** (`GolosText.ttf`) as a live selectable hardware-OS neo-grotesque option alongside `Source Sans 3`, `Open Sans`, and `IBM Plex Sans`.
+- **Anti-Slop Subtractive Surface Pass (`src/core/app.c`, `src/ui/glass.c`, `src/core/update.c`, `src/ui/widgets.c`, `src/screens/home_classic.c`, `src/screens/home_spatial.c`, `src/screens/lib.c`):**
+  - Stripped plastic top-half white sheen gradients, wandering rim glints, periodic update-pill glare sweeps, artificial OLED background washes, and double outer focus halos across TopNav, glass panels, CTAs, and poster cards.
+  - Defaulted `heroGreeting` to `off` (moving `Ends at HH:MM` cleanly inline onto the Hero metadata row, keeping unboxed inline Continue Watching status), and replaced the boxed Hero metadata capsule with a pure borderless editorial row (`[16+]  Released · ★ 8.0 · EN`).
+  - Converted toggle switches (`lglass_switch`) from bright green to calm monochrome alabaster/obsidian.
+- **Zero-Box Detail, Clean Streams, Quiet Settings & Calm Player (`src/screens/detail.c`, `src/screens/streams.c`, `src/screens/settings.c`, `src/screens/player.c`):**
+  - **Detail:** Removed all inner boxes (`Original provider` and `Content advisory` now sit cleanly borderless directly on the frosted sheet), softened the Cast & Crew floor, and returned bottom-right `Reviews` / `Episodes` to airy bare text.
+  - **Streams:** Deleted vertical left stripe bars, file-size mini pills, unfocused row borders, artificial edge vignette, and neon mint MKV headings for pure scannable typography.
+  - **Settings:** Deleted left sidebar indicator bars, split header tint washes, redundant row dividers, dot-paginator bars under values, purple About icon shadow, sweeping preview glows, and neon tracker-card borders.
+  - **Player:** Removed breathing violet/accent radial glow blobs from the loading screen, stripped colored drop shadows/sheens/halo rings from the Parents Guide startup banner, and toned `Private Viewing` and buffering dots down to quiet alabaster/amber.
+
 ## v2.0.5 — Flagship Living-Room Visual Craft & Cohesion Pass
 - **Top Bar & Studio Depth (`src/core/app.c`):**
   - Removed leftover cyan prism bevel bounce, warm bottom caustic wash, and radial glare hotspot from the focused TopNav lens pill, replacing them with a serene frosted alabaster lens, calmer glass tinting, and crisp active-tab framing.

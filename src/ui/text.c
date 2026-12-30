@@ -33,9 +33,9 @@
    One FT_Face per (family, weight): the variable fonts are set to that weight once, and glyph
    rendering never changes the coordinates again (changing them per glyph is what makes variable
    fonts slow). Sizes are set per line with FT_Set_Pixel_Sizes. */
-#define TEXT_UIFONTS 4
-enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_SUB = 2, FAM_ARABIC_FULL = FAM_SUB + TEXT_SUBFONTS, FAM_UI_ALT = FAM_ARABIC_FULL + 1, FAM_FB = FAM_UI_ALT + TEXT_UIFONTS }; /* fam >= FAM_FB: fallback files; FAM_UI_ALT + i: selectable editorial UI typefaces */
-static const char *const UIFONT_FILE[TEXT_UIFONTS] = { "IBMPlexSans.ttf", "SourceSans3.ttf", "InterVariable.ttf", "OpenSans.ttf" };
+#define TEXT_UIFONTS 6
+enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_SUB = 2, FAM_ARABIC_FULL = FAM_SUB + TEXT_SUBFONTS, FAM_UI_ALT = FAM_ARABIC_FULL + 1, FAM_FB = FAM_UI_ALT + TEXT_UIFONTS }; /* fam >= FAM_FB: fallback files; FAM_UI_ALT + i: selectable TV UI typefaces */
+static const char *const UIFONT_FILE[TEXT_UIFONTS] = { "AlbertSans.ttf", "GolosText.ttf", "SourceSans3.ttf", "OpenSans.ttf", "IBMPlexSans.ttf", "InterVariable.ttf" };
 static int activeUiFont = 0; static unsigned uiFontGen = 1;
 static _Thread_local int shapeUiFont;
 /* the subtitle fonts (assets/fonts/subs, one weight each), read on first use; a weight carries the choice: bits 12-16
@@ -268,8 +268,8 @@ int text_init(const char *assetDir, float surfaceScale) {
     if (ed) { while ((ee = readdir(ed)) && nEmojiCps < EMOJI_MAX) { const char *nm = ee->d_name; char *end = NULL; unsigned long cp = strtoul(nm, &end, 16); if (cp > 0x7f && end && !strcmp(end, ".png")) emojiCps[nEmojiCps++] = (uint32_t)cp; } closedir(ed); }
     if (nEmojiCps > 1) qsort(emojiCps, (size_t)nEmojiCps, sizeof emojiCps[0], cmp_u32);
     fprintf(stderr, "[text] %d colour emoji pictures\n", nEmojiCps); }
-  snprintf(p, sizeof p, "%s/fonts/IBMPlexSans.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
-  if (!fontLen[0]) { snprintf(p, sizeof p, "%s/fonts/InterVariable.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]); }
+  snprintf(p, sizeof p, "%s/fonts/AlbertSans.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]);
+  if (!fontLen[0]) { snprintf(p, sizeof p, "%s/fonts/SourceSans3.ttf", assetDir); fontLen[0] = read_file(p, &fontData[0]); }
   snprintf(p, sizeof p, "%s/fonts/Cairo.ttf", assetDir); fontLen[FAM_ARABIC] = read_file(p, &fontData[FAM_ARABIC]); /* the Arabic face: Cairo, read better on a TV than Noto Sans Arabic */
   snprintf(p, sizeof p, "%s/fonts/NotoSansArabic.ttf", assetDir); fontLen[FAM_ARABIC_FULL] = read_file(p, &fontData[FAM_ARABIC_FULL]); /* (what Cairo lacks: presentation forms some old subtitle files carry, Kurdish, Pashto, Sindhi letters) */
   if (!fontLen[0]) { fprintf(stderr, "[text] no font at %s\n", p); return 0; }
@@ -283,9 +283,11 @@ int text_rtl(void) { return uiRtl; }
 void text_trim(void);
 void text_set_ui_font(const char *id) {
   int nf = 0;
-  if (id && !strcmp(id, "sourcesans")) nf = 1;
-  else if (id && !strcmp(id, "inter")) nf = 2;
+  if (id && !strcmp(id, "golos")) nf = 1;
+  else if (id && !strcmp(id, "sourcesans")) nf = 2;
   else if (id && !strcmp(id, "opensans")) nf = 3;
+  else if (id && !strcmp(id, "plex")) nf = 4;
+  else if (id && !strcmp(id, "inter")) nf = 5;
   if (nf == activeUiFont && shapeUiFont == nf) return;
   activeUiFont = nf; shapeUiFont = nf; uiFontGen++;
   text_trim();
@@ -421,7 +423,7 @@ static float shape_run(Shaped *out, Font *f, const uint32_t *cps, int a, int b, 
   hb_buffer_set_language(buf, hb_language_get_default());
   hb_feature_t feats[3] = { { HB_TAG('t','n','u','m'), 1, 0, (unsigned)-1 }, { HB_TAG('c','v','1','1'), 1, 0, (unsigned)-1 }, { HB_TAG('s','s','0','1'), 1, 0, (unsigned)-1 } };
   int isUi = (f->fam == FAM_LATIN) || (f->fam >= FAM_UI_ALT && f->fam < FAM_UI_ALT + TEXT_UIFONTS);
-  int isInter = (f->fam == FAM_UI_ALT + 2);
+  int isInter = (f->fam == FAM_UI_ALT + 5);
   hb_shape(f->hb, buf, isUi ? feats : NULL, isInter ? 3 : isUi ? 1 : 0);
   unsigned n = hb_buffer_get_length(buf);
   hb_glyph_info_t *gi = hb_buffer_get_glyph_infos(buf, NULL); hb_glyph_position_t *gp = hb_buffer_get_glyph_positions(buf, NULL);
@@ -508,6 +510,12 @@ static float shape_line(Shaped *out, const uint32_t *cps, int n, int px, int wei
     if (r->fid == FID_EMOJI) { pen += shape_emoji(out, cps[r->a], px, tracking, pen); continue; }
     int ufam = (r->fid == FAM_LATIN && shapeUiFont > 0 && shapeUiFont < TEXT_UIFONTS) ? (FAM_UI_ALT + shapeUiFont) : r->fid;
     Font *f = ufam >= FAM_FB ? fb_font(ufam - FAM_FB) : font_get(ufam, rw); if (!f) f = font_get(FAM_LATIN, rw); if (!f) continue;
+    /* Seamless pan-European fallback (Cyrillic/Greek) if active Latin TV font lacks a glyph in the run */
+    if (r->fid == FAM_LATIN && (f->fam == FAM_LATIN || f->fam == FAM_UI_ALT + 1)) {
+      int all = 1;
+      for (int q = r->a; q < r->b && all; q++) { uint32_t c = cps[q]; if (c > 0x7f && c != 0xa0 && !is_ign(c)) all = font_has(f, c); }
+      if (!all) { Font *fb2 = font_get(FAM_UI_ALT + 2, rw); if (fb2) f = fb2; }
+    }
     if ((r->fid == FAM_LATIN && sl) || (r->fid == FAM_ARABIC && sa)) { /* the viewer's subtitle font, where it has every letter of the run (else the app's own) */
       Font *s2 = font_get(FAM_SUB + (r->fid == FAM_LATIN ? sl - 1 : 10 + sa - 1), rw); int all = s2 != NULL;
       for (int q = r->a; q < r->b && all; q++) { uint32_t c = cps[q]; if (c > 0x20 && c != 0xa0 && !is_ign(c)) all = font_has(s2, c); }

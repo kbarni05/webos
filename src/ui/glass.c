@@ -53,9 +53,8 @@ void sglass_bake(SGlass *g, float x, float y, float w, float h) {
   float LH = FH * SB_W / FW; /* the target's height in layout units */
   gfx_target_begin(&g->t, SHEET);
   if (ns == 3) gfx_image(s[1].tex, 0, 0, SB_W, LH, 0, WHITE_A((int)(255 * alpha)), 0, 1, 1, 0);
-  /* Pure neutral frosted charcoal glaze with subtle top edge sheen and fine anti-banding grain */
-  gfx_rect(0, 0, SB_W, LH, RGBA(11, 12, 16, 138));
-  gfx_rrect_v(0, 0, SB_W, LH * 0.28f, 0, WHITE_A(10), WHITE_A(0));
+  /* Pure neutral frosted charcoal glaze with fine anti-banding grain (zero plastic top sheen) */
+  gfx_rect(0, 0, SB_W, LH, RGBA(11, 12, 16, 146));
   /* a fine grain over it all (as frosted glass has): it also breaks the bands a smooth dark gradient shows on a TV panel */
   { GLuint nt = grain_tex(); float ts = 128.0f * SB_W / FW; /* one texel of noise per texel of glass */
     for (float ty = 0; ty < LH; ty += ts) for (float tx = 0; tx < SB_W; tx += ts) { gfx_alpha_tex(nt, tx, ty, ts, ts, WHITE_A(5)); gfx_alpha_tex_uv(nt, tx, ty, ts, ts, BLACK_A(6), 1, 1, 0, 0); } }
@@ -67,13 +66,11 @@ void sglass_tick(SGlass *g, float dt) { tween_tick(&g->a, dt); }
 void sglass_draw_in(const SGlass *g, float bx, float by, float bw, float bh, float x, float y, float w, float h, float r) { /* the part of a larger bake the sheet covers now */
   if (!(g->ok && g->a.v >= 0.999f && gfx_opacity_now() >= 0.999f)) gfx_rrect(x, y, w, h, r, SHEET);
   if (g->ok && g->a.v > 0.001f && bw > 0 && bh > 0) gfx_image(g->t.tex, x, y, w, h, r, WHITE_A((int)(255 * g->a.v + 0.5f)), (x - bx) / bw, 1 - (y - by) / bh, (x + w - bx) / bw, 1 - (y + h - by) / bh);
-  gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(22));
-  if (r > 0) { gfx_clip_push(x, y, w, r + 6); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A(44)); gfx_clip_pop(); } }
+  gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(20)); }
 void sglass_draw(const SGlass *g, float x, float y, float w, float h, float r) {
   if (!(g->ok && g->a.v >= 0.999f && gfx_opacity_now() >= 0.999f)) gfx_rrect(x, y, w, h, r, SHEET); /* (under the glass once it is fully in: hidden) */
   if (g->ok && g->a.v > 0.001f) gfx_image(g->t.tex, x, y, w, h, r, WHITE_A((int)(255 * g->a.v + 0.5f)), 0, 1, 1, 0);
-  gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(22));
-  if (r > 0) { gfx_clip_push(x, y, w, r + 6); gfx_ring(x, y, w, h, r, 1.2f, WHITE_A(44)); gfx_clip_pop(); } /* light catching its top edge */
+  gfx_ring(x, y, w, h, r, 1.0f, WHITE_A(20));
 }
 
 /* ---- liquid glass, drawn: the shell that every pill and button of the bar and the player share (the picture behind
@@ -94,35 +91,33 @@ void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, fl
     gfx_shadow(x, y + h * 0.16f, w, h, r, fminf(h * 0.50f, 32), BLACK_A((int)(72 * fk)));
     uint32_t c = (body & 0xffffffu) | ((uint32_t)(242 * fk) << 24);
     if (!(body >> 24)) c = RGBA(14, 14, 18, (int)(242 * fk));
-    gfx_glass_panel(x, y, w, h, r, c, WHITE_A((int)(fminf(46 * k, 84))), 0.02f);
+    gfx_glass_panel(x, y, w, h, r, c, WHITE_A((int)(fminf(34 * k, 64))), 0.0f);
     return;
   }
-  /* Calm single-pass matte frost: 1 grounded contact shadow + quiet hairline */
-  gfx_shadow(x, y + h * 0.14f, w, h, r, fminf(h * 0.48f, 32), BLACK_A((int)(72 * fk)));
-  uint32_t base = (body >> 24) ? col_alpha(body, fk) : RGBA(12, 12, 16, (int)(182 * fk));
-  uint32_t rim = WHITE_A((int)(fminf(34 * k, 74)));
-  gfx_glass_panel(x, y, w, h, r, base, rim, 0.06f * fminf(k, 1.15f));
+  /* Calm single-pass matte frost: grounded shadow + quiet hairline, zero glossy sheen */
+  gfx_shadow(x, y + h * 0.14f, w, h, r, fminf(h * 0.44f, 28), BLACK_A((int)(64 * fk)));
+  uint32_t base = (body >> 24) ? col_alpha(body, fk) : RGBA(12, 12, 16, (int)(188 * fk));
+  uint32_t rim = WHITE_A((int)(fminf(26 * k, 52)));
+  gfx_glass_panel(x, y, w, h, r, base, rim, 0.0f);
 }
 void lglass_accent(float x, float y, float w, float h, float r, float a) {
   if (a <= 0.004f) return;
   float fa = fminf(a, 1.0f);
-  gfx_shadow(x, y + fminf(h * 0.14f, 10), w, h, r, fminf(h * 0.45f, 26), BLACK_A((int)(88 * fa)));
+  gfx_shadow(x, y + fminf(h * 0.12f, 8), w, h, r, fminf(h * 0.36f, 22), BLACK_A((int)(72 * fa)));
   uint32_t body = col_alpha(ACC | 0xff000000u, 0.96f * fa);
-  uint32_t rim = WHITE_A((int)(64 * fa));
-  gfx_glass_panel(x, y, w, h, r, body, rim, 0.06f * fa);
+  gfx_glass_panel(x, y, w, h, r, body, WHITE_A(0), 0.0f);
 }
-/* a selection plate of any colour (body col): crisp matte fill, grounded shadow, zero neon halo */
+/* a selection plate of any colour (body col): crisp flat matte fill, zero sheen or halo */
 void lglass_tint(float x, float y, float w, float h, float r, uint32_t col, float a) {
   if (a <= 0.004f) return;
   float fa = fminf(a, 1.0f);
   uint32_t c = col | 0xff000000u; float ca = ((col >> 24) & 255) / 255.0f * fa;
   if (ui_solid_glass()) {
-    gfx_glass_panel(x, y, w, h, r, col_alpha(c, fminf(1.0f, ca * 1.06f)), WHITE_A((int)(56 * fa)), 0.02f);
+    gfx_glass_panel(x, y, w, h, r, col_alpha(c, fminf(1.0f, ca * 1.06f)), WHITE_A(0), 0.0f);
     return;
   }
-  gfx_shadow(x, y + fminf(h * 0.12f, 8), w, h, r, fminf(h * 0.40f, 22), BLACK_A((int)(74 * ca)));
-  uint32_t rim = WHITE_A((int)(54 * fa));
-  gfx_glass_panel(x, y, w, h, r, col_alpha(c, ca), rim, 0.06f * fa);
+  gfx_shadow(x, y + fminf(h * 0.10f, 6), w, h, r, fminf(h * 0.32f, 18), BLACK_A((int)(56 * ca)));
+  gfx_glass_panel(x, y, w, h, r, col_alpha(c, ca), WHITE_A(0), 0.0f);
 }
 /* a moving pill's stretch from its speed (units a second): 0..1, smoothed in s */
 float lglass_stretch(float *s, float *last, float x, float dt) { float v = dt > 0 ? fabsf(x - *last) / dt : 0; *last = x; *s += (fminf(v / 2600.0f, 1) - *s) * fminf(1, dt * 14); return *s; }
@@ -151,25 +146,23 @@ int lg_spring_step(LgSpring *s, float target, float omega, float zeta, float dt)
   if (fabsf(s->x - target) < lim && fabsf(s->v) < 0.005f) { s->x = target; s->v = 0; return 0; }
   return 1;
 }
-/* Clean spring-animated toggle switch (neutral track, crisp white thumb, zero prism/caustic gimmicks) */
+/* Monochrome hardware toggle switch (calm alabaster track + dark thumb at rest, inverted on focused row) */
 void lglass_switch(float x, float y, float w, float h, float k, float c, int lit) {
   int wasLive = gfx_live_shapes(1);
   float r = h / 2;
-  gfx_rrect(x, y, w, h, r, lit ? col_alpha(ACC_FG, 0.22f) : WHITE_A(30));
+  gfx_rrect(x, y, w, h, r, lit ? col_alpha(ACC_FG, 0.22f) : WHITE_A(34));
   if (c > 0.004f) {
-    uint32_t onBg = lit ? col_alpha(ACC_FG, 0.85f * c) : col_alpha(RGB(0x34, 0xc7, 0x59), c);
+    uint32_t onBg = lit ? col_alpha(ACC_FG, 0.88f * c) : WHITE_A((int)(232 * c));
     gfx_rrect(x, y, w, h, r, onBg);
   }
-  gfx_ring(x, y, w, h, r, 1.0f, lit ? col_alpha(ACC_FG, 0.25f) : WHITE_A(28));
   float ck = fminf(fmaxf(k, 0), 1);
   float st = sinf(3.14159265f * ck);
   float kd = h - 8;
-  float kw = kd * (1.0f + 0.28f * st), kh = kd;
+  float kw = kd * (1.0f + 0.24f * st), kh = kd;
   float kx = x + 4 + (w - 8 - kd) * ck - (kw - kd) * 0.5f;
   float ky = y + h * 0.5f - kh * 0.5f;
   float kr = kh * 0.5f;
-  uint32_t kc = lit ? col_mix(WHITE_A(245), ACC | 0xff000000u, c) : WHITE_A(252);
-  gfx_shadow(kx, ky + 2, kw, kh, kr, 6, BLACK_A(72));
+  uint32_t kc = lit ? col_mix(WHITE_A(245), ACC | 0xff000000u, c) : col_mix(WHITE_A(232), RGB(12, 13, 17), c);
   gfx_rrect(kx, ky, kw, kh, kr, kc);
   gfx_live_shapes(wasLive);
 }

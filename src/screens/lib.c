@@ -504,8 +504,7 @@ static void draw_card(const LibIt *o, float x, float y, int load) {
     if (o->upDay == 0) gfx_ring(x, y, LW, LH, CARD_R, 2.2f, RGBA(34, 211, 142, 165));
   }
   if (o->cw) { gfx_rrect(x + 12, y + LH - 12 - 5, LW - 24, 5, 2.5f, WHITE_A(64)); float pw = (LW - 24) * clampf(o->pct, 0, 1); if (pw > 1) gfx_rrect(app_rtl() ? x + LW - 12 - pw : x + 12, y + LH - 12 - 5, pw, 5, 2.5f, WHITE_A(255)); }
-  gfx_rrect_v(x, y, LW, fminf(LH * 0.14f, 30.0f), CARD_R, WHITE_A(16), WHITE_A(0));
-  gfx_ring(x, y, LW, LH, CARD_R, 1.0f, WHITE_A(24));
+  gfx_ring(x, y, LW, LH, CARD_R, 1.0f, WHITE_A(18));
 }
 static void facts_draw(Facts *F, float hx, float y, int al, int rtl) {
   float mw;
@@ -518,13 +517,11 @@ static void facts_draw(Facts *F, float hx, float y, int al, int rtl) {
   y += text_line_height(25) + 12;
   if (F->desc[0]) {
     float bw = 1150.0f, padX = 22.0f, padY = 12.0f, dlh = 36.0f;
-    int nl = text_wrap_count(F->desc, bw - 2 * padX, 2, 26, 500, 0); if (nl < 1) nl = 1; if (nl > 2) nl = 2;
+    int nl = text_wrap_count(F->desc, bw - 2 * padX, 2, 26, 400, 0); if (nl < 1) nl = 1; if (nl > 2) nl = 2;
     float bh = nl * dlh + 2 * padY, bx = rtl ? hx - bw : hx;
-    gfx_shadow(bx, y + 5, bw, bh, 16, 20, BLACK_A(86));
     gfx_rrect(bx, y, bw, bh, 16, RGBA(11, 12, 16, 204));
-    gfx_rrect_v(bx, y, bw, bh * 0.48f, 16, WHITE_A(12), WHITE_A(0));
-    gfx_ring(bx, y, bw, bh, 16, 1.0f, WHITE_A(30));
-    text_draw_wrapped(F->desc, rtl ? bx + bw - padX : bx + padX, y + padY, bw - 2 * padX, 2, 26, 400, WHITE_A(240), 0, al, dlh);
+    gfx_ring(bx, y, bw, bh, 16, 1.0f, WHITE_A(22));
+    text_draw_wrapped(F->desc, rtl ? bx + bw - padX : bx + padX, y + padY, bw - 2 * padX, 2, 26, 400, WHITE_A(236), 0, al, dlh);
   }
 }
 /* one title in the head at alpha a; old = the facts it had a moment ago, still fading out under the new ones (fk) */
