@@ -12,20 +12,20 @@
       "iconUri": "https://kbarni05.github.io/webos/icon.png",
       "pool": "main",
       "manifestUrl": "https://kbarni05.github.io/webos/api/apps/tv.stremioorigin.app/manifest.json",
-      "shortDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.6 switches default UI typography to Albert Sans (with Golos Text selectable live and automatic pan-European fallback) and completes a full zero-slop subtractive UI pass across Home, Detail, Streams, Settings, and Player — borderless editorial metadata, zero inner boxes, monochrome alabaster switches, and zero plastic sheens or glow blobs.",
+      "shortDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.7 eliminates playback double-starts, fixes Smart Forced Subtitles (including Hungarian accented forced tracks and PGS/SRT scoring), elevates player OSD button contrast, fixes Player Info panel tab switching, and rebuilds A24, Apple TV+, HBO, Max, Netflix, Studio Ghibli and 18+ studio/platform hubs with 20 curated collections.",
       "fullDescriptionUrl": "api/apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "2.0.6",
+        "version": "2.0.7",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.6 switches default UI typography to Albert Sans (with Golos Text selectable live and automatic pan-European fallback) and completes a full zero-slop subtractive UI pass across Home, Detail, Streams, Settings, and Player — borderless editorial metadata, zero inner boxes, monochrome alabaster switches, and zero plastic sheens or glow blobs.",
+        "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.7 eliminates playback double-starts, fixes Smart Forced Subtitles (including Hungarian accented forced tracks and PGS/SRT scoring), elevates player OSD button contrast, fixes Player Info panel tab switching, and rebuilds A24, Apple TV+, HBO, Max, Netflix, Studio Ghibli and 18+ studio/platform hubs with 20 curated collections.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.6/tv.stremioorigin.app_2.0.6_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.7/tv.stremioorigin.app_2.0.7_arm.ipk",
         "ipkHash": {
-          "sha256": "761d14ed0e351eb9915c854c60061989041a2ec80106631dadb483bfce24c748"
+          "sha256": "89e1c47d4faaa2cf4d11da8e3143201c3c02abab5d6da374fcb0ceabcb9039bb"
         }
       }
     }
