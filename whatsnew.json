@@ -1,20 +1,20 @@
 {
-  "version": "2.0.5",
+  "version": "2.0.6",
   "items": [
     {
       "icon": "ps_picture",
-      "title": "Flagship Living-Room Visual Craft",
-      "text": "Eliminated box-in-box nesting on the Detail panel with a seamless full-width Cast & Crew footer zone, unified Home hero metadata into one sleek segmented capsule, and upgraded poster focus to a double-depth alabaster halo."
+      "title": "Native TV Typography (Albert Sans & Golos Text)",
+      "text": "Replaced IBM Plex Sans with Albert Sans as the default living-room typeface — clean geometric-humanist proportions with crisp Hungarian accents and seamless pan-European fallback. Golos Text is also newly selectable in Settings."
     },
     {
-      "icon": "nav_set",
-      "title": "Cleaner Chrome, Cards & Stream Picker",
-      "text": "Removed leftover prism/caustic glare from the top bar, added subtle physical print rims and pill rating badges to posters, and refined the Stream Picker with leading status bars, tabular size pills, and soft scroll fades."
+      "icon": "star",
+      "title": "Zero-Clutter Editorial Surfaces",
+      "text": "Removed glossy top-half sheen gradients, floating SaaS greeting capsules, stacked hero metadata boxes, inner sub-boxes on Detail, left stripe bars and size pills on Streams, and double focus halos."
     },
     {
       "icon": "set_play",
-      "title": "Refined Settings Hierarchy & OLED Depth",
-      "text": "Settings now features uppercase tracked sidebar eyebrows, an active category accent bar, subtle header framing, quiet row hairlines, trailing choice chevrons, and gentle top-down studio depth on dark OLED canvases."
+      "title": "Quieter Settings & Playback Overlays",
+      "text": "Simplified Settings with monochrome alabaster switches, dot-free vertically centered values, and unified panel surfaces, while removing radial glow blobs and colored drop shadows from Player loading and Parents Guide overlays."
     },
     "And much more."
   ],

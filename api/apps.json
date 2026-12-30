@@ -12,20 +12,20 @@
       "iconUri": "https://kbarni05.github.io/webos/icon.png",
       "pool": "main",
       "manifestUrl": "https://kbarni05.github.io/webos/api/apps/tv.stremioorigin.app/manifest.json",
-      "shortDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.5 delivers a flagship living-room visual craft and cohesion pass: unified Home hero metadata capsule, Apple TV+ double-depth focus halo & physical poster rims, seamless full-width Cast & Crew footer on Detail (zero box-in-box nesting), refined Stream Picker with leading cached bars & tabular size pills, and uppercase tracked Settings hierarchy with OLED depth.",
+      "shortDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.6 switches default UI typography to Albert Sans (with Golos Text selectable live and automatic pan-European fallback) and completes a full zero-slop subtractive UI pass across Home, Detail, Streams, Settings, and Player — borderless editorial metadata, zero inner boxes, monochrome alabaster switches, and zero plastic sheens or glow blobs.",
       "fullDescriptionUrl": "apps/tv.stremioorigin.app/full_description.html",
       "manifest": {
         "id": "tv.stremioorigin.app",
-        "version": "2.0.5",
+        "version": "2.0.6",
         "type": "native",
         "title": "Stremio Origin",
-        "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.5 delivers a flagship living-room visual craft and cohesion pass: unified Home hero metadata capsule, Apple TV+ double-depth focus halo & physical poster rims, seamless full-width Cast & Crew footer on Detail (zero box-in-box nesting), refined Stream Picker with leading cached bars & tabular size pills, and uppercase tracked Settings hierarchy with OLED depth.",
+        "appDescription": "A native C11 + GLES2 + Clay app for Stremio addons. v2.0.6 switches default UI typography to Albert Sans (with Golos Text selectable live and automatic pan-European fallback) and completes a full zero-slop subtractive UI pass across Home, Detail, Streams, Settings, and Player — borderless editorial metadata, zero inner boxes, monochrome alabaster switches, and zero plastic sheens or glow blobs.",
         "iconUri": "https://kbarni05.github.io/webos/icon.png",
         "sourceUrl": "https://github.com/kbarni05/webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.5/tv.stremioorigin.app_2.0.5_arm.ipk",
+        "ipkUrl": "https://github.com/kbarni05/webos/releases/download/v2.0.6/tv.stremioorigin.app_2.0.6_arm.ipk",
         "ipkHash": {
-          "sha256": "d499d34168a7b78ba5e3cbf08af5999c0b6474a8f7f56adf0bc551196875064e"
+          "sha256": "761d14ed0e351eb9915c854c60061989041a2ec80106631dadb483bfce24c748"
         }
       }
     }
