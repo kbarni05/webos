@@ -669,7 +669,7 @@ static void load_catalog_rows(Board *b, int disc, int keep) {
   static CatalogDef defs[MAXROWS]; int nd = disc ? 0 : sb_home_defs(defs, MAXROWS - 1); /* (Discover: its listing, below) */
   if (disc) { DS.gen++; itemlist_clear(&DS.all); for (int i = 0; i < DMEM; i++) { itemlist_clear(&DS.part[i]); DS.used[i] = DS.has[i] = DS.mMore[i] = DS.mSkip[i] = DS.mWait[i] = 0; } DS.more = DS.paging = 0; DS.skipAt = 0; DS.pageAt = 0; DS.askAt = 0;
     if (disc_catalog()) { DS.askAt = app_now(); for (int i = 0; i < DS.nm; i++) sb_catalog_url(DS.m[i].url, DS.m[i].type, 100, on_disc, DUD(i)); fprintf(stderr, "[disc] %s %s (%d catalog%s)%s%s\n", FL.type, DS.m[0].title, DS.nm, DS.nm == 1 ? "" : "s", disc_active_genre_query()[0] ? " · " : "", disc_active_genre_query()); }
-    if (b->n && b->rows[0].filt) { int c0 = FL.curGenre >= 0 ? 2 : (ai_enabled() ? 4 : 3) + FL.cat; b->rows[0].col = c0; FL.lastCol = c0; } } /* (focus lands on active catalog or Genres pill) */
+    if (b->n && b->rows[0].filt) { int cb = ai_enabled() ? 6 : 5; int c0 = FL.curGenre >= 0 ? 2 : (FL.cat < 6 ? cb + FL.cat : 1); b->rows[0].col = c0; FL.lastCol = c0; } } /* (focus lands on active catalog or Genres pill) */
   /* Home: its rows in the person's order (core of Edit Home), a hidden one never made */
   static HomeSlot slots[MAXROWS + 3]; int ns = disc ? 0 : board_home_slots(slots, MAXROWS + 3);
   int all = editAll; /* (every row, the hidden ones too) */
@@ -1892,9 +1892,10 @@ static const char *type_txt(const char *t) {
 #define DIRECT_CAT_MAX 6  /* calm casual Row 1: show up to 6 direct catalogs inline (all others remain inside Catalogs) */
 #define DIRECT_SUB_MAX 12 /* calm casual Row 2: show up to 12 quick chips inline (+ More... opener if more exist) */
 static int filt_genres_idx(void) { return 2; }
-static int filt_surprise_idx(void) { return 3; }
-static int filt_ai(void) { return ai_enabled() ? 4 : -1; }
-static int filt_cat_base(void) { return ai_enabled() ? 5 : 4; }
+static int filt_studios_idx(void) { return 3; }
+static int filt_surprise_idx(void) { return 4; }
+static int filt_ai(void) { return ai_enabled() ? 5 : -1; }
+static int filt_cat_base(void) { return ai_enabled() ? 6 : 5; }
 static int filt_direct_cats(int nc) { return nc > DIRECT_CAT_MAX ? DIRECT_CAT_MAX : nc; }
 static void disc_surprise_pick(Board *b) {
   if (!DS.all.n) {
@@ -1991,11 +1992,11 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
   if (r->col >= n) r->col = n > 0 ? n - 1 : 0;
   float h = 54.0f, cy = y + 18.0f, margin = 48.0f, gap = 12.0f;
   FL.y = cy; FL.railViewX = margin; FL.railViewW = SB_W - 2 * margin;
-  /* ---- Row 1: Calm control pills (Type, Catalogs, Genres, Surprise me, [Mood]) + up to 6 Direct Catalogs ---- */
+  /* ---- Row 1: Calm control pills (Type, Catalogs, Genres, Studios, Surprise me, [Mood]) + up to 6 Direct Catalogs ---- */
   static char labels[DRAIL_MAX][112];
   float xcur = 0.0f;
   for (int i = 0; i < n; i++) {
-    int hasChev = (i == 0 || i == 1 || i == filt_genres_idx());
+    int hasChev = (i == 0 || i == 1 || i == filt_genres_idx() || i == filt_studios_idx());
     if (i == 0) {
       snprintf(labels[i], sizeof labels[0], "%s", type_txt(FL.type[0] ? FL.type : "movie"));
     } else if (i == 1) {
@@ -2004,6 +2005,8 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
       const char *gn = disc_active_genre_name();
       if (gn[0]) snprintf(labels[i], sizeof labels[0], "%s", gn);
       else snprintf(labels[i], sizeof labels[0], "%s", T("Genres"));
+    } else if (i == filt_studios_idx()) {
+      snprintf(labels[i], sizeof labels[0], "%s", T("Studios"));
     } else if (i == filt_surprise_idx()) {
       snprintf(labels[i], sizeof labels[0], "%s", T("Surprise me"));
     } else if (i == filt_ai()) {
@@ -2079,11 +2082,11 @@ static void filt_draw(Board *b, Row *r, int ri, float y, float rowA, int active)
       gfx_circle(px + 20.0f, cy + h * 0.5f, 4.5f, isFoc ? ACC_FG : (isActiveGenre ? col_mix(gDot, WHITE_A(255), 0.45f) : (ACC2 | 0xff000000u)));
       tx += 14.0f;
     }
-    int hasChev = (i == 0 || i == 1 || isGenrePill);
+    int hasChev = (i == 0 || i == 1 || isGenrePill || i == filt_studios_idx());
     float maxTW = pw - (tx - px) - (hasChev ? 42.0f : 20.0f);
     text_draw(labels[i], tx, cy + h * 0.5f - text_line_height(22) * 0.5f, 22, isActiveCat || isActiveGenre || isFoc || i < cb ? 700 : 600, tc, 0, maxTW > 20 ? maxTW : 20, ALIGN_LEFT);
     if (hasChev) {
-      float rk = (FL.open && FL.which == i) ? FL.a.v : 0.0f;
+      float rk = (FL.open && (FL.which == i || (i == filt_studios_idx() && FL.which == filt_genres_idx() && FL.subTab == 1))) ? FL.a.v : 0.0f;
       chev_draw(px + pw - 22.0f, cy + h * 0.5f, ease_apply(EASE_CSS_EASEOUT, rk), app_rtl(), tc);
     }
     if (!FL.open) hit_add(px, cy, pw, h, filt_chip_focus, filt_chip_act, ri, i);
@@ -2259,14 +2262,14 @@ static void filt_scroll_sync(int snap) {
   if (row < FL.top) FL.top = row;
   if (row >= FL.top + visR) FL.top = row - visR + 1;
   if (FL.top < 0) FL.top = 0;
-  float cellPitch = (FL.which == 1) ? 92.0f : (FL.which == 2 && FL.subTab == 0) ? 106.0f : 68.0f;
+  float cellPitch = (FL.which == 1) ? 92.0f : (FL.which == filt_genres_idx() && FL.subTab <= 1) ? 106.0f : 68.0f;
   float target = (float)FL.top * cellPitch;
   if (snap) tween_set(&FL.scrollY, target); else tween_to(&FL.scrollY, target, 0.2f, EASE_ROW);
 }
 static void filt_populate_genres(void) {
   FL.n = 0; curOpt = -1;
   if (FL.subTab == 0) {
-    /* Tab 0: Curated Netflix-style gradient collections */
+    /* Tab 0: Curated genre collections */
     for (int i = 0; i < DG_MAX; i++) {
       snprintf(FL.opt[i], sizeof FL.opt[0], "%s", T(DISC_GENRES[i].title));
       snprintf(FL.optSub[i], sizeof FL.optSub[0], "%s", T(DISC_GENRES[i].sub));
@@ -2274,8 +2277,16 @@ static void filt_populate_genres(void) {
       if (FL.curGenre == i) curOpt = i;
     }
     FL.n = DG_MAX; FL.cols = 3; FL.visRows = 4;
+  } else if (FL.subTab == 1) {
+    /* Tab 1: Studios & Streaming Platforms (A24, Apple TV+, HBO, Max, Netflix, Studio Ghibli, ...) */
+    for (int i = 0; i < DS_HUB_MAX; i++) {
+      snprintf(FL.opt[i], sizeof FL.opt[0], "%s", DISC_STUDIOS[i].name);
+      snprintf(FL.optSub[i], sizeof FL.optSub[0], "%s", T(DISC_STUDIOS[i].sub));
+      snprintf(FL.optRaw[i], sizeof FL.optRaw[0], "%s", DISC_STUDIOS[i].name);
+    }
+    FL.n = DS_HUB_MAX; FL.cols = 3; FL.visRows = 4;
   } else {
-    /* Tab 1: All genres from active catalog or all installed catalogs */
+    /* Tab 2: All genres from active catalog or all installed catalogs */
     static char gg[199][64]; int m = 0;
     const char *tFilter = disc_all() ? "" : FL.type;
     static char ag[64][48]; int na = sb_disc_genres(ag, 64, tFilter);
@@ -2313,8 +2324,9 @@ static void filt_open(int which) {
       if (!strcmp(optType[i], FL.type)) curOpt = i;
     }
     FL.n = k; FL.cols = k <= 4 ? (k > 0 ? k : 1) : 3; FL.visRows = 4;
-  } else if (which == filt_genres_idx()) {
-    FL.subTab = (FL.curGenre == DG_MAX) ? 1 : 0;
+  } else if (which == filt_genres_idx() || which == filt_studios_idx()) {
+    FL.which = filt_genres_idx();
+    FL.subTab = (which == filt_studios_idx()) ? 1 : ((FL.curGenre == DG_MAX) ? 2 : 0);
     filt_populate_genres();
     FL.open = 1; tween_set(&FL.a, 0); tween_to(&FL.a, 1, 0.24f, EASE_CSS_EASEOUT); sound_focus();
     return;
@@ -2385,6 +2397,16 @@ static int filt_set(int rawIdx) {
   } else if (FL.which == filt_genres_idx()) {
     if (FL.subTab == 0) {
       if (FL.curGenre != rawIdx) { FL.curGenre = rawIdx; FL.customGenre[0] = 0; ch = 1; }
+    } else if (FL.subTab == 1) {
+      if (rawIdx >= 0 && rawIdx < DS_HUB_MAX) {
+        DetailParams dp; memset(&dp, 0, sizeof dp);
+        snprintf(dp.it.type, sizeof dp.it.type, "studio");
+        snprintf(dp.it.id, sizeof dp.it.id, "studio:q:%s", DISC_STUDIOS[rawIdx].name);
+        snprintf(dp.it.name, sizeof dp.it.name, "%s", DISC_STUDIOS[rawIdx].name);
+        filt_close();
+        app_go(SCR_SIM, &dp, 0);
+      }
+      return 0;
     } else {
       const char *gv = FL.optRaw[rawIdx];
       /* If active catalog has a genre extra and supports this value, filter it directly; else cross-catalog search */
@@ -2426,20 +2448,22 @@ static void filt_choose(Board *b) {
 static void filt_pick_focus(int i, int bb) { (void)bb; if (!FL.open) return; FL.zone = 1; FL.idx = i; filt_scroll_sync(0); }
 static void filt_pick_act(int i, int bb) { (void)bb; Board *b = cur(); if (!b || !FL.open) return; FL.zone = 1; FL.idx = i; filt_choose(b); }
 static void filt_addon_act(int i, int bb) { (void)bb; if (!FL.open || FL.which != 1) return; if (i >= 0 && i < FL.nAdd) { FL.addIdx = i; FL.idx = 0; FL.top = 0; filt_scroll_sync(1); sound_focus(); } }
-static void filt_gtab_act(int i, int bb) { (void)bb; if (!FL.open || FL.which != filt_genres_idx()) return; if (i == 0 || i == 1) { FL.subTab = i; FL.zone = 1; filt_populate_genres(); sound_focus(); } }
+static void filt_gtab_act(int i, int bb) { (void)bb; if (!FL.open || FL.which != filt_genres_idx()) return; if (i >= 0 && i <= 2) { FL.subTab = i; FL.zone = 1; filt_populate_genres(); sound_focus(); } }
 static void filt_scrim_close(int a, int bb) { (void)a; (void)bb; filt_close(); }
 static void filt_overlay_draw(Board *b) {
   float a = FL.a.v; if (b->kind != 1 || a <= 0.003f) return;
   float k = ease_apply(EASE_CSS_EASEOUT, a);
   int isCat = FL.which == 1, isGenre = FL.which == filt_genres_idx(), isExtra = (FL.which == 10 || FL.which == 11);
   int isGenreCards = isGenre && FL.subTab == 0;
+  int isStudioCards = isGenre && FL.subTab == 1;
+  int isBigCard = isGenreCards || isStudioCards;
   int hasAddBar = isCat && FL.nAdd > 2;
   int hasTopTabs = hasAddBar || isGenre;
   int visN = filt_vis_count();
   int cols = FL.cols > 0 ? FL.cols : 1;
   int totalRows = (visN + cols - 1) / cols; if (totalRows < 1) totalRows = 1;
   int visR = totalRows < FL.visRows ? totalRows : FL.visRows;
-  float cellH = isCat ? 80.0f : isGenreCards ? 92.0f : 56.0f, gapY = isGenreCards ? 14.0f : 12.0f, gapX = 14.0f, cellPitch = cellH + gapY;
+  float cellH = isCat ? 80.0f : isBigCard ? 92.0f : 56.0f, gapY = isBigCard ? 14.0f : 12.0f, gapX = 14.0f, cellPitch = cellH + gapY;
   float gridH = visR * cellPitch - gapY;
   float pw = (isCat || isGenre) ? 1340.0f : 980.0f;
   float addH = hasTopTabs ? 62.0f : 0.0f;
@@ -2447,39 +2471,38 @@ static void filt_overlay_draw(Board *b) {
   if (ph > 860.0f) ph = 860.0f;
   float px = (SB_W - pw) * 0.5f, py = (SB_H - ph) * 0.5f + 22.0f + (1.0f - k) * 24.0f;
   int live = FL.open && a > 0.5f;
-  gfx_rect(0, 0, SB_W, SB_H, BLACK_A((int)(172 * k)));
+  gfx_rect(0, 0, SB_W, SB_H, BLACK_A((int)(182 * k)));
   if (live) hit_add(0, 0, SB_W, SB_H, NULL, filt_scrim_close, 0, 0);
   gfx_opacity_push(k);
-  gfx_rrect(px, py, pw, ph, 32, RGBA(16, 17, 26, 244));
-  gfx_rrect_v(px, py, pw, 160, 32, WHITE_A(20), WHITE_A(0));
-  uint32_t glowAcc = (isGenreCards && FL.curGenre >= 0 && FL.curGenre < DG_MAX) ? (DISC_GENRES[FL.curGenre].c1 | 0xff000000u) : (ACC | 0xff000000u);
-  gfx_rrect_v(px, py + ph - 120, pw, 120, 32, col_alpha(glowAcc, 0.0f), col_alpha(glowAcc, 0.12f));
-  gfx_ring(px, py, pw, ph, 32, 1.5f, WHITE_A(44));
-  gfx_ring(px + 1.5f, py + 1.5f, pw - 3, ph - 3, 30.5f, 1.0f, WHITE_A(16));
+  gfx_shadow(px, py + 16, pw, ph, 28, 44, BLACK_A(170));
+  gfx_rrect(px, py, pw, ph, 28, RGBA(13, 14, 19, 248));
+  gfx_ring(px, py, pw, ph, 28, 1.2f, WHITE_A(36));
   if (live) hit_add(px, py, pw, ph, NULL, NULL, 0, 0);
   const char *hTitle = FL.which == 0 ? T("Type")
+                     : isStudioCards ? T("Studios & Platforms")
                      : isGenre ? T("Genres")
                      : FL.which == filt_ai() ? T("Mood")
                      : isExtra ? disc_extra_label(FL.exName[FL.which - 10])
                      : T("Catalogs");
   text_draw(hTitle, px + 36, py + 26, 30, 700, WHITE_A(248), -0.3f, pw - 260, ALIGN_LEFT);
   char cnt[48];
-  snprintf(cnt, sizeof cnt, "%d %s", visN, isCat ? T("catalogs") : isGenreCards ? T("collections") : T("options"));
+  snprintf(cnt, sizeof cnt, "%d %s", visN, isCat ? T("catalogs") : isStudioCards ? T("hubs") : isGenreCards ? T("collections") : T("options"));
   text_draw(cnt, px + pw - 36, py + 31, 22, 600, WHITE_A(145), 0, 0, ALIGN_RIGHT);
   gfx_rect(px + 32, py + 74, pw - 64, 1, WHITE_A(22));
   float curY = py + 86.0f;
   if (isGenre) {
     float tx = px + 36, ty = curY + 4;
-    const char *gtabs[2] = { T("Collections"), T("Catalog genres") };
-    for (int i = 0; i < 2; i++) {
+    const char *gtabs[3] = { T("Collections"), T("Studios & Platforms"), T("Catalog genres") };
+    for (int i = 0; i < 3; i++) {
       float tw = text_width(gtabs[i], 21, 700, 0) + 42;
       int sel = FL.subTab == i, foc = FL.zone == 0 && FL.subTab == i;
-      if (foc) lglass_accent(tx, ty, tw, 44, 22, 1.0f);
-      else {
-        gfx_rrect(tx, ty, tw, 44, 22, sel ? col_alpha(ACC | 0xff000000u, 0.34f) : WHITE_A(16));
-        gfx_ring(tx, ty, tw, 44, 22, sel ? 1.5f : 1.0f, sel ? col_alpha(ACC2 | 0xff000000u, 0.88f) : WHITE_A(30));
+      if (foc) {
+        gfx_rrect(tx, ty, tw, 44, 22, WHITE_A(248));
+      } else {
+        gfx_rrect(tx, ty, tw, 44, 22, sel ? WHITE_A(34) : WHITE_A(14));
+        gfx_ring(tx, ty, tw, 44, 22, sel ? 1.4f : 1.0f, sel ? WHITE_A(76) : WHITE_A(28));
       }
-      text_draw(gtabs[i], tx + tw * 0.5f, ty + 22 - text_line_height(21) * 0.5f, 21, 700, foc ? ACC_FG : WHITE_A(sel ? 252 : 185), 0, 0, ALIGN_CENTER);
+      text_draw(gtabs[i], tx + tw * 0.5f, ty + 22 - text_line_height(21) * 0.5f, 21, 700, foc ? RGB(10, 10, 14) : WHITE_A(sel ? 252 : 185), 0, 0, ALIGN_CENTER);
       if (live) hit_add(tx, ty, tw, 44, filt_gtab_act, filt_gtab_act, i, 0);
       tx += tw + 12;
     }
@@ -2517,15 +2540,23 @@ static void filt_overlay_draw(Board *b) {
     int raw = filt_map_idx(i);
     int isCur = raw == curOpt, isFoc = (FL.zone == 1 && i == FL.idx);
     if (isGenreCards && raw >= 0 && raw < DG_MAX) {
-      /* Netflix-style bold gradient collection card */
+      /* Curated genre collection card (clean matte tint, no plastic sheen) */
       uint32_t c1 = DISC_GENRES[raw].c1 | 0xff000000u, c2 = DISC_GENRES[raw].c2 | 0xff000000u;
-      gfx_rrect_v(ix, iy, cw, cellH, 20, col_alpha(c1, isFoc ? 0.96f : 0.78f), col_alpha(c2, isFoc ? 0.98f : 0.92f));
-      gfx_rrect_v(ix, iy, cw, cellH * 0.48f, 20, WHITE_A(isFoc ? 52 : 24), WHITE_A(0));
-      gfx_ring(ix, iy, cw, cellH, 20, isFoc ? 2.6f : (isCur ? 2.0f : 1.0f),
-               isFoc ? WHITE_A(245) : (isCur ? col_mix(c1, WHITE_A(255), 0.55f) : WHITE_A(36)));
+      gfx_rrect_v(ix, iy, cw, cellH, 18, col_alpha(c1, isFoc ? 0.92f : 0.62f), col_alpha(c2, isFoc ? 0.96f : 0.88f));
+      gfx_ring(ix, iy, cw, cellH, 18, isFoc ? 2.4f : (isCur ? 1.8f : 1.0f),
+               isFoc ? WHITE_A(248) : (isCur ? col_mix(c1, WHITE_A(255), 0.55f) : WHITE_A(34)));
       text_draw(FL.opt[raw], ix + 22, iy + 20, 23, 800, WHITE_A(255), -0.3f, cw - 68, ALIGN_LEFT);
       text_draw(FL.optSub[raw], ix + 22, iy + 52, 18, 500, WHITE_A(isFoc ? 235 : 195), 0, cw - 68, ALIGN_LEFT);
       if (isCur) icon_draw("check", ix + cw - 40, iy + cellH * 0.5f - 12, 24, WHITE_A(255));
+    } else if (isStudioCards && raw >= 0 && raw < DS_HUB_MAX) {
+      /* Studio & Streaming Platform Hub card: matte obsidian + restrained brand marker */
+      uint32_t bc = DISC_STUDIOS[raw].c1 | 0xff000000u;
+      gfx_rrect(ix, iy, cw, cellH, 18, isFoc ? WHITE_A(248) : RGBA(22, 24, 32, 238));
+      gfx_ring(ix, iy, cw, cellH, 18, isFoc ? 2.2f : 1.0f, isFoc ? WHITE_A(255) : WHITE_A(34));
+      gfx_rrect(ix + 14, iy + 22, 5, cellH - 44, 2.5f, isFoc ? col_mix(bc, RGB(12, 12, 16), 0.2f) : col_mix(bc, WHITE_A(255), 0.35f));
+      text_draw(FL.opt[raw], ix + 30, iy + 19, 24, 800, isFoc ? RGB(10, 10, 14) : WHITE_A(252), -0.3f, cw - 68, ALIGN_LEFT);
+      text_draw(FL.optSub[raw], ix + 30, iy + 53, 18, 500, isFoc ? RGBA(20, 22, 28, 195) : WHITE_A(175), 0, cw - 68, ALIGN_LEFT);
+      chev_draw(ix + cw - 24, iy + cellH * 0.5f, 1.0f, app_rtl(), isFoc ? RGBA(16, 18, 24, 185) : WHITE_A(120));
     } else {
       if (isFoc) {
         lglass_accent(ix, iy, cw, cellH, isCat ? 18 : 16, 1.0f);
@@ -2566,8 +2597,8 @@ static int filt_key(Board *b, int k) {
     if (k == K_BACK) { filt_close(); sound_play(SND_TAB); return 1; }
     if (FL.zone == 0 && hasTopTabs) {
       if (isGenre) {
-        if (k == K_LEFT && FL.subTab > 0) { FL.subTab = 0; filt_populate_genres(); sound_focus(); }
-        else if (k == K_RIGHT && FL.subTab < 1) { FL.subTab = 1; filt_populate_genres(); sound_focus(); }
+        if (k == K_LEFT && FL.subTab > 0) { FL.subTab--; filt_populate_genres(); sound_focus(); }
+        else if (k == K_RIGHT && FL.subTab < 2) { FL.subTab++; filt_populate_genres(); sound_focus(); }
         else if (k == K_DOWN || k == K_OK) { if (visN > 0) { FL.zone = 1; FL.idx = 0; filt_scroll_sync(0); sound_focus(); } }
         else if (k == K_UP) filt_close();
       } else {

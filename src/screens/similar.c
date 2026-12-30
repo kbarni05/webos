@@ -28,6 +28,7 @@
 #include "core/tmdb.h"
 #include "core/trakt.h"
 #include "core/store.h"
+#include "core/studio_curated.h"
 
 #define COLS 6
 #define MAXPT 60
@@ -42,7 +43,9 @@ static struct {
   int hdrZone, hdrIdx; /* 1 = focus on header pills/CTA (Collection Play Next, Person filter, Studio sort) */
   int personFilt;      /* 0 All, 1 Cast, 2 Crew */
   int studioSort;      /* 0 Popular, 1 Top Rated, 2 Newest */
-  int studioKind, studioId; /* studioKind: 0 company, 1 network */
+  int studioKind, studioId, studioHub; /* studioKind: 0 company, 1 network; studioHub: index into STUDIO_HUBS or -1 */
+  int studioNeedM, studioNeedT, studioGotM, studioGotT;
+  ItemList studioM, studioT;
   int collWatched, collTotal, collNextIdx;
   double pendAt; unsigned collVer; char from[16], ckey[24]; double loadT0;
   struct { float x, y; int shown; Timer1 pop; } ring;
@@ -159,46 +162,272 @@ static void person_load(void) {
   u[o] = 0; net_get(u, on_person, (void *)(uintptr_t)G.gen);
 }
 
-/* ---- Studio / Network Hub 2.0 ------------------------------------------------------------- */
+/* ---- Studio / Network Hub 2.0 (3-Tier: TMDB Hybrid -> Addon Catalog -> Verified Curated Roster) ---- */
 static void studio_fetch_discover(void);
-static void on_studio_items(int st, const unsigned char *body, size_t len, void *ud) {
-  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
-  cJSON *j = st == 200 ? net_json(body) : NULL;
+
+static int studio_find_hub(const char *nm, int kind, int tid) {
+  if (tid > 0) {
+    for (int i = 0; i < STUDIO_HUB_COUNT; i++) {
+      if (kind == 1 && STUDIO_HUBS[i].tmdbNetId == tid) return i;
+      if (kind == 0 && STUDIO_HUBS[i].tmdbCoId == tid) return i;
+    }
+  }
+  if (!nm || !*nm) return -1;
+  for (int i = 0; i < STUDIO_HUB_COUNT; i++) {
+    if (!strcasecmp(nm, STUDIO_HUBS[i].name)) return i;
+  }
+  /* Common aliases & prefix matching (e.g. "Apple TV", "Amazon Prime Video", "HBO Max", "Walt Disney", "A24 Films") */
+  static const struct { const char *alias, *canon; } ALIASES[] = {
+    { "Apple TV Plus", "Apple TV+" }, { "Apple TV", "Apple TV+" }, { "Apple Original", "Apple TV+" },
+    { "HBO Max", "Max" }, { "Amazon Prime", "Prime Video" }, { "Amazon Studios", "Prime Video" },
+    { "Amazon MGM", "Prime Video" }, { "Amazon", "Prime Video" },
+    { "Disney Plus", "Disney+" }, { "Walt Disney", "Disney+" }, { "Disney", "Disney+" },
+    { "Paramount Plus", "Paramount+" }, { "Paramount Pictures", "Paramount+" }, { "Paramount", "Paramount+" },
+    { "Ghibli", "Studio Ghibli" }, { "Marvel", "Marvel Studios" },
+    { "Warner", "Warner Bros" }, { "Sony", "Sony Pictures" }, { "Columbia Pictures", "Sony Pictures" },
+    { "Searchlight", "Searchlight Pictures" }, { "Fox Searchlight", "Searchlight Pictures" },
+    { "Criterion Collection", "Criterion" }, { "Blumhouse Productions", "Blumhouse" },
+    { "DreamWorks Animation", "DreamWorks" }, { "A24 Films", "A24" },
+  };
+  for (size_t a = 0; a < sizeof ALIASES / sizeof ALIASES[0]; a++) {
+    if (!strncasecmp(nm, ALIASES[a].alias, strlen(ALIASES[a].alias))) {
+      for (int i = 0; i < STUDIO_HUB_COUNT; i++) if (!strcasecmp(STUDIO_HUBS[i].name, ALIASES[a].canon)) return i;
+    }
+  }
+  for (int i = 0; i < STUDIO_HUB_COUNT; i++) {
+    size_t l = strlen(STUDIO_HUBS[i].name);
+    if (l >= 3 && !strncasecmp(nm, STUDIO_HUBS[i].name, l)) return i;
+  }
+  return -1;
+}
+
+static void studio_fill_item_curated(Item *it, const StudioTitle *t) {
+  memset(it, 0, sizeof *it);
+  snprintf(it->id, sizeof it->id, "%s", t->id);
+  snprintf(it->type, sizeof it->type, "%s", t->isTv ? "series" : "movie");
+  snprintf(it->name, sizeof it->name, "%s", t->name);
+  snprintf(it->poster, sizeof it->poster, "https://images.metahub.space/poster/medium/%s/img", t->id);
+  snprintf(it->background, sizeof it->background, "https://images.metahub.space/background/medium/%s/img", t->id);
+  if (t->year > 0 && t->rating10 > 0)
+    snprintf(it->metaLine, sizeof it->metaLine, "%d  \xc2\xb7  %.1f", (int)t->year, t->rating10 / 10.0f);
+  else if (t->year > 0)
+    snprintf(it->metaLine, sizeof it->metaLine, "%d", (int)t->year);
+}
+
+static int st_cmp_mode;
+static const StudioTitle *st_cmp_base;
+static int st_idx_cmp(const void *a, const void *b) {
+  int ia = *(const int *)a, ib = *(const int *)b;
+  const StudioTitle *ta = &st_cmp_base[ia], *tb = &st_cmp_base[ib];
+  if (st_cmp_mode == 1) {
+    if (tb->rating10 != ta->rating10) return tb->rating10 - ta->rating10;
+  } else if (st_cmp_mode == 2) {
+    if (tb->year != ta->year) return tb->year - ta->year;
+    if (tb->rating10 != ta->rating10) return tb->rating10 - ta->rating10;
+  }
+  return ia - ib;
+}
+
+static void studio_show_curated(int hubIdx) {
+  if (hubIdx < 0 || hubIdx >= STUDIO_HUB_COUNT) { G.loading = 0; G.empty = 1; return; }
+  const StudioHubDef *h = &STUDIO_HUBS[hubIdx];
+  int n = h->ntitles; if (n > 48) n = 48;
+  int ord[48];
+  for (int i = 0; i < n; i++) ord[i] = i;
+  if (G.studioSort != 0 && n > 1) {
+    st_cmp_mode = G.studioSort; st_cmp_base = h->titles;
+    qsort(ord, (size_t)n, sizeof ord[0], st_idx_cmp);
+  }
+  itemlist_clear(&G.items);
+  G.items.items = calloc((size_t)(n ? n : 1), sizeof(Item));
+  G.items.n = 0;
+  for (int i = 0; i < n; i++) studio_fill_item_curated(&G.items.items[G.items.n++], &h->titles[ord[i]]);
+  G.loading = 0; G.empty = G.items.n == 0;
+  timer_start(&G.fade, 0.28f); G.idx = 0; G.ring.shown = 0;
+  if (G.items.n && G.items.items[0].background[0]) bg_set(G.items.items[0].background, 0, G.items.items[0].poster);
+}
+
+static void on_studio_addon(ItemList *l, int cached, void *ud) {
+  (void)cached;
+  if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) { if (l) itemlist_free(l); return; }
+  if (!l || l->n <= 0) {
+    if (l) itemlist_free(l);
+    if (G.items.n == 0) {
+      if (G.studioHub >= 0) studio_show_curated(G.studioHub);
+      else { G.loading = 0; G.empty = 1; }
+    }
+    return;
+  }
+  /* Append unique addon catalog items after curated picks (or populate directly for non-curated studios) */
+  Item *merged = calloc(48, sizeof(Item));
+  int m = 0;
+  for (int i = 0; i < G.items.n && m < 48; i++) merged[m++] = G.items.items[i];
+  for (int i = 0; i < l->n && m < 48; i++) {
+    const Item *it = &l->items[i];
+    if (!it->id[0] || !it->name[0]) continue;
+    int dup = 0;
+    for (int k = 0; k < m && !dup; k++) dup = !strcmp(merged[k].id, it->id);
+    if (!dup) merged[m++] = *it;
+  }
+  itemlist_free(l);
+  int had = G.items.n > 0;
+  itemlist_clear(&G.items); G.items.items = merged; G.items.n = m;
+  G.loading = 0; G.empty = G.items.n == 0;
+  if (!had) {
+    timer_start(&G.fade, 0.28f); G.idx = 0; G.ring.shown = 0;
+    if (G.items.n && G.items.items[0].background[0]) bg_set(G.items.items[0].background, 0, G.items.items[0].poster);
+  }
+}
+
+static int studio_try_addon_catalog(const char *nm) {
+  if (!nm || !*nm) return 0;
+  cJSON *ads = sb_addons();
+  if (!cJSON_IsArray(ads)) return 0;
+  const cJSON *ad;
+  cJSON_ArrayForEach(ad, ads) {
+    if (!sb_addon_on(ad)) continue;
+    const char *tu = js_str(ad, "transportUrl", "");
+    const cJSON *man = js_obj(ad, "manifest");
+    const cJSON *cats = js_arr(man, "catalogs");
+    if (!tu[0] || !cJSON_IsArray(cats)) continue;
+    const char *baseEnd = strstr(tu, "/manifest.json");
+    if (!baseEnd) continue;
+    const cJSON *cat;
+    cJSON_ArrayForEach(cat, cats) {
+      const char *cid = js_str(cat, "id", ""), *cnm = js_str(cat, "name", ""), *ctype = js_str(cat, "type", "");
+      if (!cid[0] || !ctype[0]) continue;
+      if (strcmp(ctype, "movie") && strcmp(ctype, "series")) continue;
+      /* Skip search-required catalogs */
+      int req = 0;
+      const cJSON *ex;
+      cJSON_ArrayForEach(ex, js_arr(cat, "extra")) {
+        if (js_num(ex, "isRequired", 0) != 0) { req = 1; break; }
+      }
+      if (req) continue;
+      int hit = (!strcasecmp(cnm, nm) || !strcasecmp(cid, nm));
+      if (!hit && strlen(nm) >= 3) {
+        /* Case-insensitive substring match on catalog display name (e.g. "Apple TV+ Top") */
+        size_t nl = strlen(nm);
+        for (const char *p = cnm; *p && !hit; p++) if (!strncasecmp(p, nm, nl)) hit = 1;
+      }
+      if (!hit) continue;
+      char encId[128], url[640];
+      urlenc_s(cid, encId, sizeof encId);
+      snprintf(url, sizeof url, "%.*s/catalog/%s/%s.json", (int)(baseEnd - tu), tu, ctype, encId);
+      sb_catalog_url(url, ctype, 36, on_studio_addon, (void *)(uintptr_t)G.gen);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void studio_tmdb_parse(ItemList *dst, const cJSON *j, int isTv) {
+  itemlist_clear(dst);
   const cJSON *res = js_arr(j, "results");
-  itemlist_clear(&G.items); G.items.items = calloc(48, sizeof(Item)); G.items.n = 0;
-  int isTv = G.studioKind == 1;
+  if (!cJSON_IsArray(res)) return;
+  dst->items = calloc(36, sizeof(Item)); dst->n = 0;
   const cJSON *r;
   cJSON_ArrayForEach(r, res) {
-    if (G.items.n >= 42) break;
+    if (dst->n >= 36) break;
     int tid = (int)js_num(r, "id", 0);
     const char *nm = js_str(r, isTv ? "name" : "title", js_str(r, "title", js_str(r, "name", "")));
     const char *pp = js_str(r, "poster_path", "");
     if (tid <= 0 || !*nm) continue;
-    Item *it = &G.items.items[G.items.n++]; memset(it, 0, sizeof *it);
+    Item *it = &dst->items[dst->n++]; memset(it, 0, sizeof *it);
     snprintf(it->id, sizeof it->id, "tmdb:%d", tid);
     snprintf(it->type, sizeof it->type, "%s", isTv ? "series" : "movie");
     snprintf(it->name, sizeof it->name, "%s", nm);
     if (pp && *pp) snprintf(it->poster, sizeof it->poster, "https://image.tmdb.org/t/p/w342%s", pp);
     const char *bp = js_str(r, "backdrop_path", "");
     if (bp && *bp) snprintf(it->background, sizeof it->background, "https://image.tmdb.org/t/p/w1280%s", bp);
+    const char *dt = js_str(r, isTv ? "first_air_date" : "release_date", "");
+    double va = js_num(r, "vote_average", 0);
+    if (strlen(dt) >= 4 && va >= 1.0) snprintf(it->metaLine, sizeof it->metaLine, "%.4s  \xc2\xb7  %.1f", dt, va);
+    else if (strlen(dt) >= 4) snprintf(it->metaLine, sizeof it->metaLine, "%.4s", dt);
   }
-  net_json_free(j);
-  G.loading = 0; G.empty = G.items.n == 0;
+}
+
+static void studio_tmdb_finish(void) {
+  if ((G.studioNeedM && !G.studioGotM) || (G.studioNeedT && !G.studioGotT)) return;
+  Item *out = calloc(48, sizeof(Item));
+  int n = 0;
+  int maxI = G.studioM.n > G.studioT.n ? G.studioM.n : G.studioT.n;
+  for (int i = 0; i < maxI && n < 42; i++) {
+    if (G.studioKind == 1) {
+      if (i < G.studioT.n && n < 42) out[n++] = G.studioT.items[i];
+      if (i < G.studioM.n && n < 42) out[n++] = G.studioM.items[i];
+    } else {
+      if (i < G.studioM.n && n < 42) out[n++] = G.studioM.items[i];
+      if (i < G.studioT.n && n < 42) out[n++] = G.studioT.items[i];
+    }
+  }
+  if (n == 0) {
+    free(out);
+    if (G.studioHub >= 0) { studio_show_curated(G.studioHub); return; }
+    G.loading = 0; G.empty = 1; return;
+  }
+  itemlist_clear(&G.items); G.items.items = out; G.items.n = n;
+  G.loading = 0; G.empty = 0;
   timer_start(&G.fade, 0.3f); G.idx = 0; G.ring.shown = 0;
   if (G.items.n && G.items.items[0].background[0]) bg_set(G.items.items[0].background, 0, G.items.items[0].poster);
 }
 
+static void on_studio_movie(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
+  cJSON *j = st == 200 ? net_json(body) : NULL;
+  studio_tmdb_parse(&G.studioM, j, 0);
+  net_json_free(j);
+  G.studioGotM = 1; studio_tmdb_finish();
+}
+
+static void on_studio_tv(int st, const unsigned char *body, size_t len, void *ud) {
+  (void)len; if ((unsigned)(uintptr_t)ud != G.gen || SCR != SCR_SIM) return;
+  cJSON *j = st == 200 ? net_json(body) : NULL;
+  studio_tmdb_parse(&G.studioT, j, 1);
+  net_json_free(j);
+  G.studioGotT = 1; studio_tmdb_finish();
+}
+
 static void studio_fetch_discover(void) {
-  if (!tmdb_has_key() || G.studioId <= 0) { G.loading = 0; G.empty = 1; return; }
-  static const char *const SORTS[3] = { "popularity.desc", "vote_average.desc&vote_count.gte=150", "primary_release_date.desc" };
-  static const char *const SORTS_TV[3] = { "popularity.desc", "vote_average.desc&vote_count.gte=100", "first_air_date.desc" };
-  char path[256];
-  G.loading = 1; G.empty = 0; G.loadT0 = app_now();
-  if (G.studioKind == 1)
-    snprintf(path, sizeof path, "/discover/tv?with_networks=%d&sort_by=%s&language=%s&page=1", G.studioId, SORTS_TV[G.studioSort % 3], i18n_lang());
-  else
-    snprintf(path, sizeof path, "/discover/movie?with_companies=%d&sort_by=%s&language=%s&page=1", G.studioId, SORTS[G.studioSort % 3], i18n_lang());
-  if (!tmdb_request(path, on_studio_items, (void *)(uintptr_t)G.gen)) { G.loading = 0; G.empty = 1; }
+  itemlist_clear(&G.studioM); itemlist_clear(&G.studioT);
+  G.studioNeedM = G.studioNeedT = G.studioGotM = G.studioGotT = 0;
+  if (tmdb_has_key()) {
+    static const char *const SORTS[3] = { "popularity.desc", "vote_average.desc&vote_count.gte=150", "primary_release_date.desc" };
+    static const char *const SORTS_TV[3] = { "popularity.desc", "vote_average.desc&vote_count.gte=100", "first_air_date.desc" };
+    int coId = (G.studioHub >= 0 && STUDIO_HUBS[G.studioHub].tmdbCoId > 0) ? STUDIO_HUBS[G.studioHub].tmdbCoId : (G.studioKind == 0 ? G.studioId : 0);
+    int netId = (G.studioHub >= 0 && STUDIO_HUBS[G.studioHub].tmdbNetId > 0) ? STUDIO_HUBS[G.studioHub].tmdbNetId : (G.studioKind == 1 ? G.studioId : 0);
+    int provId = (G.studioHub >= 0) ? STUDIO_HUBS[G.studioHub].tmdbProvId : 0;
+    char pM[256] = "", pT[256] = "";
+    if (coId > 0)
+      snprintf(pM, sizeof pM, "/discover/movie?with_companies=%d&sort_by=%s&language=%s&page=1", coId, SORTS[G.studioSort % 3], i18n_lang());
+    else if (provId > 0)
+      snprintf(pM, sizeof pM, "/discover/movie?with_watch_providers=%d&watch_region=US&sort_by=%s&language=%s&page=1", provId, SORTS[G.studioSort % 3], i18n_lang());
+    if (netId > 0)
+      snprintf(pT, sizeof pT, "/discover/tv?with_networks=%d&sort_by=%s&language=%s&page=1", netId, SORTS_TV[G.studioSort % 3], i18n_lang());
+    if (pM[0] || pT[0]) {
+      G.loading = 1; G.empty = 0; G.loadT0 = app_now();
+      if (pM[0] && tmdb_request(pM, on_studio_movie, (void *)(uintptr_t)G.gen)) G.studioNeedM = 1;
+      if (pT[0] && tmdb_request(pT, on_studio_tv, (void *)(uintptr_t)G.gen)) G.studioNeedT = 1;
+      if (G.studioNeedM || G.studioNeedT) return;
+    }
+  }
+  /* Zero-TMDB-key path (or TMDB unavailable): instant verified curated roster + optional addon enrichment */
+  if (G.studioHub >= 0) {
+    studio_show_curated(G.studioHub);
+    if (G.studioSort == 0) studio_try_addon_catalog(STUDIO_HUBS[G.studioHub].name);
+    return;
+  }
+  const char *nm = !strncmp(G.p.it.id, "studio:q:", 9) ? G.p.it.id + 9 : G.p.it.name;
+  if (studio_try_addon_catalog(nm)) { G.loading = 1; G.empty = 0; G.loadT0 = app_now(); return; }
+  if (nm && *nm) {
+    /* Last-resort Cinemeta search so unknown studio chips without TMDB key still surface related titles */
+    char enc[160], url[380]; urlenc_s(nm, enc, sizeof enc);
+    snprintf(url, sizeof url, CINEMETA "/catalog/movie/top/search=%s.json", enc);
+    G.loading = 1; G.empty = 0; G.loadT0 = app_now();
+    sb_catalog_url(url, "movie", 24, on_studio_addon, (void *)(uintptr_t)G.gen);
+    return;
+  }
+  G.loading = 0; G.empty = 1;
 }
 
 static void on_studio_search(int st, const unsigned char *body, size_t len, void *ud) {
@@ -207,37 +436,47 @@ static void on_studio_search(int st, const unsigned char *body, size_t len, void
   const cJSON *r0 = cJSON_GetArrayItem(js_arr(j, "results"), 0);
   int cid = r0 ? (int)js_num(r0, "id", 0) : 0;
   net_json_free(j);
-  if (cid <= 0) { G.loading = 0; G.empty = 1; return; }
+  if (cid <= 0) {
+    if (G.studioHub >= 0) { studio_show_curated(G.studioHub); return; }
+    studio_fetch_discover();
+    return;
+  }
   G.studioId = cid; G.studioKind = 0;
   studio_fetch_discover();
 }
 
 static void studio_load(void) {
   const char *id = G.p.it.id;
-  G.studioId = 0; G.studioKind = 0;
-  if (!strncmp(id, "studio:net:", 11)) { G.studioKind = 1; G.studioId = atoi(id + 11); snprintf(G.sub, sizeof G.sub, "%s", T("Network")); studio_fetch_discover(); return; }
-  if (!strncmp(id, "studio:co:", 10)) { G.studioKind = 0; G.studioId = atoi(id + 10); snprintf(G.sub, sizeof G.sub, "%s", T("Studio")); studio_fetch_discover(); return; }
-  /* Well-known streaming/studio lookup by name so clicking provider chips works instantly */
-  const char *nm = !strncmp(id, "studio:q:", 9) ? id + 9 : G.p.it.name;
-  static const struct { const char *name; int kind, tid; } KNOWN[] = {
-    { "Netflix", 1, 213 }, { "HBO", 1, 49 }, { "Max", 1, 3186 }, { "Apple TV+", 1, 2552 }, { "Apple TV", 1, 2552 },
-    { "Disney+", 1, 2739 }, { "Prime Video", 1, 1024 }, { "Amazon", 1, 1024 }, { "Hulu", 1, 453 },
-    { "Paramount+", 1, 4330 }, { "FX", 1, 88 }, { "AMC", 1, 174 }, { "Showtime", 1, 67 },
-    { "A24", 0, 41077 }, { "Pixar", 0, 3 }, { "Studio Ghibli", 0, 10342 }, { "Marvel Studios", 0, 420 },
-    { "Warner Bros", 0, 174 }, { "Universal", 0, 33 }, { "Paramount", 0, 4 }, { "Sony Pictures", 0, 34 }, { "DreamWorks", 0, 521 }
-  };
-  for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++) {
-    if (nm && !strncasecmp(nm, KNOWN[i].name, strlen(KNOWN[i].name))) {
-      G.studioKind = KNOWN[i].kind; G.studioId = KNOWN[i].tid;
-      snprintf(G.sub, sizeof G.sub, "%s", T(G.studioKind ? "Network" : "Studio"));
-      studio_fetch_discover(); return;
-    }
+  G.studioId = 0; G.studioKind = 0; G.studioHub = -1;
+  if (!strncmp(id, "studio:net:", 11)) {
+    G.studioKind = 1; G.studioId = atoi(id + 11);
+    G.studioHub = studio_find_hub(G.p.it.name, 1, G.studioId);
+    snprintf(G.sub, sizeof G.sub, "%s", T(G.studioHub >= 0 ? STUDIO_HUBS[G.studioHub].tag : "Network"));
+    studio_fetch_discover(); return;
   }
-  if (!tmdb_has_key() || !nm || !*nm) { G.loading = 0; G.empty = 1; return; }
+  if (!strncmp(id, "studio:co:", 10)) {
+    G.studioKind = 0; G.studioId = atoi(id + 10);
+    G.studioHub = studio_find_hub(G.p.it.name, 0, G.studioId);
+    snprintf(G.sub, sizeof G.sub, "%s", T(G.studioHub >= 0 ? STUDIO_HUBS[G.studioHub].tag : "Studio"));
+    studio_fetch_discover(); return;
+  }
+  const char *nm = !strncmp(id, "studio:q:", 9) ? id + 9 : G.p.it.name;
+  G.studioHub = studio_find_hub(nm, -1, 0);
+  if (G.studioHub >= 0) {
+    const StudioHubDef *h = &STUDIO_HUBS[G.studioHub];
+    G.studioKind = (h->tmdbNetId > 0) ? 1 : 0;
+    G.studioId = G.studioKind ? h->tmdbNetId : h->tmdbCoId;
+    snprintf(G.title, sizeof G.title, "%s", h->name);
+    snprintf(G.sub, sizeof G.sub, "%s", T(h->tag));
+    studio_fetch_discover(); return;
+  }
   snprintf(G.sub, sizeof G.sub, "%s", T("Studio"));
-  char enc[160], path[256]; urlenc_s(nm, enc, sizeof enc);
-  snprintf(path, sizeof path, "/search/company?query=%s&page=1", enc);
-  if (!tmdb_request(path, on_studio_search, (void *)(uintptr_t)G.gen)) { G.loading = 0; G.empty = 1; }
+  if (tmdb_has_key() && nm && *nm) {
+    char enc[160], path[256]; urlenc_s(nm, enc, sizeof enc);
+    snprintf(path, sizeof path, "/search/company?query=%s&page=1", enc);
+    if (tmdb_request(path, on_studio_search, (void *)(uintptr_t)G.gen)) return;
+  }
+  studio_fetch_discover();
 }
 
 /* ---- More Like This (honors moreLikeSource: auto | tmdb | trakt | addon) ------------------ */
@@ -398,17 +637,19 @@ static void coll_show(void) {
 static int hdr_count(void) {
   if (G.coll && G.collNextIdx >= 0 && G.collNextIdx < G.items.n) return 1;
   if (G.person && G.personAllN > 0) return 3; /* All / Cast / Crew */
-  if (G.studio && G.studioId > 0) return 3;   /* Popular / Top Rated / Newest */
+  if (G.studio && (G.studioId > 0 || G.studioHub >= 0)) return 3;   /* Popular / Top Rated / Newest */
   return 0;
 }
 
 static void enter(const void *pp) {
   if (pp) G.p = *(const DetailParams *)pp;
-  G.gen++; itemlist_clear(&G.items); G.idx = 0; G.loading = 1; G.loadT0 = app_now(); G.empty = 0; G.ring.shown = 0; tween_set(&G.gridY, 0);
+  G.gen++; itemlist_clear(&G.items); itemlist_clear(&G.studioM); itemlist_clear(&G.studioT);
+  G.idx = 0; G.loading = 1; G.loadT0 = app_now(); G.empty = 0; G.ring.shown = 0; tween_set(&G.gridY, 0);
   G.person = !strcmp(G.p.it.type, "person");
   G.coll = !strcmp(G.p.it.type, "collection");
   G.studio = !strcmp(G.p.it.type, "studio");
   G.sub[0] = 0; G.bio[0] = 0; G.photo[0] = 0; G.hdrZone = 0; G.hdrIdx = 0; G.personFilt = 0; G.studioSort = 0; G.personAllN = 0;
+  G.studioHub = -1; G.studioNeedM = G.studioNeedT = G.studioGotM = G.studioGotT = 0;
   G.collWatched = 0; G.collTotal = 0; G.collNextIdx = -1;
   if (G.coll) { snprintf(G.ckey, sizeof G.ckey, "%s", !strncmp(G.p.it.id, "coll:", 5) ? G.p.it.id + 5 : G.p.it.id); G.loadT0 = app_now(); G.collVer = 0; snprintf(G.from, sizeof G.from, "%s", G.p.it.videoId); snprintf(G.title, sizeof G.title, "%s", G.p.it.name[0] ? G.p.it.name : T("Collection")); coll_show(); return; }
   if (G.person) { snprintf(G.title, sizeof G.title, "%s", G.p.it.name); person_load(); return; }
@@ -545,7 +786,7 @@ static void draw(void) {
   }
 
   /* Person (All/Cast/Crew) or Studio (Popular/Top Rated/Newest) header filter pills */
-  if ((G.person && G.personAllN > 0) || (G.studio && G.studioId > 0)) {
+  if ((G.person && G.personAllN > 0) || (G.studio && (G.studioId > 0 || G.studioHub >= 0))) {
     static const char *const PF[3] = { "All", "Cast", "Crew" };
     static const char *const SF[3] = { "Popular", "Top rated", "Newest" };
     const char *const *LBS = G.person ? PF : SF;

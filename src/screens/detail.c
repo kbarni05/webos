@@ -809,13 +809,13 @@ static void tick(float dt) {
   /* an episode held: as Play, its line running round it */
   if (D.epHold) { float k = (float)((app_now() - D.epHoldAt - 0.2) / 0.6); k = k < 0 ? 0 : k > 1 ? 1 : k; D.epK = k;
     if (k > 0 && !D.epSwell) { D.epSwell = 1; sound_play(SND_HOLD); }
-    if (D.zone != 2 || D.epIdx >= D.neps || strcmp(js_str(D.eps[D.epIdx], "id", ""), D.epVid)) { D.epHold = 0; D.epK = 0; }
+    if (player_open() || D.zone != 2 || D.epIdx >= D.neps || strcmp(js_str(D.eps[D.epIdx], "id", ""), D.epVid)) { D.epHold = 0; D.epK = 0; }
     else if (!app_ok_down()) { D.epHold = 0; D.epK = 0; play_best_vid(D.epVid); }
     else if (k >= 1) { D.epHold = 0; D.epK = 0; detail_open_streams(D.epVid); } }
   /* Play held: 0.2 s is still a tap, then its pill fills over 0.6 s and grows into "Hold for streams"; full, the list opens */
   if (D.playHold) { float k = (float)((app_now() - D.playHoldAt - 0.2) / 0.6); k = k < 0 ? 0 : k > 1 ? 1 : k;
     if (k > 0 && !D.holdSwell) { D.holdSwell = 1; sound_play(SND_HOLD); }
-    if (D.zone != 0 || D.btnIdx >= D.nbtn || D.btn[D.btnIdx].kind != B_PLAY) D.playHold = 0;
+    if (player_open() || D.zone != 0 || D.btnIdx >= D.nbtn || D.btn[D.btnIdx].kind != B_PLAY) D.playHold = 0;
     else if (!app_ok_down()) { D.playHold = 0; fpill_press(&D.pill); play_best(); }
     else if (k >= 1) { char vid[SB_VID]; D.playHold = 0; fpill_press(&D.pill); if (play_target(vid, sizeof vid)) detail_open_streams(vid); }
     tween_set(&D.hk, k); } else { tween_to(&D.hk, 0, 0.22f, EASE_IN_OUT); tween_tick(&D.hk, dt); }

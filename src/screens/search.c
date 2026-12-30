@@ -43,7 +43,7 @@ static const char *const SKEYS_ACC_UP[9] = { "\xc3\x81", "\xc3\x89", "\xc3\x8d",
 #define GRID_W (SB_W - 72 - RIGHT_X)
 static struct {
   int zone; /* 0 kb (kr -1: the bar's keyboard button), 1 sug, 2 res */ int typing; /* the system keyboard types into the field */ int kr, kc, si, ri; char q[48]; unsigned tok; int built; int accMode; /* 1 = Hungarian/EU accented vowel layer */
-  ItemList items; char sug[12][128]; int nsug, histMode, typeFilter; int loading, final;
+  ItemList items; char sug[16][128]; int nsug, histMode, typeFilter; int loading, final;
   ItemList top, cat[NCAT], people, tmdbRes; int topDone, ncat, catDone[NCAT], catCustom[NCAT], topFail, catFail[NCAT], allFailed, pplDone, tmdbDone; double liveAt, catAt; int livePending, catPending;
   unsigned char fromAddon[SMAX]; /* 1 = came from or enriched by an installed non-Cinemeta addon (keep addon language title & cover) */
   Tween kfx, kfy, kfw, caretX; double caretAt; int caretSeen; /* (the text cursor's glide and breath) */
@@ -150,6 +150,17 @@ static int notice_item(const Item *it) {
   for (int i = 0; i < 8; i++) if (!strncmp(it->id, TP[i], strlen(TP[i])) && (i || (it->id[2] >= '0' && it->id[2] <= '9'))) return 0;
   return has_word(it->name, NM, 6);
 }
+static const char *const QUICK_HUBS[14] = {
+  "A24", "Apple TV+", "HBO", "Netflix", "Disney+", "Prime Video", "Max",
+  "Studio Ghibli", "Pixar", "Neon", "Blumhouse", "Sci-Fi", "Thriller", "Anime"
+};
+#define QUICK_STUDIO_N 11
+
+static void hist_fill_quick(void) {
+  S.nsug = 0;
+  for (int i = 0; i < 14 && S.nsug < 16; i++) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", QUICK_HUBS[i]);
+  S.histMode = 2; S.si = 0; tween_set(&S.sugX, 0);
+}
 static void hist_fill(void) {
   S.nsug = 0; S.histMode = 0;
   if (S.q[0]) return;
@@ -159,12 +170,14 @@ static void hist_fill(void) {
     for (char *p = strtok(buf, "|"); p && S.nsug < 6; p = strtok(NULL, "|")) {
       if (*p) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", p);
     }
-    if (S.nsug > 0) { snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Clear")); S.histMode = 1; return; }
+    if (S.nsug > 0) {
+      snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Studios"));
+      snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", T("Clear"));
+      S.histMode = 1; return;
+    }
   }
-  /* Alive Empty State: quick curated studio & discovery chips when history is empty */
-  static const char *const QUICK[7] = { "A24", "HBO", "Apple TV+", "Studio Ghibli", "Sci-Fi", "Thriller", "Anime" };
-  for (int i = 0; i < 7 && S.nsug < 10; i++) snprintf(S.sug[S.nsug++], sizeof S.sug[0], "%s", QUICK[i]);
-  S.histMode = 2;
+  /* Alive Empty State: quick curated studio, platform & discovery chips when history is empty */
+  hist_fill_quick();
 }
 static void hist_save(const char *q) {
   if (!q) return;
@@ -186,9 +199,9 @@ static void hist_save(const char *q) {
   for (int i = 0; i < n; i++) o += snprintf(out + o, sizeof out - o, "%s%s", i ? "|" : "", list[i]);
   store_set("searchHistory", out);
 }
-static void hist_clear(void) { store_set("searchHistory", ""); S.nsug = 0; S.histMode = 0; if (S.zone == 1) S.zone = 0; }
+static void hist_clear(void) { store_set("searchHistory", ""); hist_fill_quick(); if (S.zone == 1 && !S.nsug) S.zone = 0; }
 static void hist_remove(int idx) {
-  if (!S.histMode || idx < 0 || idx >= S.nsug - 1) return;
+  if (S.histMode != 1 || idx < 0 || idx >= S.nsug - 2) return;
   const char *raw = store_get("searchHistory", ""); if (!raw || !*raw) return;
   char buf[512], out[512] = ""; snprintf(buf, sizeof buf, "%s", raw);
   size_t o = 0; int kept = 0;
@@ -461,10 +474,11 @@ static int key(int k) {
     else if (k == K_OK) {
       if (S.histMode == 1) {
         if (S.si == S.nsug - 1) hist_clear();
+        else if (S.si == S.nsug - 2) { hist_fill_quick(); return 1; }
         else { snprintf(S.q, sizeof S.q, "%.40s", S.sug[S.si]); S.livePending = 0; live(); }
       } else if (S.histMode == 2) {
         const char *pick = S.sug[S.si];
-        if (!strcmp(pick, "A24") || !strcmp(pick, "HBO") || !strcmp(pick, "Apple TV+") || !strcmp(pick, "Studio Ghibli")) {
+        if (S.si >= 0 && S.si < QUICK_STUDIO_N) {
           DetailParams dp; memset(&dp, 0, sizeof dp);
           snprintf(dp.it.type, sizeof dp.it.type, "studio");
           snprintf(dp.it.id, sizeof dp.it.id, "studio:q:%s", pick);
@@ -478,7 +492,7 @@ static int key(int k) {
         snprintf(S.q, sizeof S.q, "%.40s", S.sug[S.si]); S.livePending = 0; live();
       }
     }
-    else if (k == K_YELLOW && S.histMode == 1 && S.si < S.nsug - 1) { hist_remove(S.si); return 1; }
+    else if (k == K_YELLOW && S.histMode == 1 && S.si < S.nsug - 2) { hist_remove(S.si); return 1; }
     else if (k == K_BACK) { S.zone = 0; return 1; }
     if (k != K_OK && z0 == S.zone && si0 == S.si) nudge_start(&S.nudge, k);
   } else {
@@ -578,11 +592,11 @@ static void draw(void) {
       else snprintf(h, sizeof h, "%s", T1(S.items.n ? "Results for “{q}”" : "No results for “{q}”", "q", S.shownQ)); }
     text_draw(h, rx, ry, 28, 600, WHITE_A(208), 0, GRID_W, al); }
   ry += text_line_height(28) + 16;
-  if (S.nsug) { float cx = 0, xs[10], ws[10]; static char sw[10][128]; static float swW[10]; /* each suggestion/filter measured once */
-    for (int i = 0; i < S.nsug && i < 10; i++) { if (strcmp(sw[i], S.sug[i])) { snprintf(sw[i], sizeof sw[i], "%s", S.sug[i]); swW[i] = text_width(S.sug[i], 27, 600, 0); } ws[i] = swW[i] + 44; if (ws[i] > 380) ws[i] = 380; xs[i] = cx; cx += ws[i] + 12; }
+  if (S.nsug) { float cx = 0, xs[16], ws[16]; static char sw[16][128]; static float swW[16]; /* each suggestion/filter measured once */
+    for (int i = 0; i < S.nsug && i < 16; i++) { if (strcmp(sw[i], S.sug[i])) { snprintf(sw[i], sizeof sw[i], "%s", S.sug[i]); swW[i] = text_width(S.sug[i], 27, 600, 0); } ws[i] = swW[i] + 44; if (ws[i] > 380) ws[i] = 380; xs[i] = cx; cx += ws[i] + 12; }
     float want = S.sugX.v; if (S.zone == 1 && S.si < S.nsug) { float L = xs[S.si] + want; if (L < 0) want -= L; else if (L + ws[S.si] > GRID_W) want -= L + ws[S.si] - GRID_W; } tween_to(&S.sugX, want, 0.25f, EASE_OUT); /* the focused one whole */
     gfx_clip_push(rtl ? rx - GRID_W : rx, ry, GRID_W, 68);
-    for (int i = 0; i < S.nsug && i < 10; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 4 && i == S.typeFilter; int isClr = S.histMode == 1 && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(27);
+    for (int i = 0; i < S.nsug && i < 16; i++) { int f = act && S.zone == 1 && i == S.si; int isActF = !S.histMode && i < 4 && i == S.typeFilter; int isClr = S.histMode == 1 && i == S.nsug - 1; float x = rtl ? rx - xs[i] - S.sugX.v - ws[i] : rx + xs[i] + S.sugX.v, h = 20 + text_line_height(27);
       float nx = f ? nudge_x(&S.nudge) : 0; hit_add(x, ry, ws[i], h, sug_focus, sug_act, i, 0);
       uint32_t bg = f ? WHITE_A(255) : isActF ? acc_a(0.85f) : isClr ? RGBA(230, 75, 75, 42) : WHITE_A(18);
       uint32_t fg = f ? RGB(17, 17, 17) : isActF ? ACC_FG : isClr ? RGBA(255, 160, 160, 235) : WHITE_A(220);

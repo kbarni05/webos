@@ -26,8 +26,8 @@
 static XrayTvHost H;
 
 static struct {
-  Tween a, x, tabX;
-  int idx, n, tab, zone;
+  Tween a, x, tabX, tabW, tabFade;
+  int idx, n, tab, zone, tabInit, hoverTab;
   int personOn, personTid, workIdx, workN, confirm, confirmBtn;
   char pName[96], pRole[96], pImg[300];
   struct { char text[2048]; int mode, on, busy, failed; unsigned tok, sess; } ai;
@@ -197,24 +197,44 @@ static void xray_jump_scene(int idx) {
   xray_tv_close();
 }
 
+static int xray_tab_count(int tab) {
+  if (tab == 0) return XR.n;
+  if (tab == 1) return xrSN;
+  if (tab == 3) return XRZ.n;
+  if (tab == 4) return AI_XR_N;
+  return 0;
+}
+
+static void xray_switch_tab(int to) {
+  if (to < 0) to = 0;
+  if (to > 4) to = 4;
+  if (XR.tab == to) return;
+  XR.tab = to; XR.idx = 0; XR.hoverTab = -1; xrFollIdx = 0;
+  tween_set(&XR.x, 0);
+  tween_set(&XR.tabFade, 0.28f);
+  tween_to(&XR.tabFade, 1.0f, 0.16f, EASE_OUT);
+}
+
 void xray_tv_bind(const XrayTvHost *host) { if (host) H = *host; }
 
 void xray_tv_open(void) {
-  XR.idx = 0; XR.tab = 0; XR.zone = 0; XR.personOn = 0; XR.personTid = 0;
+  XR.idx = 0; XR.tab = 0; XR.zone = 0; XR.tabInit = 0; XR.hoverTab = -1;
+  XR.personOn = 0; XR.personTid = 0;
   XR.workIdx = 0; XR.confirm = 0; XR.confirmBtn = 0;
-  xrQuoteOn = 0; xrQuoteQ[0] = 0;
-  tween_set(&XR.x, 0); tween_set(&XR.tabX, 0); tween_to(&XR.a, 1, .28f, EASE_OUT);
+  xrQuoteOn = 0; xrQuoteQ[0] = 0; xrFollIdx = 0;
+  tween_set(&XR.x, 0); tween_set(&XR.tabX, 0); tween_set(&XR.tabW, 0); tween_set(&XR.tabFade, 1.0f);
+  tween_to(&XR.a, 1, .28f, EASE_OUT);
   if (H.on_open) H.on_open();
 }
 
 void xray_tv_close(void) {
-  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0;
+  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0; XR.hoverTab = -1;
   tween_to(&XR.a, 0, .20f, EASE_CSS_EASE);
   if (H.on_close) H.on_close();
 }
 
 void xray_tv_hide_instant(void) {
-  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0;
+  XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0; XR.hoverTab = -1;
   tween_set(&XR.a, 0);
 }
 
@@ -223,13 +243,16 @@ void xray_tv_reset(void) {
   if (XR.ai.tok) ai_cancel(XR.ai.tok);
   XR.ai.text[0] = 0; XR.ai.mode = 0; XR.ai.on = 0; XR.ai.busy = 0; XR.ai.failed = 0; XR.ai.tok = 0; XR.ai.sess++;
   XR.personOn = 0; XR.confirm = 0; xrQuoteOn = 0; xrQuoteQ[0] = 0; xrFollIdx = 0;
-  tween_set(&XR.a, 0); tween_set(&XR.x, 0); tween_set(&XR.tabX, 0);
+  XR.tabInit = 0; XR.hoverTab = -1;
+  tween_set(&XR.a, 0); tween_set(&XR.x, 0); tween_set(&XR.tabX, 0); tween_set(&XR.tabW, 0); tween_set(&XR.tabFade, 1.0f);
 }
 
 void xray_tv_tick(float dt) {
   tween_tick(&XR.a, dt);
   tween_tick(&XR.x, dt);
   tween_tick(&XR.tabX, dt);
+  tween_tick(&XR.tabW, dt);
+  tween_tick(&XR.tabFade, dt);
 }
 
 void xray_tv_key(int k) {
@@ -256,12 +279,23 @@ void xray_tv_key(int k) {
     return;
   }
   if (k == K_BACK) { xray_tv_close(); return; }
+  if (k == K_CH_UP) {
+    if (XR.tab < 4) { xray_switch_tab(XR.tab + 1); XR.zone = 1; }
+    else if (H.nudge) H.nudge(K_RIGHT);
+    return;
+  }
+  if (k == K_CH_DOWN) {
+    if (XR.tab > 0) { xray_switch_tab(XR.tab - 1); XR.zone = 1; }
+    else if (H.nudge) H.nudge(K_LEFT);
+    return;
+  }
   if (XR.zone == 1) {
-    if (k == K_LEFT) { if (XR.tab > 0) { XR.tab--; XR.idx = 0; tween_set(&XR.x, 0); } else if (H.nudge) H.nudge(k); }
-    else if (k == K_RIGHT) { if (XR.tab < 4) { XR.tab++; XR.idx = 0; tween_set(&XR.x, 0); } else if (H.nudge) H.nudge(k); }
+    if (k == K_LEFT) { if (XR.tab > 0) xray_switch_tab(XR.tab - 1); else if (H.nudge) H.nudge(k); }
+    else if (k == K_RIGHT) { if (XR.tab < 4) xray_switch_tab(XR.tab + 1); else if (H.nudge) H.nudge(k); }
     else if (k == K_DOWN || k == K_OK) {
       if (XR.tab == 1 && H.has_subs && H.has_subs()) XR.zone = 3;
-      else if (XR.tab != 2) XR.zone = 0;
+      else if (XR.tab != 2 && xray_tab_count(XR.tab) > 0) XR.zone = 0;
+      else if (H.nudge) H.nudge(K_DOWN);
     }
     else if (k == K_UP) xray_tv_close();
     return;
@@ -283,18 +317,24 @@ void xray_tv_key(int k) {
     }
     return;
   }
-  int cnt = XR.tab == 0 ? XR.n : XR.tab == 1 ? xrSN : XR.tab == 3 ? PG_CATS : XR.tab == 4 ? AI_XR_N : 0;
+  int cnt = xray_tab_count(XR.tab);
   if (k == K_UP) { XR.zone = (XR.tab == 1 && H.has_subs && H.has_subs()) ? 3 : 1; return; }
   if (k == K_DOWN) {
     if (XR.tab == 4 && XRZ.nfoll > 0) { XR.zone = 2; xrFollIdx = 0; return; }
     xray_tv_close(); return;
+  }
+  if (cnt <= 0) {
+    if (k == K_LEFT) { XR.zone = 1; if (XR.tab > 0) xray_switch_tab(XR.tab - 1); else if (H.nudge) H.nudge(k); }
+    else if (k == K_RIGHT) { XR.zone = 1; if (XR.tab < 4) xray_switch_tab(XR.tab + 1); else if (H.nudge) H.nudge(k); }
+    else if (k == K_OK) XR.zone = 1;
+    return;
   }
   if (k == K_LEFT) { if (XR.idx > 0) XR.idx--; else if (H.nudge) H.nudge(k); }
   else if (k == K_RIGHT) { if (XR.idx + 1 < cnt) XR.idx++; else if (H.nudge) H.nudge(k); }
   else if (k == K_OK) {
     if (XR.tab == 0 && XR.idx >= 0 && XR.idx < XR.n) xray_open_actor(XR.idx);
     else if (XR.tab == 1 && XR.idx >= 0 && XR.idx < xrSN) xray_jump_scene(XR.idx);
-    else if (XR.tab == 3 && XR.idx >= 0 && XR.idx < PG_CATS) {
+    else if (XR.tab == 3 && XR.idx >= 0 && XR.idx < XRZ.n) {
       unsigned *rev = NULL;
       if (H.pg_state) H.pg_state(NULL, NULL, NULL, NULL, NULL, NULL, &rev);
       if (rev) *rev ^= 1u << XR.idx;
@@ -305,6 +345,7 @@ void xray_tv_key(int k) {
 
 void xray_tv_ptr(float x, float y, int down) {
   if (XRZ.h <= 0) return;
+  XR.hoverTab = -1;
   if (down && hypotf(x - XRZ.cx, y - XRZ.cy) <= XRZ.cr + 8) { xray_tv_close(); return; }
   if (XR.personOn && XR.confirm) {
     if (XRZ.okH > 0 && xr_in_box(x, y, XRZ.okX, XRZ.okY, XRZ.okW, XRZ.okH)) { XR.confirmBtn = 0; if (down) xray_open_work(); return; }
@@ -316,8 +357,8 @@ void xray_tv_ptr(float x, float y, int down) {
   if (xr_in_box(x, y, XRZ.x, XRZ.y, XRZ.w, XRZ.h)) {
     if (!XR.personOn && XRZ.ntab && y >= XRZ.tabY && y <= XRZ.tabY + XRZ.tabH) {
       for (int i = 0; i < XRZ.ntab; i++) if (x >= XRZ.tabX[i] && x <= XRZ.tabX[i] + XRZ.tabW[i]) {
-        XR.zone = 1;
-        if (down && XR.tab != i) { XR.tab = i; XR.idx = 0; tween_set(&XR.x, 0); }
+        XR.hoverTab = i;
+        if (down) { XR.zone = 1; xray_switch_tab(i); }
         return;
       }
     }
@@ -371,7 +412,9 @@ void xray_tv_draw(void) {
   int active = H.is_active && H.is_active();
 
   const float W = 1520, Hh = 566, x = (SB_W - W) / 2, y = SB_H - 64 - Hh + 32 * (1 - a);
-  XRZ.x = x; XRZ.y = y; XRZ.w = W; XRZ.h = Hh; XRZ.n = 0; XRZ.qsH = 0;
+  XRZ.x = x; XRZ.y = y; XRZ.w = W; XRZ.h = Hh;
+  XRZ.n = 0; XRZ.nfoll = 0; XRZ.qsH = 0; XRZ.okH = 0; XRZ.cnH = 0; XRZ.cardH = 0; XRZ.follH = 0;
+  for (int i = 0; i < 32; i++) { XRZ.cardX[i] = -9999.0f; XRZ.chipY[i] = 0; XRZ.chipW[i] = 0; }
   gfx_opacity_push(a);
   gfx_offset_push((H.nudge_x ? H.nudge_x() : 0) * active, (H.nudge_y ? H.nudge_y() : 0) * active);
   gfx_shadow(x, y + 14, W, Hh, 24, 42, BLACK_A(165));
@@ -411,12 +454,12 @@ void xray_tv_draw(void) {
       char ini[4]; xray_initials_tv(XR.pName, ini, sizeof ini);
       text_draw(ini, x + pad + d / 2, py0 + d / 2 - text_line_height(34) / 2.0f, 34, 800, ACC2, 0, 0, ALIGN_CENTER);
     }
-    gfx_ring(x + pad, py0, d, d, d / 2, 1.8f, col_alpha(ACC2, 0.72f));
+    gfx_ring(x + pad, py0, d, d, d / 2, 1.5f, WHITE_A(64));
     float bx2 = x + pad + d + 26, bw2 = W - 2 * pad - d - 26;
     char subLn[220] = "";
     if (XR.pRole[0]) snprintf(subLn, sizeof subLn, "%s", XR.pRole);
     if (cp && cp->birth[0]) { size_t o = strlen(subLn); snprintf(subLn + o, sizeof subLn - o, "%s%.4s%s%s", o ? "  \xc2\xb7  " : "", cp->birth, cp->place[0] ? " \xc2\xb7 " : "", cp->place); }
-    if (subLn[0]) text_draw(subLn, bx2, py0 + 2, 22, 700, ACC2, 0, bw2, ALIGN_LEFT);
+    if (subLn[0]) text_draw(subLn, bx2, py0 + 2, 22, 600, DS_TEXT_2, 0, bw2, ALIGN_LEFT);
     const char *bioTxt = (cp && cp->bio[0]) ? cp->bio : credits_wiki_bio(XR.pName);
     if (bioTxt && bioTxt[0]) text_draw_wrapped(bioTxt, bx2, py0 + 34, bw2, 3, 21, 500, WHITE_A(212), 0, ALIGN_LEFT, 29);
     else if (pst < 0) text_draw(T("Loading biography\xe2\x80\xa6"), bx2, py0 + 38, 21, 500, WHITE_A(155), 0, bw2, ALIGN_LEFT);
@@ -424,7 +467,7 @@ void xray_tv_draw(void) {
 
     float kfY = divY + 150;
     static XrUpper kfU; const char *kfh = xr_upper(&kfU, T("Known for"));
-    text_draw(kfh, x + pad, kfY, 19, 800, ACC2, 1.8f, 300, ALIGN_LEFT);
+    text_draw(kfh, x + pad, kfY, 17, 700, DS_TEXT_3, 1.4f, 300, ALIGN_LEFT);
     if (cp && cp->nworks > 0 && !XR.confirm) text_draw(T("OK to open title"), x + W - pad, kfY, 18, 600, WHITE_A(135), 0, 360, ALIGN_RIGHT);
     float rowY = kfY + 34, cardW = 160, cardH = 264, gap = 16, vw = W - 2 * pad;
     XRZ.cardY = rowY; XRZ.cardW = cardW; XRZ.cardH = cardH;
@@ -464,8 +507,8 @@ void xray_tv_draw(void) {
         text_draw(wk->title, cx2 + 10, py3 + ph3 + 10, 19, foc ? 800 : 700, WHITE_A(250), 0, cardW - 20, ALIGN_LEFT);
         if (wk->year[0]) text_draw(wk->year, cx2 + 10, py3 + ph3 + 10 + text_line_height(19) + 2, 17, 600, WHITE_A(160), 0, cardW - 20, ALIGN_LEFT);
       }
-      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 210), RGBA(14, 12, 22, 0));
-      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
+      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 226), RGBA(11, 12, 16, 0));
+      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 0), RGBA(11, 12, 16, 226));
       gfx_clip_pop();
     }
     XRZ.okH = 0; XRZ.cnH = 0;
@@ -473,9 +516,8 @@ void xray_tv_draw(void) {
       const PersonWork *wk = &cp->works[XR.workIdx];
       float bw3 = 760, bh3 = 148, bx3 = x + (W - bw3) / 2, by3 = y + Hh - bh3 - 26;
       gfx_shadow(bx3, by3 + 12, bw3, bh3, 24, 34, BLACK_A(170));
-      gfx_rrect(bx3, by3, bw3, bh3, 24, RGBA(18, 16, 28, 244));
-      gfx_rrect_v(bx3, by3, bw3, bh3, 24, WHITE_A(18), WHITE_A(0));
-      gfx_ring(bx3, by3, bw3, bh3, 24, 1.5f, col_alpha(ACC2, 0.72f));
+      gfx_rrect(bx3, by3, bw3, bh3, 24, RGBA(15, 16, 22, 248));
+      gfx_ring(bx3, by3, bw3, bh3, 24, 1.4f, WHITE_A(56));
       char q[220]; snprintf(q, sizeof q, "%s", T1("Stop playback and open {title}?", "title", wk->title));
       text_draw(q, bx3 + bw3 / 2, by3 + 24, 24, 700, WHITE_A(250), 0, bw3 - 48, ALIGN_CENTER);
       const char *okL = T("Open details"), *cnL = T("Cancel");
@@ -506,14 +548,27 @@ void xray_tv_draw(void) {
   XRZ.ntab = 5; XRZ.tabY = tY; XRZ.tabH = tH;
   for (int i = 0; i < 5; i++) {
     tX[i] = txCur; XRZ.tabX[i] = txCur; XRZ.tabW[i] = tW[i];
-    gfx_rrect(txCur, tY, tW[i], tH, tH / 2, WHITE_A(10));
+    int hov = XR.hoverTab == i && i != XR.tab;
+    gfx_rrect(txCur, tY, tW[i], tH, tH / 2, hov ? WHITE_A(22) : WHITE_A(10));
+    if (hov) gfx_ring(txCur, tY, tW[i], tH, tH / 2, 1.0f, WHITE_A(44));
     txCur += tW[i] + 8;
   }
   {
     int tf = XR.zone == 1;
-    tween_to(&XR.tabX, tX[XR.tab] - tabsX0, .24f, EASE_OUT);
-    float px3 = tabsX0 + XR.tabX.v, pw3 = tW[XR.tab];
-    gfx_rrect(px3, tY, pw3, tH, tH / 2, tf ? WHITE_A(246) : WHITE_A(32));
+    float goalX = tX[XR.tab] - tabsX0, goalW = tW[XR.tab];
+    if (!XR.tabInit) {
+      tween_set(&XR.tabX, goalX); tween_set(&XR.tabW, goalW); XR.tabInit = 1;
+    } else {
+      tween_to(&XR.tabX, goalX, .22f, EASE_OUT);
+      tween_to(&XR.tabW, goalW, .22f, EASE_OUT);
+    }
+    float px3 = tabsX0 + XR.tabX.v, pw3 = XR.tabW.v > 20.0f ? XR.tabW.v : goalW;
+    if (px3 < tabsX0) px3 = tabsX0;
+    if (px3 + pw3 > tabsX0 + tabsTot) pw3 = (tabsX0 + tabsTot) - px3;
+    if (pw3 > 4.0f) {
+      gfx_rrect(px3, tY, pw3, tH, tH / 2, tf ? WHITE_A(246) : WHITE_A(34));
+      if (!tf) gfx_ring(px3, tY, pw3, tH, tH / 2, 1.0f, WHITE_A(64));
+    }
   }
   for (int i = 0; i < 5; i++) {
     int on = i == XR.tab, tf = XR.zone == 1;
@@ -532,6 +587,7 @@ void xray_tv_draw(void) {
   if (epLn[0]) text_draw(epLn, tx, hy + text_line_height(28) + 1, 19, 500, DS_TEXT_2, 0, twMax, tal);
   float divY = hy + 68;
   gfx_rect(x + pad, divY, W - 2 * pad, 1, WHITE_A(18));
+  gfx_opacity_push(XR.tabFade.v);
 
   /* ---- TAB 0: Overview & Cast ---- */
   if (XR.tab == 0) {
@@ -645,8 +701,8 @@ void xray_tv_draw(void) {
         text_draw(xrCNames[i], cx2 + cardW / 2, py2 + d + 14, 21, foc ? 800 : 700, WHITE_A(252), 0, cardW - 22, ALIGN_CENTER);
         if (xrCRoles[i][0]) text_draw(xrCRoles[i], cx2 + cardW / 2, py2 + d + 14 + text_line_height(21) + 4, 18, 600, xrCKinds[i] != 0 ? ACC2 : WHITE_A(foc ? 205 : 160), 0, cardW - 22, ALIGN_CENTER);
       }
-      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 210), RGBA(14, 12, 22, 0));
-      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
+      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 226), RGBA(11, 12, 16, 0));
+      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 0), RGBA(11, 12, 16, 226));
       gfx_clip_pop();
     }
   }
@@ -663,17 +719,17 @@ void xray_tv_draw(void) {
     if (xrSN > 0 && XR.idx >= xrSN) XR.idx = xrSN - 1;
     float cy0 = divY + 26;
     static XrUpper xScU; const char *shd = xrQuoteQ[0] ? xrQuoteQ : xr_upper(&xScU, T("Chapters & Scenes"));
-    text_draw(shd, rtl ? x + W - pad : x + pad, cy0, 19, 800, ACC2, 1.8f, 520, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+    text_draw(shd, rtl ? x + W - pad : x + pad, cy0, 17, 700, DS_TEXT_3, 1.4f, 520, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     if (hasSubs) {
       const char *ql = xrQuoteQ[0] ? T("Search another quote") : T("Search subtitle quotes");
       float qh = 38.0f, qw = 22.0f + 10.0f + text_width(ql, 19, 700, 0) + 34.0f;
       float qx = rtl ? x + pad : x + W - pad - qw, qy = cy0 - 7.0f;
       int qf = active && XR.zone == 3;
       XRZ.qsX = qx; XRZ.qsY = qy; XRZ.qsW = qw; XRZ.qsH = qh;
-      gfx_rrect(qx, qy, qw, qh, qh * 0.5f, qf ? (ACC | 0xff000000u) : WHITE_A(16));
-      gfx_ring(qx, qy, qw, qh, qh * 0.5f, qf ? 1.8f : 1.1f, qf ? WHITE_A(225) : col_alpha(ACC2, 0.55f));
-      icon_draw("nav_search", qx + 14.0f, qy + (qh - 20.0f) * 0.5f, 20.0f, qf ? ACC_FG : ACC2);
-      text_draw(ql, qx + 42.0f, qy + (qh - text_line_height(19)) * 0.5f, 19, 700, qf ? ACC_FG : WHITE_A(235), 0, 0, ALIGN_LEFT);
+      gfx_rrect(qx, qy, qw, qh, qh * 0.5f, qf ? WHITE_A(248) : WHITE_A(16));
+      gfx_ring(qx, qy, qw, qh, qh * 0.5f, qf ? 1.6f : 1.0f, qf ? WHITE_A(255) : WHITE_A(44));
+      icon_draw("nav_search", qx + 14.0f, qy + (qh - 20.0f) * 0.5f, 20.0f, qf ? RGB(10, 10, 14) : WHITE_A(220));
+      text_draw(ql, qx + 42.0f, qy + (qh - text_line_height(19)) * 0.5f, 19, 700, qf ? RGB(10, 10, 14) : WHITE_A(235), 0, 0, ALIGN_LEFT);
     } else if (xrSN > 0) {
       text_draw(T("Press OK to jump"), rtl ? x + pad : x + W - pad, cy0, 18, 600, WHITE_A(145), 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
     }
@@ -709,8 +765,8 @@ void xray_tv_draw(void) {
         }
         text_draw_wrapped(xrSNames[i], cx2 + 20, rowY + 74, cardW - 40, 2, 24, foc || on ? 800 : 700, WHITE_A(250), 0, ALIGN_LEFT, 32);
       }
-      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 210), RGBA(14, 12, 22, 0));
-      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(14, 12, 22, 0), RGBA(14, 12, 22, 210));
+      if (XR.x.v > 4) gfx_rrect_h(x + pad, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 226), RGBA(11, 12, 16, 0));
+      if (totW - XR.x.v > vw + 4) gfx_rrect_h(x + pad + vw - 48, rowY - 4, 48, cardH + 10, 0, RGBA(11, 12, 16, 0), RGBA(11, 12, 16, 226));
       gfx_clip_pop();
     }
   }
@@ -813,8 +869,7 @@ void xray_tv_draw(void) {
         float cx2 = x + pad + i * (cardW + gap), cy2 = rowY;
         int foc = active && XR.zone == 0 && i == XR.idx; uint32_t col = pg_col(pc->lvl);
         XRZ.cardX[i] = cx2; XRZ.n = i + 1;
-        gfx_rrect(cx2, cy2, cardW, cardH, 22, WHITE_A(foc ? 26 : 10));
-        if (foc) gfx_rrect_v(cx2, cy2, cardW, cardH, 22, WHITE_A(16), WHITE_A(0));
+        gfx_rrect(cx2, cy2, cardW, cardH, 22, WHITE_A(foc ? 24 : 10));
         gfx_ring(cx2, cy2, cardW, cardH, 22, foc ? 1.8f : 1, foc ? col_alpha(col, 0.9f) : WHITE_A(24));
         if (foc) gfx_rrect(cx2 + cardW * 0.25f, cy2 + cardH + 4, cardW * 0.5f, 4, 2, col);
         if (pc->lvl > 0) gfx_rrect(cx2 + 18, cy2 + 18, cardW - 36, 4, 2, col_alpha(col, 0.9f));
@@ -851,15 +906,14 @@ void xray_tv_draw(void) {
     const char *cVal[4] = { lV, lA, lS, lN };
     for (int i = 0; i < 4; i++) {
       float cx2 = x + pad + (i % 2) * (cw + 20), cy2 = gY + (i / 2) * (ch + 18);
-      gfx_rrect(cx2, cy2, cw, ch, 22, WHITE_A(10));
-      gfx_rrect_v(cx2, cy2, cw, ch, 22, WHITE_A(10), WHITE_A(0));
-      gfx_ring(cx2, cy2, cw, ch, 22, 1.2f, WHITE_A(24));
-      gfx_circle(cx2 + 38, cy2 + 40, 20, col_alpha(ACC, 0.22f));
-      gfx_ring(cx2 + 18, cy2 + 20, 40, 40, 20, 1, col_alpha(ACC2, 0.50f));
-      icon_draw(cIcn[i], cx2 + 27, cy2 + 29, 22, ACC2);
-      text_draw(cTit[i], cx2 + 70, cy2 + 40 - text_line_height(21) / 2.0f, 21, 800, ACC2, 1.0f, cw - 90, ALIGN_LEFT);
+      gfx_rrect(cx2, cy2, cw, ch, 22, RGBA(18, 20, 27, 232));
+      gfx_ring(cx2, cy2, cw, ch, 22, 1.0f, WHITE_A(28));
+      gfx_circle(cx2 + 38, cy2 + 40, 20, WHITE_A(16));
+      gfx_ring(cx2 + 18, cy2 + 20, 40, 40, 20, 1.0f, WHITE_A(44));
+      icon_draw(cIcn[i], cx2 + 27, cy2 + 29, 22, WHITE_A(232));
+      text_draw(cTit[i], cx2 + 70, cy2 + 40 - text_line_height(21) / 2.0f, 21, 700, WHITE_A(238), 0.2f, cw - 90, ALIGN_LEFT);
       gfx_rect(cx2 + 22, cy2 + 72, cw - 44, 1, WHITE_A(16));
-      text_draw_wrapped(cVal[i], cx2 + 24, cy2 + 88, cw - 48, 3, 23, 600, WHITE_A(240), 0, ALIGN_LEFT, 32);
+      text_draw_wrapped(cVal[i], cx2 + 24, cy2 + 88, cw - 48, 3, 23, 600, WHITE_A(236), 0, ALIGN_LEFT, 32);
       if (i == 3) {
         static float bHist[24]; static int bHead; static double bAt;
         double tn = app_now(), bCur = video_buffered_end() - video_time(); if (bCur < 0) bCur = 0;
@@ -875,12 +929,13 @@ void xray_tv_draw(void) {
       }
     }
   }
+  gfx_opacity_pop();
   gfx_offset_pop(); gfx_opacity_pop();
   if (xrQuoteOn) {
     float kw = 980, kh = 390, kx = (SB_W - kw) / 2, ky = SB_H - kh - 44;
     gfx_shadow(kx, ky + 12, kw, kh, 26, 36, BLACK_A(170));
-    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 13, 22, 248));
-    gfx_ring(kx, ky, kw, kh, 26, 1.5f, col_alpha(ACC2, 0.72f));
+    gfx_rrect(kx, ky, kw, kh, 26, RGBA(14, 15, 20, 248));
+    gfx_ring(kx, ky, kw, kh, 26, 1.4f, WHITE_A(56));
     char ql[120]; snprintf(ql, sizeof ql, "%s: %s", T("Search subtitle quotes"), xrQuoteQ[0] ? xrQuoteQ : "\xe2\x80\xa6");
     text_draw(ql, kx + 28, ky + 20, 24, 700, WHITE_A(245), 0, kw - 56, ALIGN_LEFT);
     osk_draw(&xrOsk, kx + 24, ky + 66, kw - 48);

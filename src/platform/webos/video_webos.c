@@ -256,6 +256,8 @@ static void parse_tracks(const char *p) {
   const char *s = strstr(p, "\"subtitleTrackInfo\"");
   if (s) { const char *o = strchr(s, '['); while (o && *o && S.ntxt < 24) { o++; while (*o == ' ' || *o == ',' || *o == '\n') o++; if (*o != '{') break; const char *e = obj_end(o); if (!e) break;
       VidTrack *t = &S.txt[S.ntxt]; memset(t, 0, sizeof *t); str_in(o, e, "\"language\":\"", t->lang, sizeof t->lang); if (!strcmp(t->lang, "(null)")) t->lang[0] = 0; /* this pipeline never names them: the file's own tracks do (mkvsubs) */
+      str_in(o, e, "\"title\":\"", t->name, sizeof t->name); if (!t->name[0]) str_in(o, e, "\"name\":\"", t->name, sizeof t->name); if (!strcmp(t->name, "(null)")) t->name[0] = 0;
+      const char *fp = strstr(o, "\"forced\":"); if (fp && fp < e) { fp += 9; while (*fp == ' ') fp++; if (!strncmp(fp, "true", 4) || *fp == '1') t->forced = 1; }
       double tn = num_in(o, e, "\"trackNum\":"); t->idx = tn >= 0 ? (int)tn : S.ntxt;
       S.ntxt++; o = e; } }
   fprintf(stderr, "[video] tracks: audio %d, subtitles %d\n", S.naud, S.ntxt);
@@ -503,7 +505,14 @@ int video_audio_unsupported(void) { return S.audioUnsup; }
 int video_audio_tracks(VidTrack *out, int max) { pthread_mutex_lock(&mu); int n = S.naud < max ? S.naud : max; memcpy(out, S.aud, n * sizeof *out); pthread_mutex_unlock(&mu); return n; }
 int video_audio_current(void) { return S.curAud; }
 void video_select_audio(int idx) {
-  char mid[64]; pthread_mutex_lock(&mu); snprintf(mid, sizeof mid, "%s", S.mediaId); if (idx != S.curAud) S.audioUnsup = 0; S.curAud = idx; pthread_mutex_unlock(&mu); if (!mid[0]) return;
+  char mid[64]; int same = 0;
+  pthread_mutex_lock(&mu);
+  snprintf(mid, sizeof mid, "%s", S.mediaId);
+  same = (idx == S.curAud && !S.audioUnsup);
+  if (idx != S.curAud) S.audioUnsup = 0;
+  S.curAud = idx;
+  pthread_mutex_unlock(&mu);
+  if (!mid[0] || same) return; /* avoid redundant selectTrack on webOS: it flushes & restarts the decoder */
   char b[192]; snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"audio\",\"index\":%d}", mid, idx); call("selectTrack", b, NULL, NULL);
 }
 int video_text_tracks(VidTrack *out, int max) { pthread_mutex_lock(&mu); int n = S.ntxt < max ? S.ntxt : max; memcpy(out, S.txt, n * sizeof *out); pthread_mutex_unlock(&mu); return n; }

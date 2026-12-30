@@ -38,7 +38,9 @@ void ui_next_card(float right, float bottom, float s, const NextCardSpec *c, flo
   float ovH = ovn ? (6 + ovn * 33) * s * big : 0; /* (the summary: the large card's alone; its room closes as the card becomes the compact one) */
   float ch = 16 * s + artH + 18 * s + lh2 + 6 * s + text_line_height(PX(30, s)) + ovH + 18 * s + 36 * s + 18 * s, cy = bottom - ch;
   if (ox) *ox = cx; if (oy) *oy = cy; if (ow) *ow = cw; if (oh) *oh = ch;
-  lglass_shell(cx, cy, cw, ch, 28 * s, RGBA(14, 12, 22, 220), 1);
+  gfx_shadow(cx, cy + 10 * s, cw, ch, 28 * s, 32 * s, BLACK_A(140));
+  gfx_rrect(cx, cy, cw, ch, 28 * s, RGBA(14, 15, 20, 238));
+  gfx_ring(cx, cy, cw, ch, 28 * s, 1.2f * s, WHITE_A(46));
   float ax = cx + 16 * s, ay = cy + 16 * s; GLuint t = c->art && c->art[0] ? img_get_shaped(c->art, (int)(cw - 32 * s), (int)artH, 18 * s, 1) : 0; ph_picture(t, ax, ay, cw - 32 * s, artH, 18 * s, WHITE_A(255));
   if (c->autoK >= 0) {
     gfx_clip_push(ax, ay + artH - 6 * s, (cw - 32 * s) * c->autoK, 6 * s); gfx_rrect(ax, ay + artH - 24 * s, cw - 32 * s, 24 * s, 18 * s, ACC2); gfx_clip_pop();
@@ -70,7 +72,12 @@ float ui_pill_width(float s, const char *label, const char *icon) { static Memo 
   return (2 + 64) * s + memo_width(m, label, PX(26, s), 700, 0) + (icon ? 42 * s : 0); }
 void ui_pill(float x, float y, float w, float s, const char *label, const char *icon, int lit, float fillK, float nextK) {
   float h = 74 * s, r = 37 * s;
-  if (lit) lglass_accent(x, y, w, h, r, 1); else lglass_shell(x, y, w, h, r, RGBA(18, 16, 28, 200), 1); /* glass: lit in the accent when focused */
+  if (lit) lglass_accent(x, y, w, h, r, 1);
+  else {
+    gfx_shadow(x, y + 6 * s, w, h, r, 22 * s, BLACK_A(120));
+    gfx_rrect(x, y, w, h, r, RGBA(24, 26, 34, 232));
+    gfx_ring(x, y, w, h, r, 1.4f * s, WHITE_A(68));
+  }
   if (fillK > 0) { float fw = h + (w - h) * fillK; gfx_opacity_push(fminf(1, fillK * 6)); gfx_clip_push(x, y, fw, h); lglass_accent(x, y, w, h, r, 1); gfx_clip_pop(); gfx_opacity_pop(); } /* counting down: a pill growing out of its left end, eased */
   if (nextK > 0) { gfx_opacity_push(fminf(1, nextK * 6)); gfx_rrect(x, y, h + (w - h) * nextK, h, r, WHITE_A(71)); gfx_opacity_pop(); }
   float tx = x + 33 * s; uint32_t col = lit ? ACC_FG : WHITE_A(255);

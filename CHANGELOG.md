@@ -1,5 +1,19 @@
 # Changelog (recent releases)
 
+## v2.0.7 — Playback Reliability, Smart Forced Subtitles, High-Contrast Player OSD & Studio Hubs
+- **Single-Start Playback Fix (`src/screens/player.c`, `src/platform/webos/video_webos.c`, `src/screens/streams.c`, `src/screens/detail.c`):**
+  - Eliminated double-start launches on Dolby Vision WEB-DL / DTS / TrueHD MKVs by expanding DV/DTS/MKV-head defer detection across title, filename, and URL, deferring `mkv_tap_expect()` until `video_load()` actually fires (fixing a relay-tap deadlock), guarding late non-P5 DV restarts once live, and adding a duplicate-launch guard.
+  - Skipped redundant webOS Luna `selectTrack` calls when track 0 is already active, ran `auto_audio()` immediately on `sourceInfo`, and disarmed hold timers in Streams and Detail on launch.
+- **Smart Forced Subtitles Fix (`src/core/forcedsubs.c`, `src/screens/player.c`, `src/platform/webos/video_webos.c`, `tests/forced/test_forced.c`):**
+  - Added Hungarian `Ő`/`ő` and `Ű`/`ű` folding plus Hungarian forced-track patterns (`idegen nyelvű`, `idegen felirat`, `táblák és dalok`, `kötelező`) and URL/ID inspection.
+  - Fixed `auto_sub_()` so an English SRT no longer blocks a Hungarian PGS/VobSub forced subtitle, fixed `cur_audio_lang()` for `und` / skipped-DTS / converted streams, delayed `audWaitAt` until playback is live, and re-evaluated subtitles once MKV embedded track metadata loads.
+- **Distinct Player OSD Controls & Info Panel Tab Fix (`src/screens/player.c`, `src/ui/prompts.c`, `src/screens/xray_tv.c`):**
+  - Elevated resting player OSD buttons to clearly separated matte obsidian discs (`RGBA(34, 37, 47, 236)`) with luminous `1.4px` rims (`WHITE_A(92)`), grounded drop shadows, and subtle active-state indicator dots, paired with matching high-contrast info chips, seek pills, and credits/next-up prompts.
+  - Fixed the Player Info / X-Ray tab-switch bug by animating `tabX` and `tabW` synchronously (clamped cleanly inside the tab bar so the pill never overshoots onto the close button), adding `Ch+/Ch-` quick tab cycling, preventing focus traps on Stream/empty tabs, clearing stale per-tab hitboxes, fixing pointer tab hover, and stripping leftover purple/sheen artifacts.
+- **Working Studio/Platform Hubs & Expanded Catalog Variety (`src/core/studio_curated.h`, `src/screens/similar.c`, `src/core/discgenre.h`, `src/screens/board.c`, `src/screens/search.c`, `assets/i18n/hu.v200.json`):**
+  - Rebuilt Studio & Streaming Platform hubs (`A24`, `Apple TV+`, `HBO`, `Max`, `Netflix`, `Disney+`, `Prime Video`, `Paramount+`, `Hulu`, `FX`, `AMC`, `Studio Ghibli`, `Pixar`, `Marvel Studios`, `Neon`, `Blumhouse`, `MUBI`, `Criterion`, `DreamWorks`, `Warner Bros`, `Universal`, `Sony Pictures`, `Searchlight Pictures`, `Lucasfilm`) with a 3-tier loader (TMDB hybrid movie+TV → installed addon catalog → Cinemeta-verified curated IMDb roster) so hubs load instantly with `Popular / Top rated / Newest` sorting even with zero TMDB API key.
+  - Added a direct **Studios** button & **Studios & Platforms** tab inside Discover, expanded curated genre collections from 14 to **20** (`History`, `War`, `Biography`, `Music`, `Western`, `Sport`), expanded Search quick chips to **14** hubs with a persistent **Studios** toggle beside recent history, fixed an off-by-one focus bug on Discover's filter rail, and completed Hungarian translations (`0 missing`).
+
 ## v2.0.6 — Native TV Typography & Zero-Slop Subtractive Refinement
 - **Living-Room Typefaces (`assets/fonts/AlbertSans.ttf`, `assets/fonts/GolosText.ttf`, `src/ui/text.c`, `src/main.c`, `src/screens/settings.c`, `src/screens/board.c`):**
   - Replaced `IBM Plex Sans` with **Albert Sans** (`AlbertSans.ttf`, variable OFL `wght 100–900`) as the default UI font — clean geometric-humanist streaming-OS proportions with razor-sharp Hungarian diacritics (`ő`, `ű`, `á`, `é`) and automatic pan-European (`SourceSans3`) glyph fallback for Cyrillic & Greek.

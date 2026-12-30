@@ -9,6 +9,8 @@ int main(void) {
     { "English Forced", 1 }, { "English (Forced)", 1 }, { "Forced", 1 }, { "FORCED", 1 }, { "Français forcés", 1 }, { "Français (Forcé)", 1 },
     { "Francais force", 1 }, { "Español Forzados", 1 }, { "Italiano forzati", 1 }, { "Português forçadas", 1 }, { "Deutsch erzwungen", 1 },
     { "Nederlands geforceerd", 1 }, { "Polski wymuszone", 1 }, { "Türkçe zorunlu", 1 }, { "Română forțat", 1 }, { "Magyar kényszerített", 1 },
+    { "Magyar (Idegen nyelvű)", 1 }, { "Idegen nyelvű részek", 1 }, { "Magyar kötelező", 1 }, { "Csak idegen", 1 }, { "Magyar (Forced)", 1 },
+    { "Magyar teljes", 0 }, { "Magyar", 0 },
     { "Русские форсированные", 1 }, { "Русские Принудительные", 1 }, { "العربية إجباري", 1 }, { "日本語 強制字幕", 1 }, { "中文强制", 1 },
     { "Signs & Songs", 1 }, { "Signs", 1 }, { "English [Foreign parts only]", 1 },
     { "English", 0 }, { "English SDH", 0 }, { "English Full", 0 }, { "Not forced", 0 }, { "English (non-forced)", 0 },
@@ -24,7 +26,9 @@ int main(void) {
     { "{\"disposition\":{\"forced\":1}}", "", 1 }, { "{\"flags\":[\"forced\"]}", "", 1 }, { "{\"forced\":false}", "", 0 },
     { "{\"lang\":\"eng\"}", "English forced", 1 }, { "{\"subtitleFileName\":\"Film.2015.forced.srt\"}", "", 1 },
     { "{\"subtitleFileName\":\"Film.2015.srt\",\"releaseName\":\"Film.2015.forced\"}", "", 0 }, /* (the file's own name wins over the release's) */
-    { "{\"releaseName\":\"Film.2015.Forced.Subs\"}", "", 1 }, { "{\"releaseName\":\"The.Force.Awakens.2015\"}", "", 0 }, { "{}", "", 0 } };
+    { "{\"releaseName\":\"Film.2015.Forced.Subs\"}", "", 1 }, { "{\"releaseName\":\"The.Force.Awakens.2015\"}", "", 0 },
+    { "{\"id\":\"hun-forced-42\",\"lang\":\"hun\"}", "", 1 }, { "{\"url\":\"https://sub.strem.io/files/movie.hun.forced.srt\",\"lang\":\"hun\"}", "", 1 },
+    { "{\"url\":\"https://sub.strem.io/files/The.Force.Awakens.2015.hun.srt\",\"lang\":\"hun\"}", "", 0 }, { "{}", "", 0 } };
   for (unsigned i = 0; i < sizeof ENTRIES / sizeof *ENTRIES; i++) { cJSON *j = cJSON_Parse(ENTRIES[i].j); t(forcedsubs_entry(j, ENTRIES[i].label), ENTRIES[i].f, ENTRIES[i].j); cJSON_Delete(j); }
   t(forcedsubs_entry(NULL, "Forced"), 0, "no entry");
   printf(bad ? "%d failed\n" : "all ok\n", bad); return bad != 0;

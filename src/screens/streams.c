@@ -451,6 +451,7 @@ void streams_close(int instant) {
 
 static void play_stream(const Stream *s) {
   if (!s) return;
+  S.holding = 0;
   if (overP && player_open()) {
     double rp = overPos;
     streams_close(0);
@@ -459,6 +460,8 @@ static void play_stream(const Stream *s) {
       return;
     }
     hub_close(); player_zap_begin(); player_quiet_next();
+  } else {
+    streams_close(1);
   }
   app_play(s, S.type, S.id, S.vid, 0);
 }

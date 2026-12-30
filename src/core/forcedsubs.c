@@ -22,8 +22,10 @@ static char latin_fold(unsigned c) { /* a Latin letter without its accent, lower
     case 0xc8: case 0xc9: case 0xca: case 0xcb: case 0xe8: case 0xe9: case 0xea: case 0xeb: case 0x118: case 0x119: case 0x11a: case 0x11b: return 'e';
     case 0xcc: case 0xcd: case 0xce: case 0xcf: case 0xec: case 0xed: case 0xee: case 0xef: case 0x130: case 0x131: return 'i';
     case 0xd1: case 0xf1: case 0x143: case 0x144: return 'n';
-    case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: return 'o';
-    case 0xd9: case 0xda: case 0xdb: case 0xdc: case 0xf9: case 0xfa: case 0xfb: case 0xfc: return 'u';
+    case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6:
+    case 0x150: case 0x151: return 'o';
+    case 0xd9: case 0xda: case 0xdb: case 0xdc: case 0xf9: case 0xfa: case 0xfb: case 0xfc:
+    case 0x170: case 0x171: return 'u';
     case 0xdd: case 0xfd: case 0xff: case 0x178: return 'y';
     case 0x141: case 0x142: return 'l';
     case 0x15a: case 0x15b: case 0x15e: case 0x15f: case 0x160: case 0x161: return 's';
@@ -68,13 +70,14 @@ static int named(const char *name, int strict) {
     "forzado", "forzada", "forzados", "forzadas", "forzato", "forzata", "forzati", "forzate", "forcado", "forcada", "forcados", "forcadas",
     "erzwungen", "erzwungene", "geforceerd", "geforceerde", "wymuszony", "wymuszona", "wymuszone", "wymuszonych", "pakotettu", "pakotetut",
     "tvungen", "tvungne", "zorunlu", "fortat", "fortate", "fortati", "vynucene", "kenyszeritett",
-    "idegen nyelvu", "idegen reszek", "idegen beszed", "csak idegen", "kotelezo",
+    "idegen nyelvu", "idegen reszek", "idegen beszed", "idegen szoveg", "idegen felirat", "csak idegen", "kotelezo",
+    "tablak es dalok", "feliratok es tablak",
     "форсированный", "форсированная", "форсированные", "принудительные", "примусові", "إجباري", "اجباري", "إجبارية", "اجبارية",
     "foreign only", "foreign parts", "foreign dialogue", "foreign dialog", "signs and songs", "signs songs", NULL };
   for (int i = 0; WORDS[i]; i++) if (has(s, WORDS[i])) return 1;
-  if (!strict) { /* in a track's own name only (a film's title can hold these): French without its accent, an anime's signs track */
-    if (has(s, "full")) return 0;
-    if (has(s, "force") || has(s, "forces") || has(s, "signs")) return 1; }
+  if (!strict) { /* in a track's own name only (a film's title can hold these): French without its accent, an anime's signs track, Hungarian foreign track */
+    if (has(s, "full") || has(s, "teljes")) return 0;
+    if (has(s, "force") || has(s, "forces") || has(s, "signs") || has(s, "idegen") || has(s, "tablak")) return 1; }
   return strstr(s, "強制") || strstr(s, "强制") || strstr(s, "강제"); /* (written right next to the word for subtitles) */
 }
 int forcedsubs_name(const char *name) { return named(name, 0); }
@@ -91,5 +94,15 @@ int forcedsubs_entry(const struct cJSON *e, const char *label) {
   if (forcedsubs_name(label) || forcedsubs_name(js_str(e, "title", "")) || forcedsubs_name(js_str(e, "name", ""))) return 1;
   const char *file = js_str(e, "subtitleFileName", js_str(e, "fileName", js_str(e, "filename", NULL)));
   if (file) return forcedsubs_file(file);
-  return forcedsubs_file(js_str(e, "releaseName", js_str(e, "release", ""))); /* (a release's name only when the entry has no file name) */
+  if (forcedsubs_file(js_str(e, "releaseName", js_str(e, "release", "")))) return 1; /* (a release's name only when the entry has no file name) */
+  if (forcedsubs_file(js_str(e, "id", ""))) return 1;
+  const char *url = js_str(e, "url", NULL);
+  if (url && *url) {
+    const char *q = strpbrk(url, "?#"); size_t ul = q ? (size_t)(q - url) : strlen(url);
+    const char *sl = url; for (size_t i = 0; i < ul; i++) if (url[i] == '/') sl = url + i + 1;
+    char tail[256]; size_t tl = (size_t)(url + ul - sl); if (tl >= sizeof tail) tl = sizeof tail - 1;
+    memcpy(tail, sl, tl); tail[tl] = 0;
+    if (forcedsubs_file(tail)) return 1;
+  }
+  return 0;
 }

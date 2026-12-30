@@ -1,20 +1,20 @@
 {
-  "version": "2.0.6",
+  "version": "2.0.7",
   "items": [
     {
-      "icon": "ps_picture",
-      "title": "Native TV Typography (Albert Sans & Golos Text)",
-      "text": "Replaced IBM Plex Sans with Albert Sans as the default living-room typeface — clean geometric-humanist proportions with crisp Hungarian accents and seamless pan-European fallback. Golos Text is also newly selectable in Settings."
-    },
-    {
-      "icon": "star",
-      "title": "Zero-Clutter Editorial Surfaces",
-      "text": "Removed glossy top-half sheen gradients, floating SaaS greeting capsules, stacked hero metadata boxes, inner sub-boxes on Detail, left stripe bars and size pills on Streams, and double focus halos."
-    },
-    {
       "icon": "set_play",
-      "title": "Quieter Settings & Playback Overlays",
-      "text": "Simplified Settings with monochrome alabaster switches, dot-free vertically centered values, and unified panel surfaces, while removing radial glow blobs and colored drop shadows from Player loading and Parents Guide overlays."
+      "title": "Single-Start Playback & High-Contrast Player Buttons",
+      "text": "Fixed playback starting twice on launch (WEB-DL Dolby Vision / DTS defer misses, relay tap deadlock, redundant webOS track switches, and click/hold double triggers), and gave player OSD buttons distinct matte obsidian discs with crisp luminous rims."
+    },
+    {
+      "icon": "p_cc",
+      "title": "Smart Forced Subtitles & Fixed Info Panel Tabs",
+      "text": "Fixed Smart Forced subtitles (Hungarian ő/ű folding, forced track keywords, per-language text/PGS scoring, MKV audio language inference, and live re-evaluation) and resolved the Player Info panel tab-switching pill overshoot, focus trap, and stale hitbox bugs."
+    },
+    {
+      "icon": "nav_search",
+      "title": "Working A24, Apple TV+ & 24 Studio/Platform Hubs + 20 Collections",
+      "text": "Fixed Studio and Streaming Platform hubs (A24, Apple TV+, HBO, Max, Netflix, Disney+, Prime Video, Studio Ghibli, Pixar, Neon, Blumhouse, MUBI, Criterion and more) so they load instantly even without a TMDB key, added a Studios button & tab in Discover, and expanded curated collections to 20 genres."
     },
     "And much more."
   ],
