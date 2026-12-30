@@ -71,6 +71,7 @@ static int named(const char *name, int strict) {
     "erzwungen", "erzwungene", "geforceerd", "geforceerde", "wymuszony", "wymuszona", "wymuszone", "wymuszonych", "pakotettu", "pakotetut",
     "tvungen", "tvungne", "zorunlu", "fortat", "fortate", "fortati", "vynucene", "kenyszeritett",
     "idegen nyelvu", "idegen reszek", "idegen beszed", "idegen szoveg", "idegen felirat", "csak idegen", "kotelezo",
+    "hunforced", "huforced", "forcedhun", "forcedhu",
     "tablak es dalok", "feliratok es tablak",
     "форсированный", "форсированная", "форсированные", "принудительные", "примусові", "إجباري", "اجباري", "إجبارية", "اجبارية",
     "foreign only", "foreign parts", "foreign dialogue", "foreign dialog", "signs and songs", "signs songs", NULL };
@@ -83,11 +84,33 @@ static int named(const char *name, int strict) {
 int forcedsubs_name(const char *name) { return named(name, 0); }
 int forcedsubs_file(const char *name) { return named(name, 1); }
 
+static int ci_has(const char *hay, const char *needle) {
+  if (!hay || !needle || !*needle) return 0;
+  size_t nl = strlen(needle);
+  for (const char *p = hay; *p; p++) if (!strncasecmp(p, needle, nl)) return 1;
+  return 0;
+}
+
+static int json_truthy(const struct cJSON *v) {
+  if (!v) return 0;
+  if (cJSON_IsTrue(v)) return 1;
+  if (cJSON_IsNumber(v) && v->valuedouble > 0) return 1;
+  if (cJSON_IsString(v) && (!strcasecmp(v->valuestring, "true") || !strcmp(v->valuestring, "1") || !strcasecmp(v->valuestring, "yes"))) return 1;
+  return 0;
+}
+
 int forcedsubs_entry(const struct cJSON *e, const char *label) {
   if (!e) return 0;
-  const cJSON *f = cJSON_GetObjectItemCaseSensitive(e, "forced"), *d = js_obj(e, "disposition");
-  if (cJSON_IsTrue(f) || (cJSON_IsNumber(f) && f->valuedouble > 0) || (cJSON_IsString(f) && (!strcasecmp(f->valuestring, "true") || !strcmp(f->valuestring, "1")))
-      || js_bool(e, "isForced", 0) || js_bool(e, "is_forced", 0) || js_bool(e, "forcedSubtitle", 0) || js_bool(d, "forced", 0) || js_num(d, "forced", 0) > 0) return 1;
+  const cJSON *d = js_obj(e, "disposition");
+  if (json_truthy(cJSON_GetObjectItemCaseSensitive(e, "forced"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "isForced"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "is_forced"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "forcedSubtitle"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "forced_only"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "foreignPartsOnly"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "foreign_parts_only"))
+      || json_truthy(cJSON_GetObjectItemCaseSensitive(e, "SubForeignPartsOnly"))
+      || (d && json_truthy(cJSON_GetObjectItemCaseSensitive(d, "forced")))) return 1;
   const cJSON *fl = cJSON_GetObjectItemCaseSensitive(e, "flags"), *v;
   if (cJSON_IsString(fl) && forcedsubs_name(fl->valuestring)) return 1;
   if (cJSON_IsArray(fl)) cJSON_ArrayForEach(v, fl) if (cJSON_IsString(v) && forcedsubs_name(v->valuestring)) return 1;
@@ -99,6 +122,7 @@ int forcedsubs_entry(const struct cJSON *e, const char *label) {
   const char *url = js_str(e, "url", NULL);
   if (url && *url) {
     const char *q = strpbrk(url, "?#"); size_t ul = q ? (size_t)(q - url) : strlen(url);
+    if (q && (ci_has(q, "forced=1") || ci_has(q, "forced=true") || ci_has(q, "foreign_parts_only=1") || ci_has(q, "foreign_parts_only=true") || ci_has(q, "foreignpartsonly=1") || ci_has(q, "foreignpartsonly=true"))) return 1;
     const char *sl = url; for (size_t i = 0; i < ul; i++) if (url[i] == '/') sl = url + i + 1;
     char tail[256]; size_t tl = (size_t)(url + ul - sl); if (tl >= sizeof tail) tl = sizeof tail - 1;
     memcpy(tail, sl, tl); tail[tl] = 0;

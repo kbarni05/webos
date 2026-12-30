@@ -8,17 +8,20 @@ typedef enum { VID_IDLE = 0, VID_LOADING, VID_PLAYING, VID_PAUSED, VID_BUFFERING
 typedef struct { char lang[16], name[64], codec[16]; int idx, forced, channels; } VidTrack;   /* codec: as the platform names it ("dts", "ac3", "eac3"...), "" unknown */
 int    video_init(const char *appId);
 void   video_load(const char *url);          /* starts loading and playing */
+void   video_load_at(const char *url, double startSec); /* starts loading muted and jumps to startSec on loadCompleted before revealing playback */
 void   video_live_rejoin(void);            /* a live broadcast after a pause: loaded again where it is now */
 void   video_set_live(int on);               /* the source is a live broadcast: loaded again, it rejoins it where it is now, not at the old moment */
 /* a stream that can't seek by itself (one continuous local conversion): each seek loads "<base>?t=<seconds>" again,
    times count from that moment, the length is durSec */
 void   video_load_timed(const char *base, double durSec);
+void   video_load_timed_at(const char *base, double durSec, double startSec);
 void   video_unload(void);                   /* releases the decoder now */
 void   video_play(void);
 void   video_pause(void);
 void   video_set_rate(float rate);
 int    video_rate_refused(void);              /* 1 once after the platform refused the speed asked (it plays at 1x again) */           /* the playback speed (0.5-2, 1 normal): kept over loads until set again; the sound keeps its pitch where the platform can */
 void   video_seek(double sec);
+void   video_seek_now(double sec);           /* immediate seek without scrub debounce (used for resume/one-shot jumps) */
 double video_time(void);
 double video_duration(void);                 /* 0 while unknown */
 double video_buffered_end(void);             /* seconds buffered ahead (absolute position) */

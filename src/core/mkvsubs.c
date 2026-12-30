@@ -219,8 +219,9 @@ static int each_tracks(void *c_, unsigned id, long d, long long sz, long at) { C
   if (id != ID_TRACKENTRY || sz < 0 || c->info->ntr >= 64) return 0;
   Track *t = &c->info->tr[c->info->ntr]; memset(t, 0, sizeof *t); strcpy(t->lang, "eng"); t->def = 1;
   Ctx k = *c; k.t = t; each(c->b, c->n, d, d + (long)sz, each_track, &k);
-  if (t->bcp[0] && (!t->lang[0] || !strcmp(t->lang, "und"))) { char *dash = strchr(t->bcp, '-'); if (dash) *dash = 0; snprintf(t->lang, sizeof t->lang, "%s", t->bcp); }
-  if (!strcmp(t->lang, "und")) t->lang[0] = 0;
+  /* RFC 9559 §5.1.4.1.24: LanguageBCP47 (LanguageIETF) always takes precedence over legacy Language (and default "eng") */
+  if (t->bcp[0]) { char *dash = strchr(t->bcp, '-'); if (dash) *dash = 0; snprintf(t->lang, sizeof t->lang, "%s", t->bcp); for (char *p = t->lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; }
+  if (!strcasecmp(t->lang, "und")) t->lang[0] = 0;
   c->info->ntr++; return 0; }
 static void parse_tracks(Info *info, cu8 *b, long n, long d, long long sz) { Ctx c = { b, n, info, NULL, NULL, 0, 0 }; info->ntr = 0; each(b, n, d, d + (long)sz, each_tracks, &c); info->haveTracks = 1; }
 

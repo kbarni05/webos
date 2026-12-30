@@ -121,6 +121,11 @@ static Buf make_tracks_payload(int dvProf, int dvEl) {
   buf_el_str(&s4, 0x22B59C, "und");
   buf_el(&trs, 0xAE, s4.d, s4.n); free(s4.d);
 
+  /* Sub 5: Modern mkvmerge LanguageBCP47-only track (NO legacy 0x22B59C Language element, must override default "eng"!) */
+  Buf s5 = { 0 }; buf_el_uint(&s5, 0x83, 17); buf_el_str(&s5, 0x86, "S_TEXT/UTF8");
+  buf_el_str(&s5, 0x22B59D, "hu-HU"); buf_el_uint(&s5, 0x55AA, 1);
+  buf_el(&trs, 0xAE, s5.d, s5.n); free(s5.d);
+
   return trs;
 }
 
@@ -309,12 +314,13 @@ int main(void) {
   CHECK(!strcmp(pk.audio[0], "HUN TrueHD 7.1"), "audio[0] == HUN TrueHD 7.1");
   CHECK(!strcmp(pk.audio[1], "ENG DD+ 5.1"), "audio[1] == ENG DD+ 5.1");
   CHECK(!strcmp(pk.audio[2], "JPN PCM 2.0"), "audio[2] == JPN PCM 2.0");
-  CHECK(pk.nsubs == 3, "3 deduplicated subtitle tags");
+  CHECK(pk.nsubs == 4, "4 deduplicated subtitle tags (incl. BCP47-only HU*)");
   CHECK(!strcmp(pk.subs[0], "HUN*"), "subs[0] == HUN* (forced)");
   CHECK(!strcmp(pk.subCodecs[0], "SRT"), "subCodecs[0] == SRT");
   CHECK(!strcmp(pk.subs[1], "HU"), "subs[1] == HU (from BCP-47 hu-HU)");
   CHECK(!strcmp(pk.subCodecs[1], "ASS"), "subCodecs[1] == ASS");
   CHECK(!strcmp(pk.subs[2], "UND"), "subs[2] == UND");
+  CHECK(!strcmp(pk.subs[3], "HU*"), "subs[3] == HU* (LanguageBCP47-only overrides default eng)");
 
   /* 1b. MP4 ISO-BMFF moov/trak header peek (HEVC 3840x2160 HDR10 + HUN DD+ 5.1) */
   const char *uMp4 = "https://cdn.example/valid.mp4";

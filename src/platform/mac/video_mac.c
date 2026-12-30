@@ -42,7 +42,9 @@ static void *pull_run(void *x) { PullJob *j = x; int port = 0; char path[4096] =
 static void pull_start(const char *u) { pullGen++; if (!getenv("SB_VID_PULL") || strncmp(u, "http://127.0.0.1:", 17)) return;
   PullJob *j = calloc(1, sizeof *j); snprintf(j->url, sizeof j->url, "%s", u); j->gen = pullGen; pthread_t t; if (pthread_create(&t, NULL, pull_run, j)) free(j); else pthread_detach(t); }
 void video_load(const char *u) { if (R()) { av_load(u); return; } snprintf(url, sizeof url, "%s", u); pull_start(u); st = VID_LOADING; t0 = SDL_GetTicks() / 1000.0 + 1.2; pos = 0; live = 0; fails = strstr(u, "fail") != NULL; fprintf(stderr, "[video] load %s\n", u); }
+void video_load_at(const char *u, double startSec) { video_load(u); if (startSec > 1.0) video_seek(startSec); }
 void video_load_timed(const char *base, double durSec) { char u[4200]; snprintf(u, sizeof u, "%s?t=0", base); video_load(u); if (durSec > 0) dur = durSec; }
+void video_load_timed_at(const char *base, double durSec, double startSec) { char u[4200]; snprintf(u, sizeof u, "%s?t=%.3f", base, startSec > 0 ? startSec : 0.0); video_load(u); if (durSec > 0) dur = durSec; }
 void video_unload(void) { if (R()) { av_unload(); return; } pullGen++; st = VID_IDLE; live = 0; url[0] = 0; }
 void video_play(void) { if (R()) { av_play(); return; } if (st == VID_PAUSED) { st = VID_PLAYING; t0 = SDL_GetTicks() / 1000.0 - pos; } }
 int video_has_media(void) { if (R()) return av_has_media(); return live; }
@@ -51,6 +53,7 @@ void video_pause(void) { if (R()) { av_pause(); return; } if (st == VID_PLAYING)
 int video_rate_refused(void) { const char *e = getenv("SB_RATE_REFUSE"); if (e && e[0] == '1') { setenv("SB_RATE_REFUSE", "0", 1); return 1; } return 0; } /* (development: SB_RATE_REFUSE=1 as a TV that says no) */
 void video_set_rate(float r) { if (R()) { av_rate(r); return; } fprintf(stderr, "[video] speed %.2fx\n", r); } /* (simulated: the clock keeps 1x) */
 void video_seek(double s) { if (R()) { av_seek(s); return; } pos = s < 0 ? 0 : s > dur ? dur : s; t0 = SDL_GetTicks() / 1000.0 - pos; }
+void video_seek_now(double s) { video_seek(s); }
 double video_time(void) { if (R()) return av_time(); return pos; }
 double video_duration(void) { if (R()) return av_duration(); return st == VID_IDLE || st == VID_LOADING ? 0 : dur; }
 double video_buffered_end(void) { if (R()) return av_buffered(); return pos + 90 > dur ? dur : pos + 90; }

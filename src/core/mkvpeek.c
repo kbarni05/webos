@@ -198,12 +198,14 @@ static int pk_each_tracks(void *c_, unsigned id, long d, long long sz, long at) 
   strcpy(t->lang, "eng");
   PkCtx k = *c; k.t = t;
   pk_each(c->b, c->n, d, d + (long)sz, pk_each_track, &k);
-  if (t->bcp[0] && (!t->lang[0] || !strcmp(t->lang, "und"))) {
+  /* RFC 9559 §5.1.4.1.24: LanguageBCP47 (LanguageIETF) always takes precedence over legacy Language (and default "eng") */
+  if (t->bcp[0]) {
     char *dash = strchr(t->bcp, '-');
     if (dash) *dash = 0;
     snprintf(t->lang, sizeof t->lang, "%s", t->bcp);
+    for (char *p = t->lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
   }
-  if (!strcmp(t->lang, "und")) t->lang[0] = 0;
+  if (!strcasecmp(t->lang, "und")) t->lang[0] = 0;
   c->info->ntr++;
   return 0;
 }

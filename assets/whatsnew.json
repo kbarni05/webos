@@ -1,20 +1,15 @@
 {
-  "version": "2.0.7",
+  "version": "2.0.8",
   "items": [
     {
       "icon": "set_play",
-      "title": "Single-Start Playback & High-Contrast Player Buttons",
-      "text": "Fixed playback starting twice on launch (WEB-DL Dolby Vision / DTS defer misses, relay tap deadlock, redundant webOS track switches, and click/hold double triggers), and gave player OSD buttons distinct matte obsidian discs with crisp luminous rims."
+      "title": "Zero Double-Start on Continue Watching & Resume",
+      "text": "Pre-resolves the exact resume timestamp before loading the video, MKV reader, or HLS converter, starts muted behind the loading art while switching audio track and jumping immediately on loadCompleted (no 0:00 audio bleed, no 350ms seek bounce, no background-trailer zombie handover), and loads local HLS streams directly at the resumed offset."
     },
     {
       "icon": "p_cc",
-      "title": "Smart Forced Subtitles & Fixed Info Panel Tabs",
-      "text": "Fixed Smart Forced subtitles (Hungarian ő/ű folding, forced track keywords, per-language text/PGS scoring, MKV audio language inference, and live re-evaluation) and resolved the Player Info panel tab-switching pill overshoot, focus trap, and stale hitbox bugs."
-    },
-    {
-      "icon": "nav_search",
-      "title": "Working A24, Apple TV+ & 24 Studio/Platform Hubs + 20 Collections",
-      "text": "Fixed Studio and Streaming Platform hubs (A24, Apple TV+, HBO, Max, Netflix, Disney+, Prime Video, Studio Ghibli, Pixar, Neon, Blumhouse, MUBI, Criterion and more) so they load instantly even without a TMDB key, added a Studios button & tab in Discover, and expanded curated collections to 20 genres."
+      "title": "Bulletproof Smart Forced Subtitles (MKV IETF & Addons)",
+      "text": "Fixed RFC 9559 Matroska LanguageBCP47/LanguageIETF parsing (modern Hungarian tracks were misread as English), prioritized authoritative MKV audio/subtitle languages over webOS defaults, eliminated forced-subtitle quota drops behind 12 normal entries, fixed Blu-ray PGS forced decoder preloading, and resolved HLS conversion and Forced-only re-evaluation races."
     },
     "And much more."
   ],

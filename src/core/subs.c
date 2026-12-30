@@ -249,12 +249,17 @@ typedef struct { void (*cb)(SubEntry *, int, int, void *); void *ud; } ListReq;
 static int cmp_os(const void *a, const void *b) { const SubEntry *x = a, *y = b; int xe = !strcmp(x->lang, "eng"), ye = !strcmp(y->lang, "eng"); if (xe != ye) return ye - xe; int c = strcmp(x->name, y->name); return c ? c : x->n - y->n; }
 static void on_list(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; ListReq *r = ud; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *arr = js_arr(j, "subtitles"), *s;
-  SubEntry *out = calloc(256, sizeof *out); int no = 0; char langs[64][8]; int per[64], nl = 0;
-  if (arr) cJSON_ArrayForEach(s, arr) { if (no >= 256) break; const char *url = js_str(s, "url", NULL); char lang[8]; snprintf(lang, sizeof lang, "%s", js_str(s, "lang", "")); for (char *p = lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; if (!*lang || !url || strlen(url) >= sizeof out->url) continue;
-    int li = -1; for (int i = 0; i < nl; i++) if (!strcmp(langs[i], lang)) li = i; if (li < 0 && nl < 64) { li = nl++; snprintf(langs[li], 8, "%s", lang); per[li] = 0; } if (li < 0) continue;
-    if (++per[li] > 12) continue; SubEntry *e = &out[no++]; snprintf(e->lang, sizeof e->lang, "%s", lang); const char *nm = subs_sub_name(lang);
+  SubEntry *out = calloc(384, sizeof *out); int no = 0; char langs[64][8]; int per[64], perF[64], nl = 0;
+  if (arr) cJSON_ArrayForEach(s, arr) { if (no >= 384) break; const char *url = js_str(s, "url", NULL); char lang[8]; snprintf(lang, sizeof lang, "%s", js_str(s, "lang", "")); for (char *p = lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; if (!*lang || !url || strlen(url) >= sizeof out->url) continue;
+    int li = -1; for (int i = 0; i < nl; i++) if (!strcmp(langs[i], lang)) li = i; if (li < 0 && nl < 64) { li = nl++; snprintf(langs[li], 8, "%s", lang); per[li] = 0; perF[li] = 0; } if (li < 0) continue;
+    const char *lbl = js_str(s, "label", js_str(s, "title", js_str(s, "name", "")));
+    int isFo = forcedsubs_entry(s, lbl);
+    /* Keep separate quotas for normal (12) and forced (8) per language so forced subs after #12 are never dropped */
+    if (isFo) { if (perF[li] >= 8) continue; perF[li]++; }
+    else { if (per[li] >= 12) continue; per[li]++; }
+    SubEntry *e = &out[no++]; snprintf(e->lang, sizeof e->lang, "%s", lang); const char *nm = subs_sub_name(lang);
     if (nm) snprintf(e->name, sizeof e->name, "%s", nm); else { snprintf(e->name, sizeof e->name, "%s", lang); for (char *p = e->name; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32; }
-    snprintf(e->url, sizeof e->url, "%s", url); snprintf(e->addon, sizeof e->addon, "OpenSubtitles"); e->from = SUB_FALLBACK; e->order = 999; e->n = per[li]; subs_entry_facts(e, s); }
+    snprintf(e->url, sizeof e->url, "%s", url); snprintf(e->label, sizeof e->label, "%s", lbl); snprintf(e->addon, sizeof e->addon, "OpenSubtitles"); e->from = SUB_FALLBACK; e->order = 999; e->n = isFo ? (100 + perF[li]) : per[li]; subs_entry_facts(e, s); }
   if (no) qsort(out, no, sizeof *out, cmp_os);
   r->cb(out, no, j != NULL, r->ud); net_json_free(j); free(r);
 }
@@ -281,15 +286,18 @@ static void list_parse(SubJob *j) {
   cJSON *js = bb && ok2 ? cJSON_ParseWithLength(bb, bl) : NULL; const cJSON *arr = js_arr(js, "subtitles"), *s;
   if (j->body && ok2 && !js) fprintf(stderr, "[subs] %s: the answer is not JSON\n", j->fq->src[j->src].name);
   if (js) j->status = 1000; /* read */
-  int n = arr ? cJSON_GetArraySize(arr) : 0; if (n > 400) n = 400; j->got = calloc(n ? n : 1, sizeof *j->got);
-  char langs[64][16]; int per[64], nl = 0; const FindSrc *fs = &j->fq->src[j->src];
+  int n = arr ? cJSON_GetArraySize(arr) : 0; if (n > 600) n = 600; j->got = calloc(n ? n : 1, sizeof *j->got);
+  char langs[64][16]; int per[64], perF[64], nl = 0; const FindSrc *fs = &j->fq->src[j->src];
   if (arr) cJSON_ArrayForEach(s, arr) { if (j->ngot >= n) break; const char *url = js_str(s, "url", NULL); if (!url || !*url || strlen(url) >= SB_SUB_URL) continue;
     char lang[24]; snprintf(lang, sizeof lang, "%s", js_str(s, "lang", "und")); for (char *p = lang; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; if (!*lang) snprintf(lang, sizeof lang, "und");
     char key[16]; subs_lang_canon(lang, key, sizeof key);
-    int li = -1; for (int i = 0; i < nl; i++) if (!strcmp(langs[i], key)) li = i; if (li < 0 && nl < 64) { li = nl++; snprintf(langs[li], sizeof langs[li], "%s", key); per[li] = 0; } if (li < 0) continue;
-    if (++per[li] > 12) continue; /* 12 per language from one source: enough to choose from */
-    SubEntry *e = &j->got[j->ngot++]; snprintf(e->lang, sizeof e->lang, "%s", lang); snprintf(e->url, sizeof e->url, "%s", url); snprintf(e->label, sizeof e->label, "%s", js_str(s, "label", ""));
-    snprintf(e->addon, sizeof e->addon, "%s", fs->name); e->from = fs->from; e->order = fs->order; e->n = per[li]; subs_entry_facts(e, s); }
+    int li = -1; for (int i = 0; i < nl; i++) if (!strcmp(langs[i], key)) li = i; if (li < 0 && nl < 64) { li = nl++; snprintf(langs[li], sizeof langs[li], "%s", key); per[li] = 0; perF[li] = 0; } if (li < 0) continue;
+    const char *lbl = js_str(s, "label", js_str(s, "title", js_str(s, "name", "")));
+    int isFo = forcedsubs_entry(s, lbl);
+    if (isFo) { if (perF[li] >= 8) continue; perF[li]++; }
+    else { if (per[li] >= 12) continue; per[li]++; } /* 12 normal + up to 8 forced per language: forced subs are never crowded out */
+    SubEntry *e = &j->got[j->ngot++]; snprintf(e->lang, sizeof e->lang, "%s", lang); snprintf(e->url, sizeof e->url, "%s", url); snprintf(e->label, sizeof e->label, "%s", lbl);
+    snprintf(e->addon, sizeof e->addon, "%s", fs->name); e->from = fs->from; e->order = fs->order; e->n = isFo ? (100 + perF[li]) : per[li]; subs_entry_facts(e, s); }
   cJSON_Delete(js); free(j->body); j->body = NULL;
 }
 static void entry_name(SubEntry *e) {
